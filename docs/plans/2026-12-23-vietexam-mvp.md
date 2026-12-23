@@ -116,3 +116,16 @@ Mọi thay đổi là PR riêng, revert được; relay không có dữ liệu l
 7. Giữ `eslint`, `@eslint/js`, `typescript-eslint` (công cụ lint, chỉ dùng khi phát triển); đã thêm vào danh sách ADR 0001.
 8. Duyệt trước `@vitest/browser-playwright` để CI chạy test `core` trên Chromium và WebKit (dự kiến ở M2).
 - **Merge (23/12/2026, 10:40):** ZaMin giao Ada tự merge mọi PR của dự án, thay cho Cổng 2 từng PR. Ada chỉ merge khi: CI xanh trên commit mới nhất; GitHub báo không xung đột; Ada đã tự kiểm tra (ghép thử lên `main`, chạy `npm ci`, typecheck, test, lint, và build + e2e nếu có `apps/web`); thư viện mới đã có trong ADR 0001. `docs/plans` và `docs/decisions` vẫn không lên `main`. Việc không hoàn tác được (xóa dữ liệu, deploy production, đổi secrets) vẫn phải hỏi ZaMin.
+
+## 7. Tăng tốc (2026-12-23 11:15, ZaMin yêu cầu)
+
+Chạy song song 4 luồng, mỗi luồng sửa một vùng file riêng, hợp đồng theo ADR 0002 (không đổi chữ ký nếu Ada chưa duyệt):
+
+| Luồng | Người | Việc | Vùng file |
+|---|---|---|---|
+| A | Lin | 1.5 xuất `.docx` (+ `media` bytes trong kết quả nhập), sau đó 2.1 relay | `packages/core/src/export/docx*`, `packages/core/src/import/docx*`, rồi `apps/relay/**` |
+| B | Kestrel | 2.2 mã hóa (đổi người từ Lin), sau đó 2.6 dựng relay thử | `packages/core/src/crypto*`, rồi `apps/relay/Dockerfile`, `deploy/**` |
+| C | Pixel | 2.4 web học sinh theo hợp đồng relay ADR 0002 mục 3, relay giả trong test | `apps/web/src/student/**`, e2e riêng |
+| D | Rigel | 1.8 ADR 0003 ngưỡng SimHash, rồi 1.7 e2e đủ luồng nhập→trùng→trộn→tải, rồi dữ liệu mẫu 3.4 | `fixtures/**`, `apps/web/e2e/full-flow*`, `docs/decisions/0003*` |
+
+Ada tự merge khi đủ 4 điều kiện ở mục 6. Cổng 2 (release) giữ nguyên.
