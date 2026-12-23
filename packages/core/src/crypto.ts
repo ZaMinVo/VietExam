@@ -31,14 +31,16 @@ export class DecryptError extends Error {
 /**
  * Where a body belongs. It is authenticated as additional data, so the relay cannot move a ciphertext to another
  * session, student or field. The exam has no session id: it is encrypted before the relay issues one. That is why
- * every session must have its own key (`generateKey()`).
+ * every session must have its own key (`generateKey()`). An attempt is also bound to its `seq`: open it with the seq
+ * the relay returned with it, so an older snapshot cannot be passed off as a newer one. The relay can still resend
+ * an old snapshot under its old seq: the reader must ignore a seq lower than one it already has.
  */
 export type BodyContext =
   | { field: "exam" }
   | { field: "reveal"; sessionId: string }
-  | { field: "attempt"; sessionId: string; attemptId: string };
+  | { field: "attempt"; sessionId: string; attemptId: string; seq: number };
 
-/** UTF-8 of "vietexam/v1|session_id|field|attempt_id" (ADR 0002 §3). */
+/** UTF-8 of "vietexam/v1|session_id|field|attempt_id" (ADR 0002 §3); an attempt appends "|seq". */
 function additionalData(context: BodyContext): Uint8Array {
   const id = (value: string) => {
     // "|" would let two different contexts give the same bytes.
@@ -46,7 +48,11 @@ function additionalData(context: BodyContext): Uint8Array {
     return value;
   };
   const session = context.field === "exam" ? "" : id(context.sessionId);
-  const attempt = context.field === "attempt" ? id(context.attemptId) : "";
+  let attempt = "";
+  if (context.field === "attempt") {
+    if (!Number.isSafeInteger(context.seq) || context.seq < 0) throw new RangeError("Số thứ tự bài làm không hợp lệ.");
+    attempt = `${id(context.attemptId)}|${context.seq}`;
+  }
   return new TextEncoder().encode(`vietexam/v1|${session}|${context.field}|${attempt}`);
 }
 

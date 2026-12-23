@@ -11,7 +11,7 @@ interface Subtle {
 
 const attempt = { student_code: "HS0042", selected: "B", stem: "Câu hỏi tiếng Việt: Δx = ?" };
 const BASE = "https://quiz.example/j/abc123";
-const ctx: BodyContext = { field: "attempt", sessionId: "s1", attemptId: "a1" };
+const ctx: BodyContext = { field: "attempt", sessionId: "s1", attemptId: "a1", seq: 3 };
 
 async function setup() {
   const k = generateKey();
@@ -103,8 +103,10 @@ describe("session crypto: each body is bound to its place (ADR 0002, AAD)", () =
   });
 
   it.each<[string, BodyContext, BodyContext]>([
-    ["another session's attempt", ctx, { field: "attempt", sessionId: "s2", attemptId: "a1" }],
-    ["another student's attempt", ctx, { field: "attempt", sessionId: "s1", attemptId: "a2" }],
+    ["another session's attempt", ctx, { field: "attempt", sessionId: "s2", attemptId: "a1", seq: 3 }],
+    ["another student's attempt", ctx, { field: "attempt", sessionId: "s1", attemptId: "a2", seq: 3 }],
+    ["an old snapshot served with a newer seq", ctx, { ...ctx, seq: 4 }],
+    ["a snapshot served with an older seq", ctx, { ...ctx, seq: 2 }],
     ["an attempt served as the reveal", ctx, reveal],
     ["an attempt served as the exam", ctx, exam],
     ["the reveal served as the exam", reveal, exam],
@@ -121,7 +123,7 @@ describe("session crypto: each body is bound to its place (ADR 0002, AAD)", () =
     const raw = Uint8Array.from(atob(`${k.replace(/-/g, "+").replace(/_/g, "/")}=`), (c) => c.charCodeAt(0));
     const { subtle } = (globalThis as unknown as { crypto: { subtle: Subtle } }).crypto;
     const plain = await subtle.decrypt(
-      { name: "AES-GCM", iv: body.subarray(0, 12), additionalData: new TextEncoder().encode("vietexam/v1|s1|attempt|a1") },
+      { name: "AES-GCM", iv: body.subarray(0, 12), additionalData: new TextEncoder().encode("vietexam/v1|s1|attempt|a1|3") },
       await subtle.importKey("raw", raw, "AES-GCM", false, ["decrypt"]),
       body.subarray(12),
     );
@@ -135,7 +137,14 @@ describe("session crypto: each body is bound to its place (ADR 0002, AAD)", () =
     ["s1", "a1|x"],
   ])("refuses the ambiguous ids %j and %j", async (sessionId, attemptId) => {
     const { key } = await setup();
-    const bad: BodyContext = { field: "attempt", sessionId, attemptId };
+    const bad: BodyContext = { field: "attempt", sessionId, attemptId, seq: 3 };
+    await expect(encryptBody(key, attempt, bad)).rejects.toThrow(RangeError);
+    await expect(decryptBody(key, await encryptBody(key, attempt, ctx), bad)).rejects.toThrow(DecryptError);
+  });
+
+  it.each([-1, 1.5, Number.NaN, 2 ** 53, "3", undefined])("refuses the seq %j", async (seq) => {
+    const { key } = await setup();
+    const bad = { ...ctx, seq } as BodyContext;
     await expect(encryptBody(key, attempt, bad)).rejects.toThrow(RangeError);
     await expect(decryptBody(key, await encryptBody(key, attempt, ctx), bad)).rejects.toThrow(DecryptError);
   });
