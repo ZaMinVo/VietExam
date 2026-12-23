@@ -987,3 +987,79 @@ textarea:focus-visible {
   border-color: var(--accent);
   color: #fff;
 }
+
+/* Màn giáo viên trực tiếp (QR + màn chiếu chỉ hiện student_code) */
+.live-session-grid {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 20px;
+  align-items: start;
+}
+
+.live-qr-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.live-qr-img {
+  width: 210px;
+  height: 210px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: #fff;
+  image-rendering: pixelated;
+}
+
+.live-qr-img-lg {
+  width: 280px;
+  height: 280px;
+}
+
+.live-link-text {
+  margin: 0;
+  font-size: 11.5px;
+  max-width: 280px;
+  word-break: break-all;
+  text-align: center;
+  color: var(--text-muted);
+}
+
+.live-actions-col {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.live-projector-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+
+.live-projector-grid {
+  display: grid;
+  grid-template-columns: minmax(280px, 340px) 1fr;
+  gap: 16px;
+  align-items: start;
+}
+
+.live-code-grid {
+  list-style: none;
+  margin: 10px 0 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+@media (max-width: 720px) {
+  .live-session-grid,
+  .live-projector-grid {
+    grid-template-columns: 1fr;
+  }
+}

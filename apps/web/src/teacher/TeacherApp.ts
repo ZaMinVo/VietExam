@@ -35,8 +35,9 @@ import { DuplicatesView } from "./components/DuplicatesView";
 import { ImportView } from "./components/ImportView";
 import { MixView } from "./components/MixView";
 import { WarningsView } from "./components/WarningsView";
+import { LiveView } from "./live/LiveView";
 
-type TabId = "import" | "warnings" | "bank" | "duplicates" | "mix";
+type TabId = "import" | "warnings" | "bank" | "duplicates" | "mix" | "live";
 
 const DEFAULT_MIX_CONFIG: MixConfig = {
   variant_count: 2,
@@ -310,6 +311,7 @@ export function TeacherApp() {
     { id: "bank", label: "Kho câu hỏi", count: questions.length, badgeClass: "count-badge" },
     { id: "duplicates", label: "Trùng lặp" },
     { id: "mix", label: "Cấu hình trộn đề" },
+    { id: "live", label: "Trực tiếp" },
   ];
 
   return h(
@@ -423,6 +425,13 @@ export function TeacherApp() {
             result: mixResult,
             onResultChange: setMixResult,
             onConfigChange: persistMixConfig,
+            onGoToImport: () => setActiveTab("import"),
+          })
+        : null,
+      activeTab === "live"
+        ? h(LiveView, {
+            questions,
+            mixResult,
             onGoToImport: () => setActiveTab("import"),
           })
         : null,
