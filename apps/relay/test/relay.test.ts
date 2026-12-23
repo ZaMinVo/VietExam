@@ -1,0 +1,219 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { startRelay, type Relay, type RelayOptions } from "../src/server.ts";
+
+interface Reply {
+  status: number;
+  headers: { get: (name: string) => string | null };
+  json: () => Promise<Record<string, unknown>>;
+  body: { getReader: () => { read: () => Promise<{ value?: Uint8Array; done: boolean }>; cancel: () => Promise<void> } };
+}
+declare const fetch: (url: string, init?: object) => Promise<Reply>;
+declare const TextDecoder: new () => { decode: (b?: Uint8Array) => string };
+
+const HOUR = 3_600_000;
+const attempt = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+let now: number;
+let dir: string;
+let relay: Relay;
+
+async function start(options: Partial<RelayOptions> = {}) {
+  relay = await startRelay({ database: join(dir, "relay.sqlite"), port: 0, now: () => now, ...options });
+}
+beforeEach(async () => {
+  now = Date.parse("2026-12-23T00:00:00Z");
+  dir = mkdtempSync(join(tmpdir(), "relay-"));
+  await start();
+});
+afterEach(async () => {
+  await relay.close();
+  rmSync(dir, { recursive: true, force: true });
+});
+
+const call = (method: string, path: string, body?: unknown, token?: string, headers: object = {}) =>
+  fetch(`http://127.0.0.1:${relay.port}/v1${path}`, {
+    method,
+    headers: { ...(token ? { authorization: `Bearer ${token}` } : {}), ...headers },
+    ...(body === undefined ? {} : { body: typeof body === "string" ? body : JSON.stringify(body) }),
+  });
+async function createSession(endsIn = HOUR) {
+  const res = await call("POST", "/sessions", { exam_ciphertext: "ZXhhbQ==", ends_at: new Date(now + endsIn).toISOString() });
+  expect(res.status).toBe(200);
+  return (await res.json()) as { session_id: string; teacher_token: string; join_url_base: string; expires_at: string };
+}
+const put = (session: string, n: number, seq: number, submitted = false, ciphertext = "Ym9keQ==") =>
+  call("PUT", `/sessions/${session}/attempts/${attempt(n)}`, { seq, submitted, ciphertext });
+const pull = async (s: { session_id: string; teacher_token: string }, after = "") =>
+  (await (await call("GET", `/sessions/${s.session_id}/attempts${after && `?after=${after}`}`, undefined, s.teacher_token)).json()) as {
+    items: { attempt_id: string; seq: number; submitted: boolean; ciphertext: string }[];
+    cursor: string;
+  };
+const rows = (table: "sessions" | "attempts" | "seen") => {
+  const db = new DatabaseSync(join(dir, "relay.sqlite"));
+  const count = (db.prepare(`SELECT count(*) AS n FROM ${table}`).get() as { n: number }).n;
+  db.close();
+  return count;
+};
+
+describe("relay: plan 2.1 acceptance", () => {
+  it("stores one record when the same snapshot is sent five times", async () => {
+    const s = await createSession();
+    for (let i = 0; i < 5; i++) {
+      const res = await put(s.session_id, 1, 3);
+      expect(res.status).toBe(200);
+      expect(await res.json()).toEqual({ stored_seq: 3 });
+    }
+    expect(rows("attempts")).toBe(1);
+    expect((await pull(s)).items).toEqual([{ attempt_id: attempt(1), seq: 3, submitted: false, ciphertext: "Ym9keQ==" }]);
+  });
+
+  it("deletes a submitted record on ack, keeps newer ones, and a late resend does not bring it back", async () => {
+    const s = await createSession();
+    await put(s.session_id, 1, 2, true);
+    await put(s.session_id, 2, 1, false);
+    await put(s.session_id, 3, 5, true);
+    const ack = await call("POST", `/sessions/${s.session_id}/ack`, {
+      attempt_ids: [{ attempt_id: attempt(1), seq: 2 }, { attempt_id: attempt(2), seq: 1 }, { attempt_id: attempt(3), seq: 4 }],
+    }, s.teacher_token);
+    expect(await ack.json()).toEqual({ deleted: 1 });
+    expect((await pull(s)).items.map((i) => i.attempt_id)).toEqual([attempt(2), attempt(3)]);
+    expect(await (await put(s.session_id, 1, 2, true)).json()).toEqual({ stored_seq: 2 });
+    expect(rows("attempts")).toBe(2);
+  });
+
+  it("hard deletes a session and everything in it after 24 hours", async () => {
+    const s = await createSession();
+    await put(s.session_id, 1, 1);
+    expect(s.expires_at).toBe("2026-12-24T00:00:00.000Z");
+    now += 24 * HOUR - 1;
+    relay.sweep();
+    expect(rows("sessions")).toBe(1);
+    now += 1;
+    expect((await call("GET", `/sessions/${s.session_id}`)).status).toBe(404);
+    relay.sweep();
+    expect([rows("sessions"), rows("attempts"), rows("seen")]).toEqual([0, 0, 0]);
+  });
+
+  it("also deletes sessions that expired while the relay was down", async () => {
+    await createSession();
+    await relay.close();
+    now += 25 * HOUR;
+    await start();
+    expect(rows("sessions")).toBe(0);
+  });
+});
+
+describe("relay: protocol", () => {
+  it("keeps the highest seq and pages changes by cursor", async () => {
+    const s = await createSession();
+    await put(s.session_id, 1, 4, false, "bmV3");
+    expect(await (await put(s.session_id, 1, 2, false, "b2xk")).json()).toEqual({ stored_seq: 4 });
+    const first = await pull(s);
+    expect(first.items).toMatchObject([{ seq: 4, ciphertext: "bmV3" }]);
+    expect((await pull(s, first.cursor)).items).toEqual([]);
+    await put(s.session_id, 1, 6, true);
+    expect((await pull(s, first.cursor)).items).toMatchObject([{ seq: 6, submitted: true }]);
+  });
+
+  it("serves the exam, then the reveal, and refuses new work once closed or past ends_at", async () => {
+    const s = await createSession();
+    const get = async () => (await call("GET", `/sessions/${s.session_id}`)).json();
+    expect(await get()).toEqual({ status: "open", exam_ciphertext: "ZXhhbQ==", reveal_ciphertext: null });
+    await put(s.session_id, 1, 1);
+    expect((await call("POST", `/sessions/${s.session_id}/close`, {}, s.teacher_token)).status).toBe(200);
+    expect((await put(s.session_id, 1, 2)).status).toBe(409);
+    expect((await put(s.session_id, 2, 1)).status).toBe(409);
+    // Already stored: a student whose reply got lost is told it arrived.
+    expect((await put(s.session_id, 1, 1)).status).toBe(200);
+    await call("POST", `/sessions/${s.session_id}/reveal`, { reveal_ciphertext: "a2V5" }, s.teacher_token);
+    expect(await get()).toEqual({ status: "closed", exam_ciphertext: "ZXhhbQ==", reveal_ciphertext: "a2V5" });
+
+    const timed = await createSession(HOUR);
+    now += HOUR;
+    expect((await put(timed.session_id, 1, 1)).status).toBe(409);
+  });
+
+  it("deletes a whole session on request", async () => {
+    const s = await createSession();
+    await put(s.session_id, 1, 1);
+    expect((await call("DELETE", `/sessions/${s.session_id}`, undefined, s.teacher_token)).status).toBe(204);
+    expect([rows("sessions"), rows("attempts"), rows("seen")]).toEqual([0, 0, 0]);
+  });
+
+  it("streams live counts to the teacher", async () => {
+    const s = await createSession();
+    const res = await call("GET", `/sessions/${s.session_id}/live`, undefined, s.teacher_token);
+    expect(res.headers.get("content-type")).toBe("text/event-stream");
+    const reader = res.body.getReader();
+    const next = async () => new TextDecoder().decode((await reader.read()).value);
+    expect(await next()).toBe('data: {"joined":0,"submitted":0}\n\n');
+    await put(s.session_id, 1, 1);
+    expect(await next()).toBe('data: {"joined":1,"submitted":0}\n\n');
+    await put(s.session_id, 1, 2, true);
+    expect(await next()).toBe('data: {"joined":1,"submitted":1}\n\n');
+    await reader.cancel();
+  });
+});
+
+describe("relay: security boundaries", () => {
+  it("requires the session's own teacher token and stores only its hash", async () => {
+    const s = await createSession();
+    const other = await createSession();
+    for (const [method, path] of [
+      ["GET", "attempts"], ["GET", "live"], ["POST", "ack"], ["POST", "reveal"], ["POST", "close"], ["DELETE", ""],
+    ] as const) {
+      for (const token of [undefined, "nope", other.teacher_token]) {
+        const res = await call(method, `/sessions/${s.session_id}${path && `/${path}`}`, method === "POST" ? {} : undefined, token);
+        expect(res.status).toBe(401);
+      }
+    }
+    const db = new DatabaseSync(join(dir, "relay.sqlite"));
+    expect(JSON.stringify(db.prepare("SELECT * FROM sessions").all())).not.toContain(s.teacher_token);
+    db.close();
+  });
+
+  it("rejects malformed and oversized input without storing it", async () => {
+    const s = await createSession();
+    const path = `/sessions/${s.session_id}/attempts/${attempt(1)}`;
+    const good = { seq: 1, submitted: false, ciphertext: "Ym9keQ==" };
+    for (const body of ["{", "null", "[]", { ...good, seq: -1 }, { ...good, seq: 1.5 }, { ...good, submitted: "yes" },
+      { ...good, ciphertext: "plain text!" }, { ...good, ciphertext: "" }]) {
+      expect((await call("PUT", path, body)).status).toBe(400);
+    }
+    expect((await call("PUT", `/sessions/${s.session_id}/attempts/not-a-uuid`, good)).status).toBe(404);
+    expect((await call("PUT", path, { ...good, ciphertext: "A".repeat(64 * 1024) })).status).toBe(413);
+    expect((await call("POST", "/sessions", { exam_ciphertext: "A".repeat(3 * 1024 * 1024), ends_at: new Date(now + HOUR).toISOString() })).status).toBe(413);
+    for (const ends_at of ["soon", new Date(now - 1).toISOString(), new Date(now + 25 * HOUR).toISOString()]) {
+      expect((await call("POST", "/sessions", { exam_ciphertext: "ZXhhbQ==", ends_at })).status).toBe(400);
+    }
+    expect([rows("sessions"), rows("attempts")]).toEqual([1, 0]);
+  });
+
+  it("limits request rate per address and per session, and the number of attempts", async () => {
+    await relay.close();
+    await start({ limits: { perIpPerMinute: 100, perSessionPerMinute: 3, sessionsPerIpPerHour: 2, attemptsPerSession: 1 } });
+    const s = await createSession();
+    await createSession();
+    expect((await call("POST", "/sessions", {})).status).toBe(429);
+    expect((await put(s.session_id, 1, 1)).status).toBe(200);
+    expect((await put(s.session_id, 2, 1)).status).toBe(429);
+    expect((await put(s.session_id, 1, 2)).status).toBe(200);
+    expect((await put(s.session_id, 1, 3)).status).toBe(429);
+    now += 60_000;
+    expect((await put(s.session_id, 1, 3)).status).toBe(200);
+  });
+
+  it("answers CORS only for allowed origins", async () => {
+    await relay.close();
+    await start({ allowedOrigins: ["https://web.example"] });
+    const preflight = await call("OPTIONS", "/sessions", undefined, undefined, { origin: "https://web.example" });
+    expect(preflight.status).toBe(204);
+    expect(preflight.headers.get("access-control-allow-origin")).toBe("https://web.example");
+    expect(preflight.headers.get("access-control-allow-headers")).toContain("authorization");
+    const other = await call("OPTIONS", "/sessions", undefined, undefined, { origin: "https://evil.example" });
+    expect(other.headers.get("access-control-allow-origin")).toBeNull();
+  });
+});
