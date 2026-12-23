@@ -1,0 +1,55 @@
+# Sample: relay behind Caddy (TLS). Run it through deploy.sh, which records versions for rollback.
+name: vietexam
+
+x-hardening: &hardening
+  restart: unless-stopped
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  logging:
+    driver: json-file
+    options: { max-size: "10m", max-file: "3" }
+
+services:
+  relay:
+    <<: *hardening
+    image: vietexam-relay:${RELAY_TAG:?run deploy.sh}
+    build:
+      context: ..
+      dockerfile: apps/relay/Dockerfile
+    environment:
+      PUBLIC_WEB_URL: ${PUBLIC_WEB_URL:?set in deploy/.env}
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:?set in deploy/.env}
+      # Caddy is the only way in, and it sets X-Forwarded-For itself.
+      TRUST_PROXY: "1"
+    volumes: ["relay-data:/data"]
+    # No published port and no route to the internet.
+    networks: [backend]
+    mem_limit: 512m
+    pids_limit: 100
+
+  caddy:
+    <<: *hardening
+    image: caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+    cap_add: [NET_BIND_SERVICE]
+    environment:
+      RELAY_DOMAIN: ${RELAY_DOMAIN:?set in deploy/.env}
+    ports:
+      - "${HTTP_PORT:-80}:80"
+      - "${HTTPS_PORT:-443}:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    networks: [backend, edge]
+    depends_on:
+      relay: { condition: service_healthy }
+
+networks:
+  backend: { internal: true }
+  edge:
+
+volumes:
+  relay-data:
+  caddy-data:
+  caddy-config:
