@@ -248,34 +248,49 @@ describe("importDocx: hostile files", () => {
 /** A few kilobytes must not freeze or crash the browser tab. */
 describe("importDocx: hostile XML that is small on disk", () => {
   const timed = (bytes: Uint8Array) => {
-    const start = Date.now();
+    const start = performance.now();
     const result = importDocx(bytes, "a.docx");
-    return { result, ms: Date.now() - start };
+    return { result, ms: performance.now() - start };
   };
-  const spaces = " ".repeat(60_000);
+  /**
+   * Times the input at size n/4 and n, instead of against a fixed limit that depends on the machine.
+   * Linear code takes about 4x as long, quadratic code about 16x. The best of three runs drops GC pauses;
+   * the floor keeps timer noise on very fast inputs from deciding the result.
+   */
+  const expectLinear = (body: (n: number) => string, n: number) => {
+    const [small, large] = [docx(body(n / 4)), docx(body(n))];
+    let [fastSmall, fastLarge] = [Infinity, Infinity];
+    let result!: ReturnType<typeof importDocx>;
+    for (let run = 0; run < 3; run++) {
+      fastSmall = Math.min(fastSmall, timed(small).ms);
+      const big = timed(large);
+      fastLarge = Math.min(fastLarge, big.ms);
+      result = big.result;
+    }
+    expect(fastLarge / Math.max(fastSmall, 40)).toBeLessThan(10);
+    return result;
+  };
+  const spaces = (n: number) => " ".repeat(n);
 
-  it.each([
-    ["answer heading", p(`đáp án${spaces}x`)],
-    ["answer line", good + p(`đáp án${spaces}x`)],
-    ["subject line", p(`môn${spaces}x`)],
-    ["exam code", p(`mã đề${spaces}x`)],
-    ["line breaks in a table", p("Câu 1. a") + `<w:tbl><w:tr><w:tc><w:p><w:r>${"<w:br/>".repeat(100_000)}</w:r></w:p></w:tc></w:tr></w:tbl>` + opts(["a", "b", "c", "d"], "A")],
-  ])("stays fast on long whitespace: %s", (_, body) => {
-    expect(timed(docx(body)).ms).toBeLessThan(1500);
-  });
+  it.each<[string, (n: number) => string, number]>([
+    ["answer heading", (n) => p(`đáp án${spaces(n)}x`), 60_000],
+    ["answer line", (n) => good + p(`đáp án${spaces(n)}x`), 60_000],
+    ["subject line", (n) => p(`môn${spaces(n)}x`), 60_000],
+    ["exam code", (n) => p(`mã đề${spaces(n)}x`), 60_000],
+    ["line breaks in a table", (n) => p("Câu 1. a") + `<w:tbl><w:tr><w:tc><w:p><w:r>${"<w:br/>".repeat(n)}</w:r></w:p></w:tc></w:tr></w:tbl>` + opts(["a", "b", "c", "d"], "A"), 100_000],
+  ])("stays linear on long whitespace: %s", (_, body, n) => {
+    expectLinear(body, n);
+  }, 60_000);
 
-  it("stays fast on thousands of option markers in one paragraph", () => {
-    const { result, ms } = timed(docx(p("Câu 1. a") + `<w:p>${"<w:r><w:t>A.</w:t><w:tab/></w:r>".repeat(20_000)}</w:p>`));
-    expect(ms).toBeLessThan(1500);
+  it("stays linear on thousands of option markers in one paragraph", () => {
+    const result = expectLinear((n) => p("Câu 1. a") + `<w:p>${"<w:r><w:t>A.</w:t><w:tab/></w:r>".repeat(n)}</w:p>`, 20_000);
     expect(codes(result)).toEqual(["OPTION_COUNT"]);
-  });
+  }, 60_000);
 
   it("reads a paragraph with very many runs", () => {
-    const blanks = "<w:r><w:t> </w:t></w:r>".repeat(150_000);
-    const { result, ms } = timed(docx(`<w:p>${run("Câu 1. a")}${blanks}</w:p>` + opts(["a", "b", "c", "d"], "A")));
+    const result = expectLinear((n) => `<w:p>${run("Câu 1. a")}${"<w:r><w:t> </w:t></w:r>".repeat(n)}</w:p>` + opts(["a", "b", "c", "d"], "A"), 150_000);
     expect(result.questions).toHaveLength(1);
-    expect(ms).toBeLessThan(5000);
-  }, 30_000);
+  }, 60_000);
 
   it("rejects XML with too many elements or attributes", () => {
     rejected(docx("<w:p/>".repeat(600_001)), "ZIP_BOMB");
