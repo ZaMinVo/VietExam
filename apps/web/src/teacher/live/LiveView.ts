@@ -35,6 +35,7 @@ import {
   ackAttempts,
   closeLiveSession,
   createLiveSession,
+  defaultRelayUrl,
   deleteLiveSession,
   publishReveal,
   pullAttempts,
@@ -122,7 +123,7 @@ function parseAttemptSnapshot(raw: unknown): AttemptSnapshot | null {
 
 export function LiveView(props: LiveViewProps) {
   const [relayBase, setRelayBase] = useState(() =>
-    typeof window !== "undefined" ? window.location.origin : "http://127.0.0.1:8787",
+    defaultRelayUrl(typeof window !== "undefined" ? window.location.origin : undefined),
   );
   const [examTitle, setExamTitle] = useState("Quiz trực tiếp VietExam");
   const [durationMinutes, setDurationMinutes] = useState(45);

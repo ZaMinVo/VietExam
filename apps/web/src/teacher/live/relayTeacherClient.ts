@@ -19,6 +19,22 @@ export interface ListAttemptsResponse {
   cursor: string;
 }
 
+/**
+ * Trả về địa chỉ relay mặc định từ origin hiện tại.
+ * Trong app desktop (ví dụ scheme `app://vietexam`), origin không phải http(s)
+ * nên trả rỗng để giáo viên tự nhập địa chỉ relay thay vì suy ra sai.
+ */
+export function defaultRelayUrl(locationOrigin?: string): string {
+  if (!locationOrigin) return "";
+  try {
+    const url = new URL(locationOrigin);
+    if (url.protocol !== "http:" && url.protocol !== "https:") return "";
+    return url.origin;
+  } catch {
+    return "";
+  }
+}
+
 function buildUrl(relayBase: string, path: string): string {
   return `${relayBase.replace(/\/+$/, "")}/v1${path}`;
 }

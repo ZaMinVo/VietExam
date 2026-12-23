@@ -14,6 +14,7 @@ export { exportExam } from "@vietexam/core/export/exam";
 export { mixExam, type MixResult } from "@vietexam/core/mix";
 export { findDuplicates, isLowConfidence, simhash } from "@vietexam/core/dedup";
 export { buildIndex, search, type SearchIndex } from "@vietexam/core/search";
+export { drawByBlueprint, type BlueprintResult, type Shortfall } from "@vietexam/core/blueprint";
 
 /** Reads at most one byte past the limit, so an oversized file is rejected without loading it all. */
 export async function readImportBytes(file: Blob, isDocx: boolean): Promise<Uint8Array> {
