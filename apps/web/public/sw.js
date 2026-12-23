@@ -2,7 +2,22 @@
 // __BUILD_ID__ được vite.config.ts thay bằng mã băm của bản build.
 const CACHE_PREFIX = "vietexam-teacher-shell-";
 const CACHE_NAME = `${CACHE_PREFIX}__BUILD_ID__`;
-const PRECACHE_URLS = ["/", "/index.html"];
+const PRECACHE_URLS = [
+  "/",
+  "/index.html",
+  "/manifest.webmanifest",
+  "/privacy.html",
+  "/terms.html",
+  "/icons/icon.svg",
+  "/icons/icon-192.png",
+  "/icons/icon-512.png",
+  "/icons/apple-touch-icon.png",
+];
+const STATIC_ASSET_PATHS = new Set([
+  "/manifest.webmanifest",
+  "/privacy.html",
+  "/terms.html",
+]);
 const NAVIGATE_TIMEOUT_MS = 3000;
 // __EXTRA_ASSETS__ được vite.config.ts thay bằng danh sách chunk (gồm Web Worker) trong /assets/.
 const EXTRA_PRECACHE_URLS = [];
@@ -64,10 +79,11 @@ self.addEventListener("fetch", (event) => {
   // Điều hướng lấy mạng trước để bản triển khai mới tới ngay; rớt mạng hoặc lỗi 5xx thì dùng bản đã lưu.
   // Không ghi phản hồi vào cache: bản offline chỉ đổi khi worker mới precache đủ index và assets.
   if (request.mode === "navigate") {
+    const fallbackPath = url.pathname === "/privacy.html" || url.pathname === "/terms.html" ? url.pathname : "/index.html";
     const offline = async () => {
       const cache = await caches.open(CACHE_NAME);
       return (
-        (await cache.match("/index.html", { ignoreVary: true })) ||
+        (await cache.match(fallbackPath, { ignoreVary: true })) ||
         (await caches.match("/index.html", { ignoreVary: true })) ||
         Response.error()
       );
@@ -84,7 +100,10 @@ self.addEventListener("fetch", (event) => {
     );
     return;
   }
-  if (!url.pathname.startsWith("/assets/") || url.search) return;
+  if (!url.pathname.startsWith("/assets/") && !url.pathname.startsWith("/icons/") && !STATIC_ASSET_PATHS.has(url.pathname)) {
+    return;
+  }
+  if (url.search) return;
 
   event.respondWith(
     caches.match(request, { ignoreVary: true }).then((cached) => {

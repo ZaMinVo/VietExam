@@ -743,6 +743,24 @@ export function TeacherApp() {
           : null,
       ),
 
+      h(
+        "footer",
+        {
+          className: "ve-footer",
+          style: {
+            borderTop: "1px solid var(--border, #dfdcd3)",
+            padding: "14px 20px",
+            textAlign: "center",
+            fontSize: "13px",
+            color: "var(--text-muted, #526071)",
+          },
+        },
+        h("span", null, "VietExam · Dữ liệu lưu trên máy bạn · "),
+        h("a", { href: "/privacy.html", style: { color: "var(--accent, #1d4e6f)", fontWeight: 600 } }, "Chính sách quyền riêng tư"),
+        h("span", null, " · "),
+        h("a", { href: "/terms.html", style: { color: "var(--accent, #1d4e6f)", fontWeight: 600 } }, "Điều khoản sử dụng"),
+      ),
+
       isMobile
         ? h(
             "nav",
