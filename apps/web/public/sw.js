@@ -1,8 +1,9 @@
-/* global self, caches, fetch, URL, Request, Response */
+/* global self, caches, fetch, URL, Request, Response, AbortController, setTimeout, clearTimeout */
 // __BUILD_ID__ được vite.config.ts thay bằng mã băm của bản build.
 const CACHE_PREFIX = "vietexam-teacher-shell-";
 const CACHE_NAME = `${CACHE_PREFIX}__BUILD_ID__`;
 const PRECACHE_URLS = ["/", "/index.html"];
+const NAVIGATE_TIMEOUT_MS = 3000;
 // __EXTRA_ASSETS__ được vite.config.ts thay bằng danh sách chunk (gồm Web Worker) trong /assets/.
 const EXTRA_PRECACHE_URLS = [];
 
@@ -58,12 +59,23 @@ self.addEventListener("fetch", (event) => {
   // Điều hướng lấy mạng trước để bản triển khai mới tới ngay; rớt mạng hoặc lỗi 5xx thì dùng bản đã lưu.
   // Không ghi phản hồi vào cache: bản offline chỉ đổi khi worker mới precache đủ index và assets.
   if (request.mode === "navigate") {
-    const offline = () =>
-      caches.open(CACHE_NAME).then((cache) => cache.match("/index.html", { ignoreVary: true }));
+    const offline = async () => {
+      const cache = await caches.open(CACHE_NAME);
+      return (
+        (await cache.match("/index.html", { ignoreVary: true })) ||
+        (await caches.match("/index.html", { ignoreVary: true })) ||
+        Response.error()
+      );
+    };
+    const controller = typeof AbortController === "function" ? new AbortController() : undefined;
+    const timer = controller ? setTimeout(() => controller.abort(), NAVIGATE_TIMEOUT_MS) : undefined;
     event.respondWith(
-      fetch(request, { cache: "no-cache" })
+      fetch(request, controller ? { cache: "no-cache", signal: controller.signal } : { cache: "no-cache" })
         .then(async (response) => (response.status >= 500 ? (await offline()) || response : response))
-        .catch(offline),
+        .catch(offline)
+        .finally(() => {
+          if (timer !== undefined) clearTimeout(timer);
+        }),
     );
     return;
   }
