@@ -110,6 +110,7 @@ export function StudentApp() {
 
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [loadRetryTick, setLoadRetryTick] = useState(0);
   const [exam, setExam] = useState<StudentExamPayload | null>(null);
   const [reveal, setReveal] = useState<StudentRevealPayload | null>(null);
   const [attempt, setAttempt] = useState<StudentAttemptRecord | null>(null);
@@ -242,6 +243,7 @@ export function StudentApp() {
   // Nạp khóa, đọc cache IndexedDB, sau đó làm mới từ relay nếu có mạng.
   useEffect(() => {
     let cancelled = false;
+    let loadRetryTimer: number | null = null;
 
     async function hydrate() {
       if (!link) {
@@ -277,6 +279,7 @@ export function StudentApp() {
           const remote = await fetchSession(link.relayBase, link.sessionId);
           if (cancelled) return;
           setSessionStatus(remote.status);
+          setLoadError(null);
 
           const parsedExam = (await cryptoImpl.decrypt(remote.exam_ciphertext, { field: "exam" })) as StudentExamPayload;
           if (cancelled) return;
@@ -294,13 +297,18 @@ export function StudentApp() {
             }
           }
         } catch (err) {
-          // Khi mất mạng hoặc relay tạm lỗi, vẫn giữ được bài nếu đã cache trong IndexedDB.
+          // Khi mất mạng hoặc relay tạm lỗi, vẫn giữ được bài nếu đã cache trong IndexedDB;
+          // nếu chưa có đề thì tự động thử tải lại sau ít giây.
           if (!cachedExam && !cancelled) {
             setLoadError(
               err instanceof Error
-                ? `Không tải được đề thi: ${err.message}`
-                : "Không tải được đề thi từ máy chủ trung chuyển.",
+                ? `Không tải được đề thi: ${err.message} (đang tự thử lại…)`
+                : "Không tải được đề thi từ máy chủ trung chuyển (đang tự thử lại…).",
             );
+            const delay = Math.min(10_000, 1500 * Math.pow(2, Math.min(loadRetryTick, 3)));
+            loadRetryTimer = window.setTimeout(() => {
+              if (!cancelled) setLoadRetryTick((tick) => tick + 1);
+            }, delay);
           }
         }
 
@@ -319,8 +327,9 @@ export function StudentApp() {
     void hydrate();
     return () => {
       cancelled = true;
+      if (loadRetryTimer !== null) window.clearTimeout(loadRetryTimer);
     };
-  }, [flushQueue, link]);
+  }, [flushQueue, link, loadRetryTick]);
 
   // Ghi nhận thời gian bắt đầu xem câu hiện tại.
   useEffect(() => {
@@ -553,6 +562,20 @@ export function StudentApp() {
           { className: "card" },
           h("h1", { className: "page-title" }, "Không mở được bài thi"),
           h("div", { className: "banner banner-error", role: "alert", style: { marginTop: "12px" } }, loadError),
+          link
+            ? h(
+                "button",
+                {
+                  type: "button",
+                  className: "btn btn-primary",
+                  onClick: () => {
+                    setLoading(true);
+                    setLoadRetryTick((tick) => tick + 1);
+                  },
+                },
+                "Thử tải lại ngay",
+              )
+            : null,
         ),
       ),
     );

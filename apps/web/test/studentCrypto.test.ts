@@ -1,6 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { createExamCrypto, generateKey } from "../src/student/crypto";
-import { isStudentLocation, parseStudentLink } from "../src/student/relayClient";
+import { isStudentLocation, parseStudentLink, putAttemptSnapshot } from "../src/student/relayClient";
 
 describe("student crypto (core AAD) & link parser", () => {
   it("mã hóa và giải mã AES-GCM 256-bit kèm AAD (exam, reveal, attempt + seq)", async () => {
@@ -85,5 +85,34 @@ describe("student crypto (core AAD) & link parser", () => {
     expect(isStudentLocation("/student", "")).toBe(true);
     expect(isStudentLocation("/", "?session=abc")).toBe(true);
     expect(isStudentLocation("/", "")).toBe(false);
+  });
+
+  it("putAttemptSnapshot tự hủy khi request treo quá timeout để không chặn hàng đợi", async () => {
+    const fetchMock = vi.fn((_url: string, init?: RequestInit) => {
+      return new Promise<Response>((_resolve, reject) => {
+        init?.signal?.addEventListener("abort", () => {
+          const err = new Error("aborted");
+          err.name = "AbortError";
+          reject(err);
+        });
+      });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    try {
+      const result = await putAttemptSnapshot(
+        "http://127.0.0.1:4173",
+        "sess-1",
+        "att-1",
+        { seq: 1, submitted: false, ciphertext: "AAAA" },
+        20,
+      );
+      expect(result.ok).toBe(false);
+      if (!result.ok) {
+        expect(result.closed).toBe(false);
+        expect(result.message).toContain("quá thời gian chờ");
+      }
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });
