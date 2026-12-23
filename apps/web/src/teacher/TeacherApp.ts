@@ -15,6 +15,7 @@ import {
   loadAllQuestions,
   loadDuplicateDecisions,
   loadLastImportMeta,
+  loadLiveSessions,
   loadMixConfig,
   loadWarnings,
   mergeMedia,
@@ -30,6 +31,7 @@ import {
   type LastImportMeta,
   type StoredWarning,
 } from "./storage";
+import { findOldTeacherSessions, TEACHER_RETENTION_DAYS } from "./retention";
 import { BankView } from "./components/BankView";
 import { DuplicatesView } from "./components/DuplicatesView";
 import { ImportView } from "./components/ImportView";
@@ -62,6 +64,7 @@ export function TeacherApp() {
   const [lastImport, setLastImport] = useState<LastImportMeta | null>(null);
   const [mixConfig, setMixConfig] = useState<MixConfig>(DEFAULT_MIX_CONFIG);
   const [globalError, setGlobalError] = useState<string | null>(null);
+  const [oldSessionCount, setOldSessionCount] = useState(0);
   const [isOnline, setIsOnline] = useState<boolean>(() =>
     typeof navigator === "undefined" ? true : navigator.onLine,
   );
@@ -81,13 +84,14 @@ export function TeacherApp() {
     let cancelled = false;
     async function hydrate() {
       try {
-        const [loadedQuestions, loadedMedia, loadedWarnings, loadedDecisions, loadedMeta, loadedConfig] = await Promise.all([
+        const [loadedQuestions, loadedMedia, loadedWarnings, loadedDecisions, loadedMeta, loadedConfig, loadedSessions] = await Promise.all([
           loadAllQuestions(),
           loadAllMedia(),
           loadWarnings(),
           loadDuplicateDecisions(),
           loadLastImportMeta(),
           loadMixConfig(),
+          loadLiveSessions(),
         ]);
         if (cancelled) return;
         setQuestions(loadedQuestions);
@@ -95,6 +99,7 @@ export function TeacherApp() {
         setWarnings(loadedWarnings);
         setDuplicateDecisions(loadedDecisions);
         setLastImport(loadedMeta);
+        setOldSessionCount(findOldTeacherSessions(loadedSessions).length);
         if (loadedConfig) {
           const validIds = new Set(loadedQuestions.map((q) => q.id));
           setMixConfig({
@@ -377,6 +382,24 @@ export function TeacherApp() {
     h(
       "main",
       { id: "main-content", className: "main-content" },
+      oldSessionCount > 0
+        ? h(
+            "div",
+            { className: "banner banner-warning", role: "status", "data-testid": "retention-180-banner" },
+            h(
+              "span",
+              null,
+              `Có ${oldSessionCount} phiên thi lưu trên máy lâu hơn ${TEACHER_RETENTION_DAYS} ngày. Nên xuất báo cáo (nếu cần) rồi xóa dữ liệu lớp.`,
+            ),
+            activeTab !== "live"
+              ? h(
+                  "button",
+                  { type: "button", className: "btn btn-sm", onClick: () => setActiveTab("live") },
+                  "Quản lý dữ liệu lớp",
+                )
+              : null,
+          )
+        : null,
       activeTab === "import"
         ? h(ImportView, {
             importing,

@@ -2,8 +2,10 @@ import { createElement as h, useCallback, useEffect, useMemo, useRef, useState }
 import type { AttemptSnapshot, OptionId, Question, QuestionId } from "@vietexam/core/schema";
 import type { MixResult } from "../coreAdapter";
 import {
+  clearAllAttempts,
   deleteAttemptsForSession,
   deleteLiveSessionRecord,
+  loadAllAttempts,
   loadAttemptsForSession,
   loadLiveSessions,
   saveLiveSession,
@@ -11,6 +13,7 @@ import {
   type StoredLiveAttempt,
   type StoredLiveSession,
 } from "../storage";
+import { findOldTeacherSessions, isSessionUnexpired, TEACHER_RETENTION_DAYS } from "../retention";
 import {
   attemptContext,
   decryptBody,
@@ -132,7 +135,16 @@ export function LiveView(props: LiveViewProps) {
   const [corruptWarning, setCorruptWarning] = useState<string | null>(null);
   const [projectorMode, setProjectorMode] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [allSessions, setAllSessions] = useState<StoredLiveSession[]>([]);
+  const [totalAttempts, setTotalAttempts] = useState(0);
+  const [confirmClearClass, setConfirmClearClass] = useState(false);
   const unsubscribeRef = useRef<(() => void) | null>(null);
+
+  const refreshClassCounts = useCallback(async () => {
+    const [sessionsList, attemptsList] = await Promise.all([loadLiveSessions(), loadAllAttempts()]);
+    setAllSessions(sessionsList);
+    setTotalAttempts(attemptsList.length);
+  }, []);
 
   const startLiveStream = useCallback((active: ActiveLiveSession) => {
     unsubscribeRef.current?.();
@@ -151,7 +163,10 @@ export function LiveView(props: LiveViewProps) {
     let cancelled = false;
     async function restore() {
       try {
-        const sessions = await loadLiveSessions();
+        const [sessions, allSavedAttempts] = await Promise.all([loadLiveSessions(), loadAllAttempts()]);
+        if (cancelled) return;
+        setAllSessions(sessions);
+        setTotalAttempts(allSavedAttempts.length);
         const latest = [...sessions].sort((a, b) => b.created_at.localeCompare(a.created_at))[0];
         if (!latest || cancelled) return;
         const sessionKey = await importKey(latest.key_string);
@@ -304,6 +319,7 @@ export function LiveView(props: LiveViewProps) {
       setCorruptWarning(null);
       setConfirmDelete(false);
       setNotice(`Đã tạo phiên ${active.sessionId} với khóa mới. Học sinh quét mã QR để vào làm bài.`);
+      await refreshClassCounts();
       startLiveStream(active);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Không thể tạo phiên trực tiếp.");
@@ -402,6 +418,7 @@ export function LiveView(props: LiveViewProps) {
         );
       }
       setNotice(`Đã lưu ${nextList.length} bài vào IndexedDB (ack ${toAck.length}, relay đã xóa ${deletedCount} bản mã).`);
+      await refreshClassCounts();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Không thể kéo bài từ relay.");
     } finally {
@@ -485,10 +502,69 @@ export function LiveView(props: LiveViewProps) {
           `Đã xóa bài trên máy nhưng chưa xóa được trên relay. Bản mã trên máy chủ tự xóa trước ${session.expiresAt}.`,
         );
       }
+      await refreshClassCounts();
     } finally {
       setBusy(false);
     }
   };
+
+  const handleClearAllClassData = async () => {
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const currentSessions = await loadLiveSessions();
+      const failed: StoredLiveSession[] = [];
+      const deletedIds: string[] = [];
+
+      // 1. Với mỗi phiên chưa hết hạn, gọi DELETE /v1/sessions/:id (204 hoặc 404 là xong).
+      for (const s of currentSessions) {
+        if (!isSessionUnexpired(s)) {
+          deletedIds.push(s.session_id);
+          continue;
+        }
+        try {
+          await deleteLiveSession(s.relay_base, s.session_id, s.teacher_token);
+          deletedIds.push(s.session_id);
+        } catch {
+          failed.push(s);
+        }
+      }
+
+      // 2. Xóa toàn bộ attempts cục bộ; chỉ xóa record sessions nếu relay đã xác nhận (hoặc hết hạn).
+      await clearAllAttempts();
+      for (const id of deletedIds) {
+        await deleteLiveSessionRecord(id);
+      }
+
+      // 3. Xóa trạng thái trong bộ nhớ (không đụng 4 store kho đề).
+      setPulled([]);
+      setConfirmClearClass(false);
+      setConfirmDelete(false);
+      setCorruptWarning(null);
+      await refreshClassCounts();
+
+      if (failed.length === 0) {
+        unsubscribeRef.current?.();
+        unsubscribeRef.current = null;
+        setSession(null);
+        setCursor("0");
+        setCounts({ joined: 0, submitted: 0 });
+        setSseStatus("idle");
+        setProjectorMode(false);
+        setNotice("Đã xóa toàn bộ dữ liệu lớp (kho đề được giữ nguyên).");
+      } else {
+        const expiresSummary = failed.map((s) => `${s.session_id} (${s.expires_at})`).join(", ");
+        setError(
+          `Đã xóa bài trên máy nhưng chưa xóa được ${failed.length} phiên trên relay. Bản mã trên máy chủ tự xóa trước: ${expiresSummary}.`,
+        );
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const oldClassSessions = useMemo(() => findOldTeacherSessions(allSessions), [allSessions]);
 
   // Màn chiếu: CHỈ hiện QR, link, số đếm và `student_code` — tuyệt đối không hiện thông tin cá nhân khác.
   if (session && projectorMode) {
@@ -590,6 +666,98 @@ export function LiveView(props: LiveViewProps) {
           )
         : null,
     ),
+
+    oldClassSessions.length > 0
+      ? h(
+          "div",
+          { className: "banner banner-warning", role: "status", "data-testid": "live-retention-180-warning" },
+          h(
+            "span",
+            null,
+            `Có ${oldClassSessions.length} phiên lưu quá ${TEACHER_RETENTION_DAYS} ngày. Nên xuất báo cáo trước khi xóa dữ liệu lớp.`,
+          ),
+        )
+      : null,
+
+    allSessions.length > 0 || totalAttempts > 0
+      ? h(
+          "div",
+          { className: "card", "data-testid": "class-data-card" },
+          h(
+            "div",
+            { className: "filter-bar" },
+            h(
+              "div",
+              null,
+              h("strong", null, "Dữ liệu lớp trên máy"),
+              h(
+                "p",
+                { className: "page-desc", style: { margin: "2px 0 0" } },
+                `Đang lưu ${allSessions.length} phiên và ${totalAttempts} bài làm. Tách biệt với nút "Xóa kho" (không đụng kho câu hỏi).`,
+              ),
+            ),
+            !confirmClearClass
+              ? h(
+                  "button",
+                  {
+                    type: "button",
+                    className: "btn btn-danger",
+                    disabled: busy,
+                    onClick: () => setConfirmClearClass(true),
+                  },
+                  "Xóa dữ liệu lớp",
+                )
+              : null,
+          ),
+          confirmClearClass
+            ? h(
+                "div",
+                {
+                  className: "banner banner-error",
+                  role: "alertdialog",
+                  "aria-labelledby": "clear-class-title",
+                  "data-testid": "clear-class-dialog",
+                  style: { marginTop: "12px", marginBottom: 0, flexDirection: "column", alignItems: "flex-start" },
+                },
+                h("strong", { id: "clear-class-title" }, "Xác nhận xóa dữ liệu lớp"),
+                h(
+                  "p",
+                  { style: { margin: "4px 0" } },
+                  `Sẽ xóa ${allSessions.length} phiên và ${totalAttempts} bài làm trên máy (đồng thời gửi yêu cầu xóa phiên chưa hết hạn trên relay). Kho câu hỏi sẽ được giữ nguyên.`,
+                ),
+                h(
+                  "p",
+                  { style: { margin: "4px 0" } },
+                  "Hãy xuất báo cáo trước nếu cần giữ lại. Lưu ý ngoài tầm ứng dụng: tệp đã tải về máy (CSV/HTML), ảnh chụp màn hình và bản sao lưu hồ sơ trình duyệt không bị xóa.",
+                ),
+                h(
+                  "div",
+                  { className: "btn-row", style: { marginTop: "8px" } },
+                  h(
+                    "button",
+                    {
+                      type: "button",
+                      className: "btn btn-danger btn-sm",
+                      disabled: busy,
+                      onClick: () => void handleClearAllClassData(),
+                    },
+                    "Xác nhận xóa dữ liệu lớp",
+                  ),
+                  h(
+                    "button",
+                    {
+                      type: "button",
+                      className: "btn btn-sm",
+                      disabled: busy,
+                      onClick: () => setConfirmClearClass(false),
+                    },
+                    "Hủy",
+                  ),
+                ),
+              )
+            : null,
+        )
+      : null,
 
     error ? h("div", { className: "banner banner-error", role: "alert" }, h("span", null, error)) : null,
     corruptWarning ? h("div", { className: "banner banner-warning", role: "alert", "data-testid": "corrupt-warning" }, h("span", null, corruptWarning)) : null,
