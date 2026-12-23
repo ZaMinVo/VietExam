@@ -51,3 +51,17 @@ export function similarityLabel(distance: number): string {
   if (distance <= 5) return `Khá giống (${distance})`;
   return `Gần giống (${distance})`;
 }
+
+export function questionNumberLabel(index: number): string {
+  return `Câu ${index + 1}`;
+}
+
+/**
+ * Định dạng số thập phân và loại bỏ dấu âm của giá trị làm tròn về 0 (tránh hiển thị "-0.00").
+ */
+export function formatSignedZero(value: number, digits = 2): string {
+  const factor = 10 ** digits;
+  const rounded = Math.round(value * factor) / factor;
+  const normalized = Object.is(rounded, -0) || rounded === 0 ? 0 : rounded;
+  return normalized.toFixed(digits);
+}

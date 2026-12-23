@@ -1,4 +1,7 @@
 import { createElement as h, useCallback, useEffect, useMemo, useState } from "react";
+import { Alert, Badge, Button, ConfigProvider, Drawer, Grid, Layout, Menu, Tag } from "antd";
+import type { MenuProps } from "antd";
+import viVN from "antd/locale/vi_VN";
 import type { DuplicatePair, MixConfig, Question, QuestionId } from "@vietexam/core/schema";
 import {
   SAMPLE_CSV_NAME,
@@ -39,6 +42,7 @@ import { MixView } from "./components/MixView";
 import { WarningsView } from "./components/WarningsView";
 import { LiveView } from "./live/LiveView";
 import { ReportView, type PaperImport } from "./report/ReportView";
+import { vietExamTheme } from "./theme";
 
 type TabId = "import" | "warnings" | "bank" | "duplicates" | "mix" | "live" | "report";
 
@@ -69,6 +73,9 @@ export function TeacherApp() {
   const [isOnline, setIsOnline] = useState<boolean>(() =>
     typeof navigator === "undefined" ? true : navigator.onLine,
   );
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const screens = Grid.useBreakpoint();
+  const isMobile = screens.md === false;
 
   useEffect(() => {
     const handleOnline = () => setIsOnline(true);
@@ -308,34 +315,87 @@ export function TeacherApp() {
     [warnings],
   );
 
-  const navItems: { id: TabId; label: string; count?: number; badgeClass?: string }[] = [
+  const navItems: { id: TabId; label: string; count?: number; badgeColor?: string }[] = [
     { id: "import", label: "Nhập tệp" },
     {
       id: "warnings",
       label: "Cảnh báo",
       count: warnings.length,
-      badgeClass: hasErrorWarnings ? "count-badge count-badge-error" : warnings.length > 0 ? "count-badge count-badge-warning" : "count-badge",
+      badgeColor: hasErrorWarnings ? "#b42318" : warnings.length > 0 ? "#b54708" : undefined,
     },
-    { id: "bank", label: "Kho câu hỏi", count: questions.length, badgeClass: "count-badge" },
+    { id: "bank", label: "Kho câu hỏi", count: questions.length, badgeColor: "#1d4e6f" },
     { id: "duplicates", label: "Trùng lặp" },
     { id: "mix", label: "Cấu hình trộn đề" },
     { id: "live", label: "Trực tiếp" },
     { id: "report", label: "Báo cáo" },
   ];
 
+  const handleSelectTab = useCallback((id: TabId) => {
+    setActiveTab(id);
+    setDrawerOpen(false);
+  }, []);
+
+  const menuItems: MenuProps["items"] = navItems.map((item) => ({
+    key: item.id,
+    role: "none",
+    label: h(
+      "button",
+      {
+        type: "button",
+        className: "ve-menu-btn",
+        "aria-current": activeTab === item.id ? "page" : undefined,
+        onClick: () => handleSelectTab(item.id),
+      },
+      h("span", { className: "ve-menu-label" }, item.label),
+      item.count !== undefined && item.count > 0
+        ? h(Badge, {
+            count: item.count,
+            size: "small",
+            color: item.badgeColor,
+            className: "ve-menu-badge",
+          })
+        : null,
+    ),
+  }));
+
+  const navMenu = h(
+    "nav",
+    { className: "ve-nav", "aria-label": "Điều hướng chính" },
+    h(Menu, {
+      mode: "inline",
+      role: "presentation",
+      selectedKeys: [activeTab],
+      items: menuItems,
+      className: "ve-menu",
+    }),
+  );
+
   return h(
-    "div",
-    { className: "app-shell" },
-    h("a", { href: "#main-content", className: "skip-link" }, "Chuyển tới nội dung chính"),
+    ConfigProvider,
+    { locale: viVN, theme: vietExamTheme },
     h(
-      "header",
-      { className: "topbar" },
+      Layout,
+      { className: "ve-layout" },
+      h("a", { href: "#main-content", className: "skip-link" }, "Chuyển tới nội dung chính"),
       h(
-        "div",
-        { className: "topbar-inner" },
+        Layout.Header,
+        { className: "ve-header" },
         h(
           "div",
-          { className: "brand-row" },
+          { className: "ve-header-left" },
+          isMobile
+            ? h(
+                Button,
+                {
+                  type: "text",
+                  className: "ve-mobile-menu-btn",
+                  "aria-label": "Mở menu điều hướng",
+                  "aria-expanded": drawerOpen,
+                  onClick: () => setDrawerOpen(true),
+                },
+                "☰",
+              )
+            : null,
           h(
             "div",
             { className: "brand" },
@@ -344,143 +404,149 @@ export function TeacherApp() {
               "div",
               null,
               h("p", { className: "brand-title" }, "VietExam"),
-              h("p", { className: "brand-subtitle" }, "Không gian giáo viên · Dữ liệu lưu cục bộ"),
-            ),
-          ),
-          h(
-            "div",
-            { className: "status-pills" },
-            h(
-              "span",
-              { className: isOnline ? "pill" : "pill pill-offline", role: "status" },
-              h("span", { className: "pill-dot", "aria-hidden": "true" }),
-              isOnline ? "Sẵn sàng offline" : "Đang ngoại tuyến",
+              h("p", { className: "brand-subtitle" }, "Không gian giáo viên"),
             ),
           ),
         ),
         h(
-          "nav",
-          { className: "nav-tabs", "aria-label": "Điều hướng chính" },
-          navItems.map((item) =>
-            h(
-              "button",
+          Tag,
+          {
+            color: isOnline ? "success" : "warning",
+            role: "status",
+            className: "ve-status-tag",
+          },
+          isOnline ? "● Sẵn sàng offline" : "● Đang ngoại tuyến",
+        ),
+      ),
+
+      h(
+        Layout,
+        { className: "ve-body" },
+        !isMobile
+          ? h(
+              Layout.Sider,
+              { width: 236, theme: "light", className: "ve-sider" },
+              navMenu,
+            )
+          : h(
+              Drawer,
               {
-                key: item.id,
-                type: "button",
-                className: "nav-tab",
-                "aria-current": activeTab === item.id ? "page" : undefined,
-                onClick: () => setActiveTab(item.id),
+                title: "VietExam",
+                placement: "left",
+                open: drawerOpen,
+                onClose: () => setDrawerOpen(false),
+                width: 260,
+                styles: { body: { padding: "8px 0" } },
               },
-              item.label,
-              item.count !== undefined && item.count > 0
-                ? h("span", { className: item.badgeClass ?? "count-badge" }, String(item.count))
-                : null,
+              navMenu,
+            ),
+        h(
+          Layout,
+          { className: "ve-content-wrap" },
+          h(
+            Layout.Content,
+            { id: "main-content", className: "main-content ve-main-content" },
+            oldSessionCount > 0
+              ? h(
+                  "div",
+                  { className: "ve-retention-alert", "data-testid": "retention-180-banner" },
+                  h(Alert, {
+                    type: "warning",
+                    showIcon: true,
+                    title: `Có ${oldSessionCount} phiên thi lưu trên máy lâu hơn ${TEACHER_RETENTION_DAYS} ngày. Nên xuất báo cáo (nếu cần) rồi xóa dữ liệu lớp.`,
+                    action:
+                      activeTab !== "live"
+                        ? h(
+                            Button,
+                            { size: "small", onClick: () => handleSelectTab("live") },
+                            "Quản lý dữ liệu lớp",
+                          )
+                        : null,
+                  }),
+                )
+              : null,
+            activeTab === "import"
+              ? h(ImportView, {
+                  importing,
+                  hasExistingQuestions: questions.length > 0,
+                  importMode,
+                  onImportModeChange: setImportMode,
+                  lastImport,
+                  lastWarnings: warnings,
+                  errorMessage: globalError,
+                  onImportSample: handleImportSample,
+                  onImportFile: handleImportFile,
+                  onGoToWarnings: () => handleSelectTab("warnings"),
+                  onGoToBank: () => handleSelectTab("bank"),
+                })
+              : null,
+            activeTab === "warnings"
+              ? h(WarningsView, {
+                  warnings,
+                  onGoToImport: () => handleSelectTab("import"),
+                })
+              : null,
+            activeTab === "bank"
+              ? h(BankView, {
+                  loading,
+                  questions,
+                  onToggleKeepOrder: handleToggleKeepOrder,
+                  onDeleteQuestion: handleDeleteQuestion,
+                  onClearBank: handleClearBank,
+                  onGoToImport: () => handleSelectTab("import"),
+                  onGoToDuplicates: () => handleSelectTab("duplicates"),
+                  onGoToMix: () => handleSelectTab("mix"),
+                })
+              : null,
+            activeTab === "duplicates"
+              ? h(DuplicatesView, {
+                  questions,
+                  decisions: duplicateDecisions,
+                  onDecisionChange: handleDecisionChange,
+                  onDeleteQuestion: handleDeleteQuestion,
+                  onGoToImport: () => handleSelectTab("import"),
+                })
+              : null,
+            activeTab === "mix"
+              ? h(MixView, {
+                  questions,
+                  media,
+                  config: mixConfig,
+                  result: mixResult,
+                  onResultChange: setMixResult,
+                  onConfigChange: persistMixConfig,
+                  onGoToImport: () => handleSelectTab("import"),
+                })
+              : null,
+            activeTab === "live"
+              ? h(LiveView, {
+                  questions,
+                  mixResult,
+                  onGoToImport: () => handleSelectTab("import"),
+                })
+              : null,
+            activeTab === "report"
+              ? h(ReportView, {
+                  questions,
+                  mixResult,
+                  paperImport,
+                  onPaperImportChange: setPaperImport,
+                  onGoToImport: () => handleSelectTab("import"),
+                })
+              : null,
+          ),
+
+          h(
+            Layout.Footer,
+            { className: "footer ve-footer" },
+            h(
+              "div",
+              { className: "footer-inner" },
+              h("span", null, "VietExam · Dữ liệu lưu trên máy bạn."),
+              h("span", null, "Hoạt động ngoại tuyến sau lần mở đầu tiên."),
             ),
           ),
         ),
-      ),
-    ),
-
-    h(
-      "main",
-      { id: "main-content", className: "main-content" },
-      oldSessionCount > 0
-        ? h(
-            "div",
-            { className: "banner banner-warning", role: "status", "data-testid": "retention-180-banner" },
-            h(
-              "span",
-              null,
-              `Có ${oldSessionCount} phiên thi lưu trên máy lâu hơn ${TEACHER_RETENTION_DAYS} ngày. Nên xuất báo cáo (nếu cần) rồi xóa dữ liệu lớp.`,
-            ),
-            activeTab !== "live"
-              ? h(
-                  "button",
-                  { type: "button", className: "btn btn-sm", onClick: () => setActiveTab("live") },
-                  "Quản lý dữ liệu lớp",
-                )
-              : null,
-          )
-        : null,
-      activeTab === "import"
-        ? h(ImportView, {
-            importing,
-            hasExistingQuestions: questions.length > 0,
-            importMode,
-            onImportModeChange: setImportMode,
-            lastImport,
-            lastWarnings: warnings,
-            errorMessage: globalError,
-            onImportSample: handleImportSample,
-            onImportFile: handleImportFile,
-            onGoToWarnings: () => setActiveTab("warnings"),
-            onGoToBank: () => setActiveTab("bank"),
-          })
-        : null,
-      activeTab === "warnings"
-        ? h(WarningsView, {
-            warnings,
-            onGoToImport: () => setActiveTab("import"),
-          })
-        : null,
-      activeTab === "bank"
-        ? h(BankView, {
-            loading,
-            questions,
-            onToggleKeepOrder: handleToggleKeepOrder,
-            onDeleteQuestion: handleDeleteQuestion,
-            onClearBank: handleClearBank,
-            onGoToImport: () => setActiveTab("import"),
-            onGoToDuplicates: () => setActiveTab("duplicates"),
-            onGoToMix: () => setActiveTab("mix"),
-          })
-        : null,
-      activeTab === "duplicates"
-        ? h(DuplicatesView, {
-            questions,
-            decisions: duplicateDecisions,
-            onDecisionChange: handleDecisionChange,
-            onDeleteQuestion: handleDeleteQuestion,
-            onGoToImport: () => setActiveTab("import"),
-          })
-        : null,
-      activeTab === "mix"
-        ? h(MixView, {
-            questions,
-            media,
-            config: mixConfig,
-            result: mixResult,
-            onResultChange: setMixResult,
-            onConfigChange: persistMixConfig,
-            onGoToImport: () => setActiveTab("import"),
-          })
-        : null,
-      activeTab === "live"
-        ? h(LiveView, {
-            questions,
-            mixResult,
-            onGoToImport: () => setActiveTab("import"),
-          })
-        : null,
-      activeTab === "report"
-        ? h(ReportView, {
-            questions,
-            mixResult,
-            paperImport,
-            onPaperImportChange: setPaperImport,
-            onGoToImport: () => setActiveTab("import"),
-          })
-        : null,
-    ),
-
-    h(
-      "footer",
-      { className: "footer" },
-      h(
-        "div",
-        { className: "footer-inner" },
-        h("span", null, "VietExam · Dữ liệu lưu trên máy bạn."),
-        h("span", null, "Hoạt động ngoại tuyến sau lần mở đầu tiên."),
       ),
     ),
   );

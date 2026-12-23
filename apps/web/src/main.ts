@@ -1,9 +1,7 @@
-import { StrictMode, createElement as h } from "react";
+import { StrictMode, Suspense, createElement as h, lazy } from "react";
 import { createRoot } from "react-dom/client";
 import "./styles.css";
-import { StudentApp } from "./student/StudentApp";
 import { isStudentLocation } from "./student/relayClient";
-import { TeacherApp } from "./teacher/TeacherApp";
 
 const rootEl = document.getElementById("root");
 if (!rootEl) {
@@ -11,7 +9,28 @@ if (!rootEl) {
 }
 
 const isStudent = isStudentLocation(window.location.pathname, window.location.search);
-createRoot(rootEl).render(h(StrictMode, null, h(isStudent ? StudentApp : TeacherApp, null)));
+
+// Tách dynamic import để màn học sinh không tải Ant Design (antd chỉ nằm trong chunk giáo viên).
+const StudentApp = lazy(() =>
+  import("./student/StudentApp").then((mod) => ({ default: mod.StudentApp })),
+);
+const TeacherApp = lazy(() =>
+  import("./teacher/TeacherApp").then((mod) => ({ default: mod.TeacherApp })),
+);
+
+const loadingFallback = h(
+  "div",
+  { className: "app-boot-loading", role: "status", "aria-live": "polite" },
+  "Đang tải VietExam…",
+);
+
+createRoot(rootEl).render(
+  h(
+    StrictMode,
+    null,
+    h(Suspense, { fallback: loadingFallback }, h(isStudent ? StudentApp : TeacherApp, null)),
+  ),
+);
 
 function showUpdateBanner(waiting: ServiceWorker, onReload: () => void): void {
   const existing = document.querySelector("[data-testid='sw-update-banner']");
