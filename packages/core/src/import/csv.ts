@@ -8,6 +8,7 @@
 // eslint-disable-next-line @typescript-eslint/triple-slash-reference
 /// <reference path="../types/papaparse.d.ts" />
 import Papa from "papaparse";
+import { isLowConfidence, simhash } from "../dedup/simhash";
 import { createRng } from "../rng";
 import type { ParseWarning, Question } from "../schema";
 
@@ -169,11 +170,14 @@ export function importCsv(bytes: Uint8Array, name: string): ImportResult {
     seen.set(hash, nth);
 
     const explanation = cell("explanation");
+    const content = {
+      stem: block(stem),
+      options: options.map((value, i) => ({ id: OPTION_IDS[i]!, content: block(value) })),
+    };
     questions.push({
       id: `${hash}-${nth}`,
       type: "single",
-      stem: block(stem),
-      options: options.map((value, i) => ({ id: OPTION_IDS[i]!, content: block(value) })),
+      ...content,
       correct: [answer],
       keep_option_order: YES.includes(keep),
       topic: cell("topic"),
@@ -182,9 +186,8 @@ export function importCsv(bytes: Uint8Array, name: string): ImportResult {
         .map((t) => t.trim())
         .filter(Boolean),
       source: { file: name, locator },
-      // Placeholder until SimHash exists (plan 1.2); it must not be compared as a real hash.
-      simhash: "0000000000000000",
-      low_confidence_hash: true,
+      simhash: simhash(content),
+      low_confidence_hash: isLowConfidence(content),
       has_media: false,
       has_ole_equation: false,
       ...(explanation ? { explanation: block(explanation) } : {}),
