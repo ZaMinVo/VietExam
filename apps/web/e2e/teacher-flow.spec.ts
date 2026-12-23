@@ -6,11 +6,12 @@ test.describe("Luồng giáo viên VietExam (offline-first)", () => {
   test("mở trang → nhập dữ liệu mẫu → thấy cảnh báo → kho IndexedDB → cấu hình trộn → offline vẫn chạy", async ({
     page,
     context,
+    baseURL,
   }) => {
     const externalRequests: string[] = [];
     page.on("request", (req) => {
       const url = new URL(req.url());
-      if (url.origin !== "http://127.0.0.1:4173" && url.protocol.startsWith("http")) {
+      if (url.origin !== new URL(baseURL!).origin && url.protocol.startsWith("http")) {
         externalRequests.push(req.url());
       }
     });
