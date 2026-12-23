@@ -2,10 +2,10 @@ import type { ParseWarning } from "@vietexam/core/schema";
 
 const WARNING_CODE_LABELS: Record<ParseWarning["code"], string> = {
   BAD_ROW: "Dòng sai định dạng",
-  MISSING_ANSWER: "Thiếu đáp án",
+  MISSING_ANSWER: "Chưa có đáp án đúng",
   UNSUPPORTED_TYPE: "Loại câu chưa hỗ trợ",
-  UNREADABLE_MEDIA: "Không đọc được ảnh/tệp đính kèm",
-  FILE_TOO_LARGE: "Tệp vượt giới hạn dung lượng",
+  UNREADABLE_MEDIA: "Không đọc được ảnh hoặc tệp đính kèm",
+  FILE_TOO_LARGE: "Tệp vượt quá dung lượng cho phép",
   ZIP_BOMB: "Tệp nén bất thường",
   UNKNOWN_FORMAT: "Định dạng tệp không hợp lệ",
   OPTION_COUNT: "Số phương án khác 4",
@@ -14,8 +14,8 @@ const WARNING_CODE_LABELS: Record<ParseWarning["code"], string> = {
   UNSUPPORTED_SECTION: "Phần chưa hỗ trợ",
   UNSUPPORTED_ANSWER_MARK: "Cách đánh dấu đáp án chưa hỗ trợ",
   ANSWER_TABLE_MISMATCH: "Bảng đáp án không khớp",
-  FLOATING_MEDIA: "Ảnh/khung văn bản nổi",
-  OLE_OBJECT: "Công thức / đối tượng nhúng",
+  FLOATING_MEDIA: "Ảnh hoặc khung văn bản nổi",
+  OLE_OBJECT: "Công thức hoặc đối tượng nhúng",
   DUPLICATE_EXAM_COPY: "Tệp lặp lại đề trong phần đáp án",
   MULTIPLE_VARIANTS: "Nhiều mã đề trong một tệp",
 };
@@ -25,7 +25,7 @@ export function warningSeverityLabel(severity: ParseWarning["severity"]): string
     case "error":
       return "Nghiêm trọng";
     case "warning":
-      return "Cảnh báo";
+      return "Cần xem lại";
     case "info":
       return "Thông tin";
   }

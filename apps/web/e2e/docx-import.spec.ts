@@ -43,7 +43,7 @@ test("nhập tệp .docx qua Web Worker → hiện số câu, cảnh báo OLE_OB
   page,
 }) => {
   await page.goto("/");
-  await expect(page.getByRole("heading", { name: "Nhập tệp đề thi" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Tải đề lên" })).toBeVisible();
 
   await page.locator("#file-upload").setInputFiles({
     name: "de-mau-ole.docx",
@@ -55,10 +55,10 @@ test("nhập tệp .docx qua Web Worker → hiện số câu, cảnh báo OLE_OB
   const warningsTable = page.getByRole("table", { name: "Cảnh báo từ lần nhập gần nhất" });
   const oleRow = warningsTable.locator('tbody tr[data-code="OLE_OBJECT"][data-locator="para 3"]');
   await expect(oleRow).toBeVisible();
-  await expect(oleRow).toContainText("Công thức / đối tượng nhúng");
+  await expect(oleRow).toContainText("Công thức hoặc đối tượng nhúng");
   await expect(oleRow).toContainText("Đoạn 3");
 
   await page.getByRole("button", { name: /^Kho câu hỏi/ }).click();
-  await expect(page.getByText("Hiển thị 2 / 2 câu")).toBeVisible();
+  await expect(page.getByText("2 câu", { exact: true })).toBeVisible();
   await expect(page.getByText("có công thức", { exact: true })).toBeVisible();
 });

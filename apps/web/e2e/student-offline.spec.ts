@@ -156,7 +156,7 @@ test.describe("Web học sinh — offline queue & E2EE", () => {
     await expect(page.getByRole("heading", { name: "Câu 1" })).toBeVisible();
     await page.waitForTimeout(150);
     await page.getByRole("radio", { name: /T = 2π\/ω/ }).click();
-    await expect(page.getByTestId("sync-status")).toContainText("Đã đồng bộ (seq #1)");
+    await expect(page.getByTestId("sync-status")).toContainText("Đã gửi cho thầy cô");
 
     if (SCREENSHOT_DIR) {
       await page.screenshot({ path: `${SCREENSHOT_DIR}/06-student-quiz-desktop.png`, fullPage: true });
@@ -170,7 +170,7 @@ test.describe("Web học sinh — offline queue & E2EE", () => {
     await expect(page.getByRole("heading", { name: "Câu 2" })).toBeVisible();
     await page.waitForTimeout(150);
     await page.getByRole("radio", { name: /Ôm \(Ω\)/ }).click();
-    await expect(page.getByTestId("sync-status")).toContainText("Chờ gửi offline");
+    await expect(page.getByTestId("sync-status")).toContainText("Bài chưa gửi, sẽ tự gửi khi có mạng");
 
     // Tải lại trang KHI ĐANG OFFLINE → bài và các câu đã chọn vẫn còn
     await page.reload();
@@ -184,7 +184,7 @@ test.describe("Web học sinh — offline queue & E2EE", () => {
     // Nộp bài khi vẫn offline
     await page.getByRole("button", { name: "Nộp bài" }).last().click();
     await expect(page.getByTestId("submitted-view")).toBeVisible();
-    await expect(page.getByText(/lưu an toàn trên máy/)).toBeVisible();
+    await expect(page.getByText(/Bài đã lưu trên máy/)).toBeVisible();
 
     if (SCREENSHOT_DIR) {
       await page.setViewportSize({ width: 390, height: 844 });
@@ -194,7 +194,7 @@ test.describe("Web học sinh — offline queue & E2EE", () => {
     // Bật mạng lại → hàng đợi offline tự gửi lại bản mới nhất
     relayOffline = false;
     await context.setOffline(false);
-    await expect(page.getByText(/Máy chủ trung chuyển đã nhận bản mới nhất/)).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByText(/Thầy cô đã nhận bài của em/)).toBeVisible({ timeout: 10_000 });
 
     // Kiểm tra dữ liệu trên mock relay: đúng 1 bản ghi (không trùng), đã nộp, mã hóa hoàn toàn
     expect(storedAttempts.size).toBe(1);

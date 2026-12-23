@@ -543,18 +543,18 @@ export function StudentApp() {
   const syncBadge = useMemo(() => {
     if (!attempt) return null;
     if (attempt.session_closed) {
-      return { cls: "badge badge-error", text: "Phiên đã đóng" };
+      return { cls: "ve-status-inline is-danger", text: "Bài thi đã kết thúc" };
     }
     if (syncing) {
-      return { cls: "badge badge-info", text: `Đang gửi (seq #${attempt.pending_seq ?? attempt.current_seq})…` };
+      return { cls: "ve-status-inline is-online", text: "Đang gửi bài…" };
     }
     if (attempt.pending_seq !== null) {
-      return { cls: "badge badge-warning", text: `Chờ gửi offline (seq #${attempt.pending_seq})` };
+      return { cls: "ve-status-inline is-warning", text: "Bài chưa gửi, sẽ tự gửi khi có mạng" };
     }
     if (attempt.last_acked_seq > 0) {
-      return { cls: "badge badge-success", text: `Đã đồng bộ (seq #${attempt.last_acked_seq})` };
+      return { cls: "ve-status-inline is-online", text: "Đã gửi cho thầy cô" };
     }
-    return { cls: "badge badge-neutral", text: "Chưa gửi dữ liệu" };
+    return { cls: "ve-status-inline is-muted", text: "Chưa gửi bài" };
   }, [attempt, syncing]);
 
   if (loading) {
@@ -622,7 +622,7 @@ export function StudentApp() {
               "div",
               null,
               h("p", { className: "brand-title" }, exam.title),
-              h("p", { className: "brand-subtitle" }, `Mã đề ${exam.variant_code} · Mã hóa đầu cuối trên máy`),
+              h("p", { className: "brand-subtitle" }, `Mã đề ${exam.variant_code}, bài làm được bảo vệ`),
             ),
           ),
           h(
@@ -630,11 +630,21 @@ export function StudentApp() {
             { className: "status-pills" },
             h(
               "span",
-              { className: isOnline ? "pill" : "pill pill-offline", role: "status" },
-              h("span", { className: "pill-dot", "aria-hidden": "true" }),
-              isOnline ? "Trực tuyến" : "Đang ngoại tuyến",
+              {
+                className: `ve-status-inline${isOnline ? " is-online" : " is-offline"}`,
+                role: "status",
+              },
+              h("span", { className: "ve-status-dot", "aria-hidden": "true" }),
+              isOnline ? "Có mạng" : "Đang mất mạng",
             ),
-            syncBadge ? h("span", { className: syncBadge.cls, "data-testid": "sync-status" }, syncBadge.text) : null,
+            syncBadge
+              ? h(
+                  "span",
+                  { className: syncBadge.cls, "data-testid": "sync-status" },
+                  h("span", { className: "ve-status-dot", "aria-hidden": "true" }),
+                  syncBadge.text,
+                )
+              : null,
           ),
         ),
       ),
@@ -679,29 +689,60 @@ export function StudentApp() {
         : attempt.submitted
           ? h(
               "div",
-              { className: "card", "data-testid": "submitted-view" },
-              h("h1", { className: "page-title" }, "Đã nộp bài"),
+              { className: "ve-student-result", "data-testid": "submitted-view" },
               h(
-                "p",
-                { className: "page-desc" },
-                `Mã học sinh: ${attempt.student_code} · Đã trả lời ${answeredCount}/${exam.questions.length} câu.`,
+                "div",
+                { className: "ve-student-hero" },
+                h("span", { className: "ve-confetti ve-confetti-1", "aria-hidden": "true" }),
+                h("span", { className: "ve-confetti ve-confetti-2", "aria-hidden": "true" }),
+                h("span", { className: "ve-confetti ve-confetti-3", "aria-hidden": "true" }),
+                h("span", { className: "ve-confetti ve-confetti-4", "aria-hidden": "true" }),
+                h(
+                  "div",
+                  { className: "ve-student-medal", "aria-hidden": "true" },
+                  h(
+                    "svg",
+                    {
+                      width: 34,
+                      height: 34,
+                      viewBox: "0 0 24 24",
+                      fill: "none",
+                      stroke: "currentColor",
+                      strokeWidth: 2,
+                      strokeLinecap: "round",
+                      strokeLinejoin: "round",
+                      "aria-hidden": true,
+                    },
+                    h("circle", { cx: "12", cy: "9", r: "6" }),
+                    h("path", { d: "M9 14.5 7.5 22l4.5-2.5L16.5 22 15 14.5" }),
+                    h("polyline", { points: "9.5 9 11.2 10.7 14.5 7.5" }),
+                  ),
+                ),
+                h("p", { className: "ve-student-kicker" }, "Em đã nộp bài xong"),
+                h("h1", { className: "ve-student-title" }, "Làm bài tốt lắm!"),
+                h(
+                  "p",
+                  { className: "ve-student-subtitle" },
+                  `Mã học sinh ${attempt.student_code}. Em đã trả lời ${answeredCount}/${exam.questions.length} câu.`,
+                ),
+                h("p", { className: "ve-student-privacy" }, "Chỉ em và thầy cô thấy"),
               ),
               attempt.pending_seq !== null && !attempt.session_closed
                 ? h(
                     "div",
-                    { className: "banner banner-warning", role: "status", style: { marginTop: "14px" } },
-                    h("span", null, "Bài làm đã lưu an toàn trên máy và sẽ tự động gửi ngay khi có mạng."),
+                    { className: "ve-student-pending", role: "status" },
+                    h("span", null, "Bài đã lưu trên máy. Bấm nếu em muốn gửi thử ngay."),
                     h(
                       "button",
-                      { type: "button", className: "btn btn-sm", onClick: () => void flushQueue() },
+                      { type: "button", className: "ve-link-btn", onClick: () => void flushQueue() },
                       "Gửi lại ngay",
                     ),
                   )
                 : attempt.last_acked_seq > 0
                   ? h(
                       "div",
-                      { className: "banner banner-success", role: "status", style: { marginTop: "14px" } },
-                      `Máy chủ trung chuyển đã nhận bản mới nhất (seq #${attempt.last_acked_seq}).`,
+                      { className: "ve-student-saved", role: "status" },
+                      "Thầy cô đã nhận bài của em.",
                     )
                   : null,
               attempt.last_error && !attempt.pending_seq
@@ -710,12 +751,12 @@ export function StudentApp() {
 
               h(
                 "div",
-                { className: "btn-row", style: { marginTop: "16px" } },
+                { className: "ve-student-actions" },
                 h(
                   "button",
                   {
                     type: "button",
-                    className: "btn btn-primary",
+                    className: "btn btn-primary ve-student-primary-btn",
                     disabled: checkingReveal,
                     onClick: () => void handleCheckReveal(),
                   },
@@ -725,7 +766,7 @@ export function StudentApp() {
                   "button",
                   {
                     type: "button",
-                    className: "btn btn-danger",
+                    className: "ve-link-btn is-danger",
                     onClick: () => void handleClearDeviceData(),
                   },
                   "Xóa dữ liệu trên máy này",

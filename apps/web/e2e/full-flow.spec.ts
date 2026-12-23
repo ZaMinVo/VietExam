@@ -81,7 +81,7 @@ for (const [format, makeFile] of [["CSV", csvFile], [".docx", docxFile]] as cons
     await page.locator("#file-upload").setInputFiles(makeFile());
     await expect(page.getByText(`Đã nhập 4 câu từ full-flow.${format === "CSV" ? "csv" : "docx"}`)).toBeVisible();
 
-    await nav(page, /^Trùng lặp/);
+    await nav(page, /^Câu bị trùng/);
     const pair = page.getByTestId("duplicate-pair");
     await expect(pair).toHaveCount(1);
     await expect(pair.locator('[data-distance="0"]')).toContainText("Giống hệt (0)");
@@ -91,12 +91,12 @@ for (const [format, makeFile] of [["CSV", csvFile], [".docx", docxFile]] as cons
     await expect(pair).toHaveCount(0);
 
     await nav(page, /^Kho câu hỏi/);
-    await expect(page.getByText("Hiển thị 3 / 3 câu")).toBeVisible();
-    await page.getByLabel("Tìm kiếm (BM25)").fill("dời đô");
-    await expect(page.getByText("Hiển thị 1 / 3 câu")).toBeVisible();
+    await expect(page.getByText("3 câu", { exact: true })).toBeVisible();
+    await page.getByLabel("Tìm câu hỏi").fill("dời đô");
+    await expect(page.getByText("(đang hiện 1 câu)")).toBeVisible();
     await expect(page.getByText(KEPT[2]!.stem)).toBeVisible();
 
-    await nav(page, /^Cấu hình trộn đề/);
+    await nav(page, /^Trộn đề/);
     await page.getByLabel("Số mã đề").fill("2");
     await page.getByLabel("Seed tất định").fill("full-flow");
     await page.getByRole("button", { name: "Trộn đề thử" }).click();
@@ -139,28 +139,29 @@ test("sửa 5 lỗi luồng giáo viên: giữ cả hai bền, giữ kết quả
   await expect(page.getByText("Đã nhập 4 câu từ full-flow.csv")).toBeVisible();
 
   // 1. "Giữ cả hai" lưu bền qua đổi tab và tải lại trang
-  await nav(page, /^Trùng lặp/);
+  await nav(page, /^Câu bị trùng/);
   const pair = page.getByTestId("duplicate-pair");
   await expect(pair).toHaveCount(1);
   await pair.getByRole("button", { name: "Giữ cả hai" }).click();
   await expect(pair.getByText("Giữ cả hai").first()).toBeVisible();
   await nav(page, /^Kho câu hỏi/);
-  await nav(page, /^Trùng lặp/);
+  await nav(page, /^Câu bị trùng/);
   await expect(page.getByTestId("duplicate-pair").getByRole("button", { name: "Giữ cả hai" })).toBeDisabled();
   await page.reload();
-  await nav(page, /^Trùng lặp/);
+  await nav(page, /^Câu bị trùng/);
   await expect(page.getByTestId("duplicate-pair").getByRole("button", { name: "Giữ cả hai" })).toBeDisabled();
 
   // 2. Đổi tab không làm mất kết quả trộn và bảng đáp án
-  await nav(page, /^Cấu hình trộn đề/);
+  await nav(page, /^Trộn đề/);
   await page.getByLabel("Số mã đề").fill("2");
   await page.getByLabel("Seed tất định").fill("persist-mix-seed");
   await page.getByRole("button", { name: "Trộn đề thử" }).click();
   const mixResult = page.getByTestId("mix-result");
   await expect(mixResult).toBeVisible();
   const mixText = await mixResult.textContent();
-  await nav(page, /^Kho câu hỏi/);
-  await nav(page, /^Cấu hình trộn đề/);
+  await page.getByRole("navigation", { name: "Quy trình làm việc" }).getByRole("button", { name: /^Tải đề lên/ }).click();
+  await expect(page.getByRole("heading", { name: "Kho câu hỏi" })).toBeVisible();
+  await nav(page, /^Trộn đề/);
   await expect(page.getByTestId("mix-result")).toHaveText(mixText ?? "");
 
   // 4. Tải bảng đáp án (.docx)
@@ -182,7 +183,8 @@ test("sửa 5 lỗi luồng giáo viên: giữ cả hai bền, giữ kết quả
   expect(docxBytes.byteLength).toBeGreaterThan(100);
 
   // 3. Nhập tệp thứ hai: mặc định "Gộp vào kho"
-  await nav(page, /^Nhập tệp/);
+  await page.getByRole("navigation", { name: "Quy trình làm việc" }).getByRole("button", { name: /^Tải đề lên/ }).click();
+  await page.getByRole("navigation", { name: "Mục của bước hiện tại" }).getByRole("button", { name: "Tải đề lên" }).click();
   await expect(page.getByRole("radio", { name: /Gộp vào kho/ })).toBeChecked();
   const extraCsv = {
     name: "extra.csv",
@@ -197,5 +199,5 @@ test("sửa 5 lỗi luồng giáo viên: giữ cả hai bền, giữ kết quả
   await page.locator("#file-upload").setInputFiles(extraCsv);
   await expect(page.getByText(/Đã gộp 1 câu mới từ extra\.csv/)).toBeVisible();
   await nav(page, /^Kho câu hỏi/);
-  await expect(page.getByText("Hiển thị 5 / 5 câu")).toBeVisible();
+  await expect(page.getByText("5 câu", { exact: true })).toBeVisible();
 });

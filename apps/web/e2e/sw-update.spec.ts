@@ -12,7 +12,7 @@ test("bản triển khai mới tới được người dùng cũ, và vẫn ch�
   const oldCache = sw.match(CACHE)![0];
   const cacheNames = () => page.evaluate(() => caches.keys());
   const title = "VietExam bản mới";
-  const heading = page.getByRole("heading", { name: "Nhập tệp đề thi" });
+  const heading = page.getByRole("heading", { name: "Tải đề lên" });
 
   try {
     await page.goto("/");

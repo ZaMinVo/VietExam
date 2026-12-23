@@ -11,15 +11,15 @@ import {
 describe("teacher labels", () => {
   it("translates warning severities to plain Vietnamese", () => {
     expect(warningSeverityLabel("error")).toBe("Nghiêm trọng");
-    expect(warningSeverityLabel("warning")).toBe("Cảnh báo");
+    expect(warningSeverityLabel("warning")).toBe("Cần xem lại");
     expect(warningSeverityLabel("info")).toBe("Thông tin");
   });
 
   it("translates warning codes to plain Vietnamese", () => {
-    expect(warningCodeLabel("MISSING_ANSWER")).toBe("Thiếu đáp án");
+    expect(warningCodeLabel("MISSING_ANSWER")).toBe("Chưa có đáp án đúng");
     expect(warningCodeLabel("BAD_ROW")).toBe("Dòng sai định dạng");
     expect(warningCodeLabel("UNSUPPORTED_TYPE")).toBe("Loại câu chưa hỗ trợ");
-    expect(warningCodeLabel("OLE_OBJECT")).toBe("Công thức / đối tượng nhúng");
+    expect(warningCodeLabel("OLE_OBJECT")).toBe("Công thức hoặc đối tượng nhúng");
   });
 
   it("formats locators in Vietnamese", () => {

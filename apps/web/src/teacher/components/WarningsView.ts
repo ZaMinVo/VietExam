@@ -39,11 +39,11 @@ export function WarningsView(props: WarningsViewProps) {
       h(
         "div",
         null,
-        h("h1", { id: "warnings-heading", className: "page-title" }, "Danh sách cảnh báo"),
+        h("h1", { id: "warnings-heading", className: "page-title" }, "Cần xem lại"),
         h(
           "p",
           { className: "page-desc" },
-          "Các lưu ý phát sinh khi đọc tệp đề thi. Tệp có lỗi nghiêm trọng sẽ không được nhập.",
+          "Những câu chưa ổn khi đọc tệp đề thi. Tệp có lỗi nặng sẽ chưa được đưa vào kho.",
         ),
       ),
     ),

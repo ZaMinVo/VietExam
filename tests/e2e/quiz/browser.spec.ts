@@ -92,7 +92,7 @@ test("mất 20% số lần gửi và rớt mạng giữa bài: giáo viên nhậ
   }
   await page.getByRole("button", { name: "Nộp bài" }).last().click();
   await expect(page.getByTestId("submitted-view")).toBeVisible();
-  await expect(page.getByText(/Máy chủ trung chuyển đã nhận bản mới nhất/)).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByText("Thầy cô đã nhận bài của em.", { exact: true })).toBeVisible({ timeout: 60_000 });
 
   expect(lost.request).toBeGreaterThan(0);
   expect(lost.response).toBeGreaterThan(0);

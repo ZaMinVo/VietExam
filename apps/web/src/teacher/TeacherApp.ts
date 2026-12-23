@@ -1,5 +1,5 @@
 import { createElement as h, useCallback, useEffect, useMemo, useState } from "react";
-import { Alert, Badge, Button, ConfigProvider, Drawer, Grid, Layout, Menu, Tag } from "antd";
+import { Alert, Button, ConfigProvider, Drawer, Grid, Layout, Menu } from "antd";
 import type { MenuProps } from "antd";
 import viVN from "antd/locale/vi_VN";
 import type { DuplicatePair, MixConfig, Question, QuestionId } from "@vietexam/core/schema";
@@ -42,6 +42,7 @@ import { MixView } from "./components/MixView";
 import { WarningsView } from "./components/WarningsView";
 import { LiveView } from "./live/LiveView";
 import { ReportView, type PaperImport } from "./report/ReportView";
+import { renderIcon, type IconName } from "./icons";
 import { vietExamTheme } from "./theme";
 
 type TabId = "import" | "warnings" | "bank" | "duplicates" | "mix" | "live" | "report";
@@ -70,6 +71,7 @@ export function TeacherApp() {
   const [paperImport, setPaperImport] = useState<PaperImport | null>(null);
   const [globalError, setGlobalError] = useState<string | null>(null);
   const [oldSessionCount, setOldSessionCount] = useState(0);
+  const [liveSessionCount, setLiveSessionCount] = useState(0);
   const [isOnline, setIsOnline] = useState<boolean>(() =>
     typeof navigator === "undefined" ? true : navigator.onLine,
   );
@@ -107,6 +109,7 @@ export function TeacherApp() {
         setWarnings(loadedWarnings);
         setDuplicateDecisions(loadedDecisions);
         setLastImport(loadedMeta);
+        setLiveSessionCount(loadedSessions.length);
         setOldSessionCount(findOldTeacherSessions(loadedSessions).length);
         if (loadedConfig) {
           const validIds = new Set(loadedQuestions.map((q) => q.id));
@@ -315,19 +318,20 @@ export function TeacherApp() {
     [warnings],
   );
 
-  const navItems: { id: TabId; label: string; count?: number; badgeColor?: string }[] = [
-    { id: "import", label: "Nhập tệp" },
+  const navItems: { id: TabId; label: string; count?: number; isWarning?: boolean; group: "author" | "run" }[] = [
+    { id: "import", label: "Tải đề lên", group: "author" },
     {
       id: "warnings",
-      label: "Cảnh báo",
+      label: "Cần xem lại",
       count: warnings.length,
-      badgeColor: hasErrorWarnings ? "#b42318" : warnings.length > 0 ? "#b54708" : undefined,
+      isWarning: warnings.length > 0,
+      group: "author",
     },
-    { id: "bank", label: "Kho câu hỏi", count: questions.length, badgeColor: "#1d4e6f" },
-    { id: "duplicates", label: "Trùng lặp" },
-    { id: "mix", label: "Cấu hình trộn đề" },
-    { id: "live", label: "Trực tiếp" },
-    { id: "report", label: "Báo cáo" },
+    { id: "bank", label: "Kho câu hỏi", count: questions.length, group: "author" },
+    { id: "duplicates", label: "Câu bị trùng", group: "author" },
+    { id: "mix", label: "Trộn đề", group: "run" },
+    { id: "live", label: "Cho thi", group: "run" },
+    { id: "report", label: "Xem báo cáo", group: "run" },
   ];
 
   const handleSelectTab = useCallback((id: TabId) => {
@@ -335,40 +339,189 @@ export function TeacherApp() {
     setDrawerOpen(false);
   }, []);
 
-  const menuItems: MenuProps["items"] = navItems.map((item) => ({
-    key: item.id,
-    role: "none",
-    label: h(
+  const currentStepIndex = useMemo(() => {
+    if (activeTab === "mix") return 1;
+    if (activeTab === "live") return 2;
+    if (activeTab === "report") return 3;
+    return 0;
+  }, [activeTab]);
+
+  const handleStepChange = useCallback(
+    (index: number) => {
+      if (index === 0) {
+        handleSelectTab(questions.length > 0 ? "bank" : "import");
+      } else if (index === 1) {
+        handleSelectTab("mix");
+      } else if (index === 2) {
+        handleSelectTab("live");
+      } else if (index === 3) {
+        handleSelectTab("report");
+      }
+    },
+    [handleSelectTab, questions.length],
+  );
+
+  const paperStudentCount = useMemo(() => {
+    if (!paperImport) return 0;
+    return new Set(paperImport.events.map((ev) => ev.attempt_id)).size;
+  }, [paperImport]);
+
+  const stepItems: {
+    title: string;
+    shortTitle: string;
+    content: string;
+    icon: IconName;
+    status: "finish" | "process" | "wait" | "error";
+  }[] = [
+    {
+      title: "Tải đề lên",
+      shortTitle: "Tải đề",
+      content:
+        questions.length > 0
+          ? warnings.length > 0
+            ? `Đã nạp ${questions.length} câu, còn ${warnings.length} cảnh báo khi tải đề`
+            : `Đã kiểm tra đủ ${questions.length} câu`
+          : "Chưa tải đề lên",
+      icon: "upload",
+      status:
+        activeTab === "warnings" && hasErrorWarnings
+          ? "error"
+          : questions.length > 0 && warnings.length === 0
+            ? "finish"
+            : currentStepIndex === 0
+              ? "process"
+              : "wait",
+    },
+    {
+      title: "Trộn đề",
+      shortTitle: "Trộn đề",
+      content: mixResult
+        ? `Đã tạo ${mixResult.variants.length} mã đề`
+        : questions.length > 0 && warnings.length > 0
+          ? "Xong bước 1 là trộn được"
+          : "Chưa trộn đề",
+      icon: "shuffle",
+      status:
+        currentStepIndex > 1 && mixResult
+          ? "finish"
+          : currentStepIndex === 1
+            ? "process"
+            : mixResult
+              ? "finish"
+              : "wait",
+    },
+    {
+      title: "Cho thi",
+      shortTitle: "Cho thi",
+      content:
+        paperStudentCount > 0
+          ? `Đã thu ${paperStudentCount} bài giấy`
+          : liveSessionCount > 0
+            ? `Đã mở ${liveSessionCount} ca thi`
+            : "Chưa bắt đầu thi",
+      icon: "timer",
+      status:
+        currentStepIndex > 2 && (paperStudentCount > 0 || liveSessionCount > 0)
+          ? "finish"
+          : currentStepIndex === 2
+            ? "process"
+            : "wait",
+    },
+    {
+      title: "Xem báo cáo",
+      shortTitle: "Báo cáo",
+      content:
+        paperStudentCount > 0
+          ? `Đã chấm ${paperStudentCount} bài giấy`
+          : liveSessionCount > 0
+            ? "Mở để xem kết quả"
+            : "Chưa có bài làm",
+      icon: "chart",
+      status: currentStepIndex === 3 ? "process" : "wait",
+    },
+  ];
+
+  // Sub-nav trên header CHỈ hiện mục của bước đang mở (không lặp lại 4 bước quy trình).
+  const activeStepNavItems = useMemo(() => {
+    if (currentStepIndex === 0) return navItems.filter((item) => item.group === "author");
+    return navItems.filter((item) => item.id === activeTab);
+  }, [activeTab, currentStepIndex, navItems]);
+
+  const renderNavButton = (item: (typeof navItems)[number], className: string) =>
+    h(
       "button",
       {
         type: "button",
-        className: "ve-menu-btn",
+        className,
         "aria-current": activeTab === item.id ? "page" : undefined,
         onClick: () => handleSelectTab(item.id),
       },
-      h("span", { className: "ve-menu-label" }, item.label),
-      item.count !== undefined && item.count > 0
-        ? h(Badge, {
-            count: item.count,
-            size: "small",
-            color: item.badgeColor,
-            className: "ve-menu-badge",
-          })
-        : null,
-    ),
-  }));
+      h(
+        "span",
+        { className: "ve-menu-label" },
+        item.count !== undefined && item.count > 0 && item.id === "warnings"
+          ? `${item.label} (${item.count})`
+          : item.label,
+      ),
+    );
 
-  const navMenu = h(
+  const drawerMenuItems: MenuProps["items"] = [
+    {
+      type: "group",
+      label: "Bước 1: Tải đề lên",
+      children: navItems
+        .filter((item) => item.group === "author")
+        .map((item) => ({
+          key: item.id,
+          role: "none",
+          label: renderNavButton(item, "ve-menu-btn"),
+        })),
+    },
+    {
+      type: "group",
+      label: "Các bước tiếp theo",
+      children: navItems
+        .filter((item) => item.group === "run")
+        .map((item) => ({
+          key: item.id,
+          role: "none",
+          label: renderNavButton(item, "ve-menu-btn"),
+        })),
+    },
+  ];
+
+  const topNav = h(
+    "nav",
+    { className: "ve-top-nav", "aria-label": "Mục của bước hiện tại" },
+    activeStepNavItems.map((item) =>
+      h(
+        "span",
+        { key: item.id, className: "ve-top-nav-slot" },
+        renderNavButton(
+          item,
+          `ve-top-nav-btn${activeTab === item.id ? " is-active" : ""}${item.isWarning ? " is-warning" : ""}`,
+        ),
+      ),
+    ),
+  );
+
+  const drawerNavMenu = h(
     "nav",
     { className: "ve-nav", "aria-label": "Điều hướng chính" },
     h(Menu, {
       mode: "inline",
       role: "presentation",
       selectedKeys: [activeTab],
-      items: menuItems,
+      items: drawerMenuItems,
       className: "ve-menu",
     }),
   );
+
+  const statusText = isOnline
+    ? isMobile
+      ? "Dùng khi mất mạng"
+      : "Dùng được khi mất mạng"
+    : "Đang mất mạng";
 
   return h(
     ConfigProvider,
@@ -382,172 +535,234 @@ export function TeacherApp() {
         { className: "ve-header" },
         h(
           "div",
-          { className: "ve-header-left" },
-          isMobile
-            ? h(
-                Button,
-                {
-                  type: "text",
-                  className: "ve-mobile-menu-btn",
-                  "aria-label": "Mở menu điều hướng",
-                  "aria-expanded": drawerOpen,
-                  onClick: () => setDrawerOpen(true),
-                },
-                "☰",
-              )
-            : null,
+          { className: "ve-header-inner" },
           h(
             "div",
-            { className: "brand" },
-            h("span", { className: "brand-mark", "aria-hidden": "true" }, "VE"),
+            { className: "ve-header-left" },
             h(
               "div",
-              null,
-              h("p", { className: "brand-title" }, "VietExam"),
-              h("p", { className: "brand-subtitle" }, "Không gian giáo viên"),
+              { className: "brand ve-brand" },
+              h("span", { className: "brand-mark ve-brand-mark", "aria-hidden": "true" }, "V"),
+              h("p", { className: "brand-title ve-brand-title" }, "VietExam"),
             ),
+            !isMobile ? topNav : null,
           ),
-        ),
-        h(
-          Tag,
-          {
-            color: isOnline ? "success" : "warning",
-            role: "status",
-            className: "ve-status-tag",
-          },
-          isOnline ? "● Sẵn sàng offline" : "● Đang ngoại tuyến",
-        ),
-      ),
-
-      h(
-        Layout,
-        { className: "ve-body" },
-        !isMobile
-          ? h(
-              Layout.Sider,
-              { width: 236, theme: "light", className: "ve-sider" },
-              navMenu,
-            )
-          : h(
-              Drawer,
-              {
-                title: "VietExam",
-                placement: "left",
-                open: drawerOpen,
-                onClose: () => setDrawerOpen(false),
-                width: 260,
-                styles: { body: { padding: "8px 0" } },
-              },
-              navMenu,
-            ),
-        h(
-          Layout,
-          { className: "ve-content-wrap" },
           h(
-            Layout.Content,
-            { id: "main-content", className: "main-content ve-main-content" },
-            oldSessionCount > 0
+            "div",
+            { className: "ve-header-status" },
+            !isMobile && warnings.length > 0
               ? h(
-                  "div",
-                  { className: "ve-retention-alert", "data-testid": "retention-180-banner" },
-                  h(Alert, {
-                    type: "warning",
-                    showIcon: true,
-                    title: `Có ${oldSessionCount} phiên thi lưu trên máy lâu hơn ${TEACHER_RETENTION_DAYS} ngày. Nên xuất báo cáo (nếu cần) rồi xóa dữ liệu lớp.`,
-                    action:
-                      activeTab !== "live"
-                        ? h(
-                            Button,
-                            { size: "small", onClick: () => handleSelectTab("live") },
-                            "Quản lý dữ liệu lớp",
-                          )
-                        : null,
-                  }),
+                  "button",
+                  {
+                    type: "button",
+                    className: "ve-status-inline is-warning",
+                    onClick: () => handleSelectTab("warnings"),
+                  },
+                  h("span", { className: "ve-status-dot", "aria-hidden": "true" }),
+                  `Còn ${warnings.length} cảnh báo khi tải đề`,
                 )
               : null,
-            activeTab === "import"
-              ? h(ImportView, {
-                  importing,
-                  hasExistingQuestions: questions.length > 0,
-                  importMode,
-                  onImportModeChange: setImportMode,
-                  lastImport,
-                  lastWarnings: warnings,
-                  errorMessage: globalError,
-                  onImportSample: handleImportSample,
-                  onImportFile: handleImportFile,
-                  onGoToWarnings: () => handleSelectTab("warnings"),
-                  onGoToBank: () => handleSelectTab("bank"),
-                })
-              : null,
-            activeTab === "warnings"
-              ? h(WarningsView, {
-                  warnings,
-                  onGoToImport: () => handleSelectTab("import"),
-                })
-              : null,
-            activeTab === "bank"
-              ? h(BankView, {
-                  loading,
-                  questions,
-                  onToggleKeepOrder: handleToggleKeepOrder,
-                  onDeleteQuestion: handleDeleteQuestion,
-                  onClearBank: handleClearBank,
-                  onGoToImport: () => handleSelectTab("import"),
-                  onGoToDuplicates: () => handleSelectTab("duplicates"),
-                  onGoToMix: () => handleSelectTab("mix"),
-                })
-              : null,
-            activeTab === "duplicates"
-              ? h(DuplicatesView, {
-                  questions,
-                  decisions: duplicateDecisions,
-                  onDecisionChange: handleDecisionChange,
-                  onDeleteQuestion: handleDeleteQuestion,
-                  onGoToImport: () => handleSelectTab("import"),
-                })
-              : null,
-            activeTab === "mix"
-              ? h(MixView, {
-                  questions,
-                  media,
-                  config: mixConfig,
-                  result: mixResult,
-                  onResultChange: setMixResult,
-                  onConfigChange: persistMixConfig,
-                  onGoToImport: () => handleSelectTab("import"),
-                })
-              : null,
-            activeTab === "live"
-              ? h(LiveView, {
-                  questions,
-                  mixResult,
-                  onGoToImport: () => handleSelectTab("import"),
-                })
-              : null,
-            activeTab === "report"
-              ? h(ReportView, {
-                  questions,
-                  mixResult,
-                  paperImport,
-                  onPaperImportChange: setPaperImport,
-                  onGoToImport: () => handleSelectTab("import"),
-                })
-              : null,
-          ),
-
-          h(
-            Layout.Footer,
-            { className: "footer ve-footer" },
             h(
-              "div",
-              { className: "footer-inner" },
-              h("span", null, "VietExam · Dữ liệu lưu trên máy bạn."),
-              h("span", null, "Hoạt động ngoại tuyến sau lần mở đầu tiên."),
+              "span",
+              {
+                role: "status",
+                className: `ve-status-inline${isOnline ? " is-online" : " is-offline"}`,
+              },
+              h("span", { className: "ve-status-dot", "aria-hidden": "true" }),
+              statusText,
             ),
+            isMobile
+              ? h(
+                  Button,
+                  {
+                    type: "text",
+                    className: "ve-mobile-menu-btn",
+                    "aria-label": "Mở menu điều hướng",
+                    "aria-expanded": drawerOpen,
+                    onClick: () => setDrawerOpen(true),
+                  },
+                  renderIcon("menu", { size: 21 }),
+                )
+              : null,
           ),
         ),
       ),
+
+      isMobile
+        ? h(
+            Drawer,
+            {
+              title: "VietExam",
+              placement: "left",
+              open: drawerOpen,
+              onClose: () => setDrawerOpen(false),
+              width: 272,
+              styles: { body: { padding: "8px 0" } },
+            },
+            drawerNavMenu,
+          )
+        : null,
+
+      h(
+        Layout.Content,
+        { id: "main-content", className: "main-content ve-main-content" },
+        h(
+          "nav",
+          { className: "ve-steps-strip", "aria-label": "Quy trình làm việc", "data-testid": "workflow-steps" },
+          h(
+            "ol",
+            { className: `ve-steps${isMobile ? " is-mobile" : ""}` },
+            stepItems.map((item, idx) =>
+              h(
+                "li",
+                {
+                  key: item.title,
+                  className: `ve-step is-${item.status}`,
+                },
+                h(
+                  "button",
+                  {
+                    type: "button",
+                    className: "ve-step-btn",
+                    "aria-current": currentStepIndex === idx ? "step" : undefined,
+                    "aria-label": `${item.title}: ${item.content}`,
+                    onClick: () => handleStepChange(idx),
+                  },
+                  h(
+                    "span",
+                    { className: "ve-step-icon", "aria-hidden": "true" },
+                    item.status === "finish" && currentStepIndex !== idx
+                      ? renderIcon("check", { size: isMobile ? 16 : 21 })
+                      : item.status === "error"
+                        ? renderIcon("warning", { size: isMobile ? 16 : 21 })
+                        : renderIcon(item.icon, { size: isMobile ? 17 : 22 }),
+                  ),
+                  h(
+                    "span",
+                    { className: "ve-step-text" },
+                    h("span", { className: "ve-step-title" }, isMobile ? item.shortTitle : item.title),
+                    !isMobile ? h("span", { className: "ve-step-content" }, item.content) : null,
+                  ),
+                ),
+                idx < stepItems.length - 1
+                  ? h("span", {
+                      className: `ve-step-rail${item.status === "finish" ? " is-done" : currentStepIndex === idx ? " is-partial" : ""}`,
+                      "aria-hidden": "true",
+                    })
+                  : null,
+              ),
+            ),
+          ),
+        ),
+        oldSessionCount > 0
+          ? h(
+              "div",
+              { className: "ve-retention-alert", "data-testid": "retention-180-banner" },
+              h(Alert, {
+                type: "warning",
+                showIcon: true,
+                title: `Có ${oldSessionCount} phiên thi lưu trên máy lâu hơn ${TEACHER_RETENTION_DAYS} ngày. Nên xuất báo cáo (nếu cần) rồi xóa dữ liệu lớp.`,
+                action:
+                  activeTab !== "live"
+                    ? h(
+                        Button,
+                        { size: "small", onClick: () => handleSelectTab("live") },
+                        "Quản lý dữ liệu lớp",
+                      )
+                    : null,
+              }),
+            )
+          : null,
+        activeTab === "import"
+          ? h(ImportView, {
+              importing,
+              hasExistingQuestions: questions.length > 0,
+              importMode,
+              onImportModeChange: setImportMode,
+              lastImport,
+              lastWarnings: warnings,
+              errorMessage: globalError,
+              onImportSample: handleImportSample,
+              onImportFile: handleImportFile,
+              onGoToWarnings: () => handleSelectTab("warnings"),
+              onGoToBank: () => handleSelectTab("bank"),
+            })
+          : null,
+        activeTab === "warnings"
+          ? h(WarningsView, {
+              warnings,
+              onGoToImport: () => handleSelectTab("import"),
+            })
+          : null,
+        activeTab === "bank"
+          ? h(BankView, {
+              loading,
+              questions,
+              onToggleKeepOrder: handleToggleKeepOrder,
+              onDeleteQuestion: handleDeleteQuestion,
+              onClearBank: handleClearBank,
+              onGoToImport: () => handleSelectTab("import"),
+              onGoToMix: () => handleSelectTab("mix"),
+            })
+          : null,
+        activeTab === "duplicates"
+          ? h(DuplicatesView, {
+              questions,
+              decisions: duplicateDecisions,
+              onDecisionChange: handleDecisionChange,
+              onDeleteQuestion: handleDeleteQuestion,
+              onGoToImport: () => handleSelectTab("import"),
+            })
+          : null,
+        activeTab === "mix"
+          ? h(MixView, {
+              questions,
+              media,
+              config: mixConfig,
+              result: mixResult,
+              onResultChange: setMixResult,
+              onConfigChange: persistMixConfig,
+              onGoToImport: () => handleSelectTab("import"),
+            })
+          : null,
+        activeTab === "live"
+          ? h(LiveView, {
+              questions,
+              mixResult,
+              onGoToImport: () => handleSelectTab("import"),
+            })
+          : null,
+        activeTab === "report"
+          ? h(ReportView, {
+              questions,
+              mixResult,
+              paperImport,
+              onPaperImportChange: setPaperImport,
+              onGoToImport: () => handleSelectTab("import"),
+            })
+          : null,
+      ),
+
+      isMobile
+        ? h(
+            "nav",
+            { className: "ve-bottom-tabs", "aria-label": "Chuyển nhanh các bước" },
+            stepItems.map((item, idx) =>
+              h(
+                "button",
+                {
+                  key: item.shortTitle,
+                  type: "button",
+                  className: `ve-bottom-tab${currentStepIndex === idx ? " is-active" : ""}`,
+                  "aria-current": currentStepIndex === idx ? "step" : undefined,
+                  onClick: () => handleStepChange(idx),
+                },
+                renderIcon(item.icon, { size: 20 }),
+                h("span", null, item.shortTitle),
+              ),
+            ),
+          )
+        : null,
     ),
   );
 }

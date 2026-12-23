@@ -21,7 +21,7 @@ test.describe("Luồng giáo viên VietExam (offline-first)", () => {
 
     // Đợi service worker sẵn sàng nếu có.
     await page.waitForLoadState("networkidle");
-    await expect(page.getByRole("heading", { name: "Nhập tệp đề thi" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Tải đề lên" })).toBeVisible();
 
     // 1. Nhập dữ liệu mẫu
     await page.getByRole("button", { name: "Nhập dữ liệu mẫu" }).click();
@@ -32,9 +32,9 @@ test.describe("Luồng giáo viên VietExam (offline-first)", () => {
     }
 
     // 2. Xem danh sách cảnh báo
-    await page.getByRole("button", { name: /^Cảnh báo/ }).click();
-    await expect(page.getByRole("heading", { name: "Danh sách cảnh báo" })).toBeVisible();
-    await expect(page.locator('tbody tr[data-code="MISSING_ANSWER"]')).toContainText("Thiếu đáp án");
+    await page.getByRole("button", { name: /^Cần xem lại/ }).click();
+    await expect(page.getByRole("heading", { name: "Cần xem lại" })).toBeVisible();
+    await expect(page.locator('tbody tr[data-code="MISSING_ANSWER"]')).toContainText("Chưa có đáp án đúng");
     await expect(page.locator('tbody tr[data-code="UNSUPPORTED_TYPE"]')).toContainText("Loại câu chưa hỗ trợ");
     await expect(page.locator('tbody tr[data-code="BAD_ROW"]')).toContainText("Dòng sai định dạng");
     await expect(page.locator('tbody tr[data-code="UNKNOWN_FORMAT"]')).toContainText("Định dạng tệp không hợp lệ");
@@ -47,28 +47,28 @@ test.describe("Luồng giáo viên VietExam (offline-first)", () => {
     // 3. Xem kho câu hỏi, tìm kiếm phân biệt dấu và xác nhận IndexedDB giữ dữ liệu
     await page.getByRole("button", { name: /^Kho câu hỏi/ }).click();
     await expect(page.getByRole("heading", { name: "Kho câu hỏi" })).toBeVisible();
-    await expect(page.getByText("Hiển thị 10 / 10 câu")).toBeVisible();
+    await expect(page.getByText("10 câu", { exact: true })).toBeVisible();
 
-    const searchInput = page.getByLabel("Tìm kiếm (BM25)");
+    const searchInput = page.getByLabel("Tìm câu hỏi");
     await searchInput.fill("sóng");
     await expect(page.getByText(/Bước sóng λ/)).toBeVisible();
     await searchInput.fill("song");
     await expect(page.getByText("Không tìm thấy câu hỏi phù hợp")).toBeVisible();
-    await page.getByRole("button", { name: "Xóa bộ lọc" }).click();
-    await expect(page.getByText("Hiển thị 10 / 10 câu")).toBeVisible();
+    await page.getByRole("button", { name: "Xóa lọc" }).click();
+    await expect(page.getByText("10 câu", { exact: true })).toBeVisible();
 
     if (SCREENSHOT_DIR) {
       await page.screenshot({ path: `${SCREENSHOT_DIR}/03-bank-desktop.png`, fullPage: true });
     }
 
     // 3b. Duyệt câu gần trùng (SimHash)
-    await page.getByRole("button", { name: /^Trùng lặp/ }).click();
-    await expect(page.getByRole("heading", { name: "Duyệt câu gần trùng" })).toBeVisible();
+    await page.getByRole("button", { name: /^Câu bị trùng/ }).first().click();
+    await expect(page.getByRole("heading", { name: "Câu bị trùng" })).toBeVisible();
     await expect(page.getByTestId("duplicate-pair").first()).toBeVisible();
     await expect(page.getByTestId("duplicate-pair").first().locator('[data-distance="0"]')).toContainText("Giống hệt (0)");
 
     // 4. Cấu hình trộn đề và kiểm tra kết quả tất định
-    await page.getByRole("button", { name: "Cấu hình trộn đề" }).first().click();
+    await page.getByRole("button", { name: /^Trộn đề/ }).first().click();
     await expect(page.getByRole("heading", { name: "Cấu hình trộn đề" })).toBeVisible();
 
     await page.getByLabel("Số mã đề").fill("2");
@@ -93,7 +93,7 @@ test.describe("Luồng giáo viên VietExam (offline-first)", () => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.getByRole("button", { name: "Mở menu điều hướng" }).click();
     await page.getByRole("button", { name: /^Kho câu hỏi/ }).click();
-    await expect(page.getByText("Hiển thị 10 / 10 câu")).toBeVisible();
+    await expect(page.getByText("10 câu", { exact: true })).toBeVisible();
     if (SCREENSHOT_DIR) {
       await page.screenshot({ path: `${SCREENSHOT_DIR}/05-bank-mobile.png`, fullPage: true });
     }
@@ -109,13 +109,12 @@ test.describe("Luồng giáo viên VietExam (offline-first)", () => {
     });
     await context.setOffline(true);
     await page.reload();
-    await expect(page.getByRole("heading", { name: "Nhập tệp đề thi" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Tải đề lên" })).toBeVisible();
     await page.getByRole("button", { name: "Mở menu điều hướng" }).click();
     await page.getByRole("button", { name: /^Kho câu hỏi/ }).click();
-    await expect(page.getByText("Hiển thị 10 / 10 câu")).toBeVisible();
+    await expect(page.getByText("10 câu", { exact: true })).toBeVisible();
 
-    await page.getByRole("button", { name: "Mở menu điều hướng" }).click();
-    await page.getByRole("navigation").getByRole("button", { name: "Cấu hình trộn đề" }).click();
+    await page.getByRole("navigation", { name: "Quy trình làm việc" }).getByRole("button", { name: /^Trộn đề/ }).click();
     await page.getByRole("button", { name: "Trộn đề thử" }).click();
     await expect(page.getByTestId("mix-result").getByText("Mã đề 101")).toBeVisible();
 
