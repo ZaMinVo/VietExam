@@ -34,11 +34,11 @@ test.describe("Luồng giáo viên VietExam (offline-first)", () => {
     // 2. Xem danh sách cảnh báo
     await page.getByRole("button", { name: /^Cảnh báo/ }).click();
     await expect(page.getByRole("heading", { name: "Danh sách cảnh báo" })).toBeVisible();
-    await expect(page.getByText("MISSING_ANSWER")).toBeVisible();
-    await expect(page.getByText("UNSUPPORTED_TYPE")).toBeVisible();
-    await expect(page.getByText("BAD_ROW")).toBeVisible();
-    await expect(page.getByText("UNKNOWN_FORMAT")).toBeVisible();
-    await expect(page.getByText("row 8")).toBeVisible();
+    await expect(page.locator('tbody tr[data-code="MISSING_ANSWER"]')).toContainText("Thiếu đáp án");
+    await expect(page.locator('tbody tr[data-code="UNSUPPORTED_TYPE"]')).toContainText("Loại câu chưa hỗ trợ");
+    await expect(page.locator('tbody tr[data-code="BAD_ROW"]')).toContainText("Dòng sai định dạng");
+    await expect(page.locator('tbody tr[data-code="UNKNOWN_FORMAT"]')).toContainText("Định dạng tệp không hợp lệ");
+    await expect(page.locator('tbody tr[data-locator="row 8"]')).toContainText("Dòng 8");
 
     if (SCREENSHOT_DIR) {
       await page.screenshot({ path: `${SCREENSHOT_DIR}/02-warnings-desktop.png`, fullPage: true });
@@ -65,7 +65,7 @@ test.describe("Luồng giáo viên VietExam (offline-first)", () => {
     await page.getByRole("button", { name: /^Trùng lặp/ }).click();
     await expect(page.getByRole("heading", { name: "Duyệt câu gần trùng" })).toBeVisible();
     await expect(page.getByTestId("duplicate-pair").first()).toBeVisible();
-    await expect(page.getByText("Khoảng cách Hamming: 0")).toBeVisible();
+    await expect(page.getByTestId("duplicate-pair").first().locator('[data-distance="0"]')).toContainText("Giống hệt (0)");
 
     // 4. Cấu hình trộn đề và kiểm tra kết quả tất định
     await page.getByRole("button", { name: "Cấu hình trộn đề" }).first().click();

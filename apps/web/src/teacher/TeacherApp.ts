@@ -117,8 +117,8 @@ export function TeacherApp() {
         if (!cancelled) {
           setGlobalError(
             err instanceof Error
-              ? `Không thể đọc kho dữ liệu IndexedDB: ${err.message}`
-              : "Không thể đọc kho dữ liệu IndexedDB.",
+              ? `Không thể đọc dữ liệu trên trình duyệt: ${err.message}`
+              : "Không thể đọc dữ liệu trên trình duyệt.",
           );
         }
       } finally {
@@ -475,8 +475,8 @@ export function TeacherApp() {
       h(
         "div",
         { className: "footer-inner" },
-        h("span", null, "VietExam MVP (M1) · Không gọi mạng ra ngoài."),
-        h("span", null, "Đã nối @vietexam/core cho nhập CSV/.docx (Web Worker), trộn đề, xuất CSV, tìm kiếm BM25 và phát hiện trùng SimHash."),
+        h("span", null, "VietExam · Dữ liệu lưu trên máy bạn."),
+        h("span", null, "Hoạt động ngoại tuyến sau lần mở đầu tiên."),
       ),
     ),
   );
