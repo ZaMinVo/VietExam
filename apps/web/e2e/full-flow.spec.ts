@@ -1,0 +1,132 @@
+// Plan 1.7: nhập (CSV, .docx) → duyệt trùng → tìm → trộn → tải file, toàn bộ khi đã tắt mạng sau lần tải trang.
+import { readFile } from "node:fs/promises";
+import { expect, test, type Page } from "@playwright/test";
+import { strToU8, zipSync } from "fflate";
+
+interface Sample {
+  stem: string;
+  options: [string, string, string, string];
+  correct: 0 | 1 | 2 | 3;
+}
+
+// Tự soạn. Câu cuối là bản đảo phương án của câu đầu.
+const SAMPLES: Sample[] = [
+  { stem: "Đơn vị đo cường độ dòng điện trong hệ đo lường quốc tế là gì?", options: ["Ampe", "Vôn", "Oát", "Ôm"], correct: 0 },
+  { stem: "Khí nào sau đây chiếm tỉ lệ thể tích lớn nhất trong không khí khô?", options: ["Oxi", "Nitơ", "Agon", "Hiđro"], correct: 1 },
+  { stem: "Vị vua nào đã quyết định dời đô từ Hoa Lư về thành Đại La?", options: ["Lê Đại Hành", "Trần Thái Tông", "Lý Thái Tổ", "Lý Thánh Tông"], correct: 2 },
+  { stem: "Đơn vị đo cường độ dòng điện trong hệ đo lường quốc tế là gì?", options: ["Ôm", "Oát", "Vôn", "Ampe"], correct: 3 },
+];
+const KEPT = SAMPLES.slice(0, 3);
+const LETTERS = ["A", "B", "C", "D"] as const;
+
+function csvFile() {
+  const rows = SAMPLES.map((s) => [s.stem, ...s.options, LETTERS[s.correct]].map((c) => `"${c}"`).join(","));
+  return { name: "full-flow.csv", mimeType: "text/csv", buffer: Buffer.from(["question,A,B,C,D,answer", ...rows].join("\r\n"), "utf8") };
+}
+
+function docxFile() {
+  const p = (text: string) => `<w:p><w:r><w:t xml:space="preserve">${text}</w:t></w:r></w:p>`;
+  const body = SAMPLES.map(
+    (s, i) =>
+      p(`Câu ${i + 1}. ${s.stem}`) +
+      s.options
+        .map((o, j) =>
+          j === s.correct
+            ? `<w:p><w:r><w:rPr><w:u w:val="single"/></w:rPr><w:t>${LETTERS[j]}</w:t></w:r><w:r><w:t xml:space="preserve">. ${o}</w:t></w:r></w:p>`
+            : p(`${LETTERS[j]}. ${o}`),
+        )
+        .join(""),
+  ).join("");
+  const zipped = zipSync({
+    "[Content_Types].xml": strToU8('<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"/>'),
+    "word/document.xml": strToU8(
+      `<?xml version="1.0" encoding="UTF-8"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${body}</w:body></w:document>`,
+    ),
+  });
+  return {
+    name: "full-flow.docx",
+    mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    buffer: Buffer.from(zipped),
+  };
+}
+
+/** RFC 4180 tối giản cho tệp mà mọi ô đều được bọc nháy. */
+const parseCsv = (text: string): string[][] =>
+  text
+    .trimEnd()
+    .split("\r\n")
+    .map((line) => [...line.matchAll(/"((?:[^"]|"")*)"/g)].map((m) => m[1]!.replace(/""/g, '"')));
+
+const nav = (page: Page, name: RegExp) => page.getByRole("navigation").getByRole("button", { name }).click();
+
+for (const [format, makeFile] of [["CSV", csvFile], [".docx", docxFile]] as const) {
+  test(`đủ luồng ${format} khi mất mạng: nhập → duyệt trùng → tìm → trộn → tải file`, async ({ page, context }) => {
+    const external: string[] = [];
+    const errors: string[] = [];
+    page.on("request", (r) => {
+      const url = new URL(r.url());
+      if (url.protocol.startsWith("http") && url.origin !== "http://127.0.0.1:4173") external.push(r.url());
+    });
+    page.on("pageerror", (e) => errors.push(e.message));
+
+    await page.goto("/");
+    await page.evaluate(async () => {
+      await navigator.serviceWorker.ready;
+      if (!navigator.serviceWorker.controller) {
+        await new Promise((resolve) => navigator.serviceWorker.addEventListener("controllerchange", resolve, { once: true }));
+      }
+    });
+    await context.setOffline(true);
+
+    await page.locator("#file-upload").setInputFiles(makeFile());
+    await expect(page.getByText(`Đã nhập 4 câu từ full-flow.${format === "CSV" ? "csv" : "docx"}`)).toBeVisible();
+
+    await nav(page, /^Trùng lặp/);
+    const pair = page.getByTestId("duplicate-pair");
+    await expect(pair).toHaveCount(1);
+    await expect(pair).toContainText("Khoảng cách Hamming: 0");
+    // Cặp được xếp theo id (băm nội dung) nên chọn bỏ đúng bản đảo phương án, dù nó nằm bên A hay B.
+    const sideA = await pair.locator(".dup-side").first().locator("li").first().textContent();
+    await pair.getByRole("button", { name: sideA?.startsWith("A. Ôm") ? "Bỏ câu A" : "Bỏ câu B" }).click();
+    await expect(pair).toHaveCount(0);
+
+    await nav(page, /^Kho câu hỏi/);
+    await expect(page.getByText("Hiển thị 3 / 3 câu")).toBeVisible();
+    await page.getByLabel("Tìm kiếm (BM25)").fill("dời đô");
+    await expect(page.getByText("Hiển thị 1 / 3 câu")).toBeVisible();
+    await expect(page.getByText(KEPT[2]!.stem)).toBeVisible();
+
+    await nav(page, /^Cấu hình trộn đề/);
+    await page.getByLabel("Số mã đề").fill("2");
+    await page.getByLabel("Seed tất định").fill("full-flow");
+    await page.getByRole("button", { name: "Trộn đề thử" }).click();
+    const result = page.getByTestId("mix-result");
+
+    for (const [index, code] of ["101", "102"].entries()) {
+      // Đáp án chỉ hiện trên màn hình: cột 5 của bảng theo thứ tự vị trí.
+      const key = await result.locator("table").nth(index).locator("tbody tr td:nth-child(5)").allTextContents();
+      const [download] = await Promise.all([
+        page.waitForEvent("download"),
+        result.getByRole("button", { name: `Xuất CSV mã ${code}` }).click(),
+      ]);
+      expect(download.suggestedFilename()).toBe(`vietexam-ma-de-${code}.csv`);
+      const content = await readFile(await download.path(), "utf8");
+      expect(content.startsWith("\uFEFF")).toBe(true);
+
+      const [header, ...rows] = parseCsv(content.slice(1));
+      expect(header).toEqual(["variant_code", "position", "question", "A", "B", "C", "D"]);
+      expect(rows.map((r) => r[2]).sort()).toEqual(KEPT.map((s) => s.stem).sort());
+      expect(key).toHaveLength(rows.length);
+      rows.forEach((row, i) => {
+        const sample = KEPT.find((s) => s.stem === row[2])!;
+        expect(row.slice(0, 2)).toEqual([code, String(i + 1)]);
+        expect(row.slice(3).sort()).toEqual([...sample.options].sort());
+        // Đáp án trên màn hình phải trỏ đúng phương án trong tệp tải về.
+        expect(row[3 + LETTERS.indexOf(key[i] as (typeof LETTERS)[number])]).toBe(sample.options[sample.correct]);
+      });
+    }
+
+    expect(external).toEqual([]);
+    expect(errors).toEqual([]);
+  });
+}
