@@ -1,0 +1,242 @@
+import { createElement as h, useRef, useState } from "react";
+import type { LastImportMeta } from "../storage";
+import { SAMPLE_CSV_NAME } from "../coreAdapter";
+
+export interface ImportViewProps {
+  importing: boolean;
+  lastImport: LastImportMeta | null;
+  errorMessage: string | null;
+  onImportSample: () => Promise<void>;
+  onImportFile: (file: File) => Promise<void>;
+  onGoToWarnings: () => void;
+  onGoToBank: () => void;
+}
+
+export function ImportView(props: ImportViewProps) {
+  const inputRef = useRef<HTMLInputElement | null>(null);
+  const [dragActive, setDragActive] = useState(false);
+
+  const handleFileChange = (event: Event) => {
+    const target = event.target as HTMLInputElement | null;
+    const file = target?.files?.[0];
+    if (file) {
+      void props.onImportFile(file);
+      if (target) target.value = "";
+    }
+  };
+
+  const handleDrop = (event: DragEvent) => {
+    event.preventDefault();
+    setDragActive(false);
+    const file = event.dataTransfer?.files?.[0];
+    if (file) {
+      void props.onImportFile(file);
+    }
+  };
+
+  return h(
+    "section",
+    { "aria-labelledby": "import-heading" },
+    h(
+      "div",
+      { className: "page-header" },
+      h(
+        "div",
+        null,
+        h("h1", { id: "import-heading", className: "page-title" }, "Nhập tệp đề thi"),
+        h(
+          "p",
+          { className: "page-desc" },
+          "Mọi thao tác đọc tệp và lưu kho câu hỏi diễn ra ngay trên trình duyệt, không gửi dữ liệu ra ngoài.",
+        ),
+      ),
+    ),
+
+    props.errorMessage
+      ? h(
+          "div",
+          { className: "banner banner-error", role: "alert" },
+          h("span", null, props.errorMessage),
+        )
+      : null,
+
+    props.lastImport && !props.errorMessage
+      ? h(
+          "div",
+          {
+            className: props.lastImport.rejected ? "banner banner-error" : "banner banner-success",
+            role: "status",
+            "aria-live": "polite",
+          },
+          h(
+            "div",
+            null,
+            props.lastImport.rejected
+              ? `Đã từ chối tệp ${props.lastImport.fileName}. Kiểm tra mục Cảnh báo để xem chi tiết.`
+              : `Đã nhập ${props.lastImport.questionCount} câu từ ${props.lastImport.fileName} (${props.lastImport.warningCount} cảnh báo/thông tin).`,
+          ),
+          h(
+            "div",
+            { className: "btn-row" },
+            props.lastImport.warningCount > 0
+              ? h(
+                  "button",
+                  { type: "button", className: "btn btn-sm", onClick: props.onGoToWarnings },
+                  "Xem cảnh báo",
+                )
+              : null,
+            !props.lastImport.rejected && props.lastImport.questionCount > 0
+              ? h(
+                  "button",
+                  { type: "button", className: "btn btn-sm", onClick: props.onGoToBank },
+                  "Mở kho câu hỏi",
+                )
+              : null,
+          ),
+        )
+      : null,
+
+    h(
+      "div",
+      { className: "card" },
+      h(
+        "div",
+        {
+          className: "dropzone",
+          style: dragActive ? { borderColor: "var(--accent)", background: "var(--accent-soft)" } : undefined,
+          onDragOver: (e: DragEvent) => {
+            e.preventDefault();
+            setDragActive(true);
+          },
+          onDragLeave: () => setDragActive(false),
+          onDrop: handleDrop,
+        },
+        h("p", { className: "dropzone-title" }, "Kéo thả tệp .csv vào đây hoặc chọn từ máy"),
+        h(
+          "p",
+          { className: "dropzone-hint" },
+          "Giới hạn .csv ≤ 10 MB. Nhập .docx (≤ 20 MB) đang chờ bước 1.5 ở lõi.",
+        ),
+        h("input", {
+          ref: inputRef,
+          id: "file-upload",
+          type: "file",
+          accept: ".csv,.docx",
+          className: "sr-only",
+          "aria-label": "Chọn tệp câu hỏi CSV hoặc DOCX",
+          onChange: handleFileChange,
+          disabled: props.importing,
+        }),
+        h(
+          "div",
+          { className: "btn-row" },
+          h(
+            "button",
+            {
+              type: "button",
+              className: "btn btn-primary",
+              disabled: props.importing,
+              onClick: () => void props.onImportSample(),
+            },
+            props.importing ? "Đang nhập…" : "Nhập dữ liệu mẫu",
+          ),
+          h(
+            "button",
+            {
+              type: "button",
+              className: "btn",
+              disabled: props.importing,
+              onClick: () => inputRef.current?.click(),
+            },
+            "Chọn tệp từ máy",
+          ),
+        ),
+        h(
+          "p",
+          { className: "dropzone-hint" },
+          `Tệp mẫu: ${SAMPLE_CSV_NAME} (có câu hợp lệ, câu giữ thứ tự đáp án, câu gắn cờ OLE và dòng lỗi để kiểm tra cảnh báo).`,
+        ),
+      ),
+
+      props.lastImport
+        ? h(
+            "div",
+            { className: "summary-grid" },
+            h(
+              "div",
+              { className: "stat-box" },
+              h("p", { className: "stat-label" }, "Tệp gần nhất"),
+              h("p", { className: "stat-value mono", style: { fontSize: "14px", wordBreak: "break-word" } }, props.lastImport.fileName),
+            ),
+            h(
+              "div",
+              { className: "stat-box" },
+              h("p", { className: "stat-label" }, "Câu hỏi đã nhận"),
+              h("p", { className: "stat-value" }, String(props.lastImport.questionCount)),
+            ),
+            h(
+              "div",
+              { className: "stat-box" },
+              h("p", { className: "stat-label" }, "Cảnh báo / thông tin"),
+              h("p", { className: "stat-value" }, String(props.lastImport.warningCount)),
+            ),
+          )
+        : null,
+    ),
+
+    h(
+      "div",
+      { className: "card" },
+      h("h2", { className: "card-title" }, "Định dạng CSV tạm thời (adapter ADR 0002)"),
+      h(
+        "p",
+        { className: "page-desc", style: { marginBottom: "10px" } },
+        "Trong lúc chờ lõi merge importCsv, adapter đọc các cột tiêu chuẩn sau:",
+      ),
+      h(
+        "div",
+        { className: "table-wrap" },
+        h(
+          "table",
+          { className: "data-table" },
+          h(
+            "thead",
+            null,
+            h(
+              "tr",
+              null,
+              h("th", null, "Cột"),
+              h("th", null, "Bắt buộc"),
+              h("th", null, "Mô tả"),
+            ),
+          ),
+          h(
+            "tbody",
+            null,
+            h(
+              "tr",
+              null,
+              h("td", { className: "mono" }, "stem, correct"),
+              h("td", null, "Có"),
+              h("td", null, "Nội dung câu hỏi và mã đáp án đúng (A–F)."),
+            ),
+            h(
+              "tr",
+              null,
+              h("td", { className: "mono" }, "option_a … option_f"),
+              h("td", null, "Ít nhất 2"),
+              h("td", null, "Các phương án trả lời theo thứ tự gốc."),
+            ),
+            h(
+              "tr",
+              null,
+              h("td", { className: "mono" }, "type, topic, keep_option_order, tags, has_media, has_ole_equation"),
+              h("td", null, "Không"),
+              h("td", null, "MVP chỉ chấp nhận type=single; loại khác sinh cảnh báo UNSUPPORTED_TYPE."),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+}
