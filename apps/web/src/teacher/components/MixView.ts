@@ -1,18 +1,48 @@
 import { createElement as h, useMemo, useState } from "react";
 import type { MixConfig, Question, QuestionId } from "@vietexam/core/schema";
-import { exportExam, mixExam, type MixResult } from "../coreAdapter";
+import { exportAnswerKey, exportExam, mixExam, type MixResult } from "../coreAdapter";
 
 export interface MixViewProps {
   questions: Question[];
+  media: Record<string, Uint8Array>;
   config: MixConfig;
+  result: MixResult | null;
+  onResultChange: (next: MixResult | null) => void;
   onConfigChange: (next: MixConfig) => void;
   onGoToImport: () => void;
 }
 
+function downloadBytes(bytes: Uint8Array, fileName: string, mimeType: string) {
+  const copy = new Uint8Array(bytes.byteLength);
+  copy.set(bytes);
+  const blob = new Blob([copy], { type: mimeType });
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = fileName;
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  URL.revokeObjectURL(url);
+}
+
+function findMissingMedia(variantQuestions: Question[], media: Record<string, Uint8Array>): string[] {
+  const missing = new Set<string>();
+  for (const q of variantQuestions) {
+    const blocks = [...q.stem, ...q.options.flatMap((o) => o.content), ...(q.explanation ?? [])];
+    for (const block of blocks) {
+      for (const name of block.media ?? []) {
+        if (!media[name]) missing.add(name);
+      }
+    }
+  }
+  return Array.from(missing);
+}
+
 export function MixView(props: MixViewProps) {
-  const [result, setResult] = useState<MixResult | null>(null);
   const [mixError, setMixError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const result = props.result;
 
   const byId = useMemo(() => {
     const map = new Map<QuestionId, Question>();
@@ -60,12 +90,12 @@ export function MixView(props: MixViewProps) {
     setNotice(null);
     try {
       const mixed = mixExam(props.questions, props.config);
-      setResult(mixed);
+      props.onResultChange(mixed);
       setNotice(
         `Đã tạo ${mixed.variants.length} mã đề tất định với seed "${props.config.seed}" (mixExam của @vietexam/core).`,
       );
     } catch (err) {
-      setResult(null);
+      props.onResultChange(null);
       setMixError(err instanceof Error ? err.message : "Không thể trộn đề.");
     }
   };
@@ -74,18 +104,56 @@ export function MixView(props: MixViewProps) {
     const variant = result?.variants[variantIndex];
     if (!variant) return;
     const bytes = exportExam(variant, props.questions, "csv");
-    const copy = new Uint8Array(bytes.byteLength);
-    copy.set(bytes);
-    const blob = new Blob([copy], { type: "text/csv;charset=utf-8" });
-    const url = URL.createObjectURL(blob);
-    const anchor = document.createElement("a");
-    anchor.href = url;
-    anchor.download = `vietexam-ma-de-${variant.variant_code}.csv`;
-    document.body.appendChild(anchor);
-    anchor.click();
-    anchor.remove();
-    URL.revokeObjectURL(url);
+    downloadBytes(bytes, `vietexam-ma-de-${variant.variant_code}.csv`, "text/csv;charset=utf-8");
     setNotice(`Đã tải xuống tệp CSV mã đề ${variant.variant_code} (đã chặn formula injection).`);
+  };
+
+  const handleExportDocx = (variantIndex: number) => {
+    const variant = result?.variants[variantIndex];
+    if (!variant) return;
+    setMixError(null);
+    const usedQuestions = variant.items
+      .map((item) => byId.get(item.question_id))
+      .filter((q): q is Question => q !== undefined);
+    const missingMedia = findMissingMedia(usedQuestions, props.media);
+    const needsMedia = usedQuestions.some((q) => q.has_media || q.has_ole_equation) && Object.keys(props.media).length === 0;
+    try {
+      const bytes = exportExam(variant, props.questions, "docx", { media: props.media });
+      downloadBytes(
+        bytes,
+        `vietexam-ma-de-${variant.variant_code}.docx`,
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+      );
+      if (missingMedia.length > 0 || needsMedia) {
+        setNotice(
+          `Đã tải xuống .docx mã đề ${variant.variant_code}, nhưng kho thiếu tệp hình/công thức gốc. Vui lòng nhập lại tệp .docx gốc để giữ hình.`,
+        );
+      } else {
+        setNotice(`Đã tải xuống tệp .docx mã đề ${variant.variant_code} (không kèm đáp án).`);
+      }
+    } catch (err) {
+      setMixError(
+        err instanceof Error
+          ? `Không xuất được .docx mã đề ${variant.variant_code}: ${err.message}`
+          : `Không xuất được .docx mã đề ${variant.variant_code}.`,
+      );
+    }
+  };
+
+  const handleExportAnswerKey = () => {
+    if (!result) return;
+    setMixError(null);
+    try {
+      const bytes = exportAnswerKey(result.answerKey);
+      downloadBytes(
+        bytes,
+        `vietexam-dap-an-${result.answerKey.exam_id}.docx`,
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+      );
+      setNotice(`Đã tải xuống bảng đáp án (${result.answerKey.exam_id}).`);
+    } catch (err) {
+      setMixError(err instanceof Error ? `Không xuất được bảng đáp án: ${err.message}` : "Không xuất được bảng đáp án.");
+    }
   };
 
   if (props.questions.length === 0) {
@@ -339,7 +407,16 @@ export function MixView(props: MixViewProps) {
       ? h(
           "div",
           { className: "card", "data-testid": "mix-result" },
-          h("h2", { className: "card-title" }, `Kết quả trộn đề (${result.answerKey.exam_id})`),
+          h(
+            "div",
+            { className: "filter-bar" },
+            h("h2", { className: "card-title", style: { margin: 0 } }, `Kết quả trộn đề (${result.answerKey.exam_id})`),
+            h(
+              "button",
+              { type: "button", className: "btn btn-primary btn-sm", onClick: handleExportAnswerKey },
+              "Tải bảng đáp án (.docx)",
+            ),
+          ),
           result.variants.map((variant, vIdx) =>
             h(
               "div",
@@ -367,8 +444,8 @@ export function MixView(props: MixViewProps) {
                   ),
                   h(
                     "button",
-                    { type: "button", className: "btn btn-sm", disabled: true, title: "Chờ bước 1.5" },
-                    "Xuất .docx (đợt sau)",
+                    { type: "button", className: "btn btn-sm", onClick: () => handleExportDocx(vIdx) },
+                    `Xuất .docx mã ${variant.variant_code}`,
                   ),
                 ),
               ),

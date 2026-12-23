@@ -1,18 +1,32 @@
 import { createElement as h, useCallback, useEffect, useMemo, useState } from "react";
-import type { MixConfig, Question, QuestionId } from "@vietexam/core/schema";
-import { SAMPLE_CSV_NAME, SAMPLE_CSV_TEXT, importCsv, importDocxInWorker, readImportBytes } from "./coreAdapter";
+import type { DuplicatePair, MixConfig, Question, QuestionId } from "@vietexam/core/schema";
+import {
+  SAMPLE_CSV_NAME,
+  SAMPLE_CSV_TEXT,
+  importCsv,
+  importDocxInWorker,
+  readImportBytes,
+  type MixResult,
+} from "./coreAdapter";
 import {
   clearAllData,
   deleteQuestion,
+  loadAllMedia,
   loadAllQuestions,
+  loadDuplicateDecisions,
   loadLastImportMeta,
   loadMixConfig,
   loadWarnings,
+  mergeMedia,
+  replaceMedia,
   replaceQuestions,
   replaceWarnings,
+  saveDuplicateDecisions,
   saveLastImportMeta,
   saveMixConfig,
   saveQuestion,
+  saveQuestions,
+  type DuplicateDecisionsMap,
   type LastImportMeta,
   type StoredWarning,
 } from "./storage";
@@ -38,7 +52,11 @@ export function TeacherApp() {
   const [loading, setLoading] = useState(true);
   const [importing, setImporting] = useState(false);
   const [questions, setQuestions] = useState<Question[]>([]);
+  const [media, setMedia] = useState<Record<string, Uint8Array>>({});
   const [warnings, setWarnings] = useState<StoredWarning[]>([]);
+  const [duplicateDecisions, setDuplicateDecisions] = useState<DuplicateDecisionsMap>({});
+  const [importMode, setImportMode] = useState<"merge" | "replace">("merge");
+  const [mixResult, setMixResult] = useState<MixResult | null>(null);
   const [lastImport, setLastImport] = useState<LastImportMeta | null>(null);
   const [mixConfig, setMixConfig] = useState<MixConfig>(DEFAULT_MIX_CONFIG);
   const [globalError, setGlobalError] = useState<string | null>(null);
@@ -61,15 +79,19 @@ export function TeacherApp() {
     let cancelled = false;
     async function hydrate() {
       try {
-        const [loadedQuestions, loadedWarnings, loadedMeta, loadedConfig] = await Promise.all([
+        const [loadedQuestions, loadedMedia, loadedWarnings, loadedDecisions, loadedMeta, loadedConfig] = await Promise.all([
           loadAllQuestions(),
+          loadAllMedia(),
           loadWarnings(),
+          loadDuplicateDecisions(),
           loadLastImportMeta(),
           loadMixConfig(),
         ]);
         if (cancelled) return;
         setQuestions(loadedQuestions);
+        setMedia(loadedMedia);
         setWarnings(loadedWarnings);
+        setDuplicateDecisions(loadedDecisions);
         setLastImport(loadedMeta);
         if (loadedConfig) {
           const validIds = new Set(loadedQuestions.map((q) => q.id));
@@ -114,7 +136,9 @@ export function TeacherApp() {
       setImporting(true);
       setGlobalError(null);
       try {
-        const result = isDocx ? await importDocxInWorker(bytes, fileName) : importCsv(bytes, fileName);
+        const docxResult = isDocx ? await importDocxInWorker(bytes, fileName) : null;
+        const result = docxResult ?? importCsv(bytes, fileName);
+        const incomingMedia: Record<string, Uint8Array> = docxResult ? docxResult.media : {};
         const hasErrorSeverity = result.warnings.some((w) => w.severity === "error");
         const storedWarnings = await replaceWarnings(result.warnings, fileName);
         setWarnings(storedWarnings);
@@ -133,8 +157,49 @@ export function TeacherApp() {
         }
 
         if (result.questions.length > 0) {
+          const shouldMerge = questions.length > 0 && importMode === "merge";
+          if (shouldMerge) {
+            const existingById = new Map(questions.map((q) => [q.id, q]));
+            let addedCount = 0;
+            const mergedList = [...questions];
+            for (const q of result.questions) {
+              if (!existingById.has(q.id)) {
+                existingById.set(q.id, q);
+                mergedList.push(q);
+                addedCount++;
+              }
+            }
+            await saveQuestions(result.questions);
+            await mergeMedia(incomingMedia);
+            setQuestions(mergedList);
+            setMedia((prev) => ({ ...prev, ...incomingMedia }));
+            const nextIds = Array.from(new Set([...mixConfig.question_ids, ...result.questions.map((q) => q.id)]));
+            const nextConfig: MixConfig = { ...mixConfig, question_ids: nextIds };
+            await saveMixConfig(nextConfig);
+            setMixConfig(nextConfig);
+            setMixResult(null);
+
+            const meta: LastImportMeta = {
+              fileName,
+              importedAt: new Date().toISOString(),
+              questionCount: result.questions.length,
+              warningCount: result.warnings.length,
+              rejected: false,
+              mode: "merge",
+              addedCount,
+            };
+            await saveLastImportMeta(meta);
+            setLastImport(meta);
+            return;
+          }
+
           await replaceQuestions(result.questions);
+          await replaceMedia(incomingMedia);
+          await saveDuplicateDecisions({});
           setQuestions(result.questions);
+          setMedia(incomingMedia);
+          setDuplicateDecisions({});
+          setMixResult(null);
           const nextConfig: MixConfig = {
             ...mixConfig,
             question_ids: result.questions.map((q) => q.id),
@@ -150,6 +215,7 @@ export function TeacherApp() {
           questionCount: result.questions.length,
           warningCount: result.warnings.length,
           rejected: false,
+          mode: "replace",
         };
         await saveLastImportMeta(meta);
         setLastImport(meta);
@@ -159,7 +225,7 @@ export function TeacherApp() {
         setImporting(false);
       }
     },
-    [mixConfig],
+    [importMode, mixConfig, questions],
   );
 
   const handleImportSample = useCallback(async () => {
@@ -208,10 +274,22 @@ export function TeacherApp() {
     [mixConfig, persistMixConfig],
   );
 
+  const handleDecisionChange = useCallback(
+    async (key: string, decision: DuplicatePair["decision"]) => {
+      const next = { ...duplicateDecisions, [key]: decision };
+      await saveDuplicateDecisions(next);
+      setDuplicateDecisions(next);
+    },
+    [duplicateDecisions],
+  );
+
   const handleClearBank = useCallback(async () => {
     await clearAllData();
     setQuestions([]);
+    setMedia({});
     setWarnings([]);
+    setDuplicateDecisions({});
+    setMixResult(null);
     setLastImport(null);
     setMixConfig(DEFAULT_MIX_CONFIG);
   }, []);
@@ -298,6 +376,9 @@ export function TeacherApp() {
       activeTab === "import"
         ? h(ImportView, {
             importing,
+            hasExistingQuestions: questions.length > 0,
+            importMode,
+            onImportModeChange: setImportMode,
             lastImport,
             lastWarnings: warnings,
             errorMessage: globalError,
@@ -328,6 +409,8 @@ export function TeacherApp() {
       activeTab === "duplicates"
         ? h(DuplicatesView, {
             questions,
+            decisions: duplicateDecisions,
+            onDecisionChange: handleDecisionChange,
             onDeleteQuestion: handleDeleteQuestion,
             onGoToImport: () => setActiveTab("import"),
           })
@@ -335,7 +418,10 @@ export function TeacherApp() {
       activeTab === "mix"
         ? h(MixView, {
             questions,
+            media,
             config: mixConfig,
+            result: mixResult,
+            onResultChange: setMixResult,
             onConfigChange: persistMixConfig,
             onGoToImport: () => setActiveTab("import"),
           })

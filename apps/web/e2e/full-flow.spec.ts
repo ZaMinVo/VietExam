@@ -130,3 +130,72 @@ for (const [format, makeFile] of [["CSV", csvFile], [".docx", docxFile]] as cons
     expect(errors).toEqual([]);
   });
 }
+
+test("sửa 5 lỗi luồng giáo viên: giữ cả hai bền, giữ kết quả trộn khi đổi tab, gộp/thay tệp 2, tải bảng đáp án & xuất .docx", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.locator("#file-upload").setInputFiles(csvFile());
+  await expect(page.getByText("Đã nhập 4 câu từ full-flow.csv")).toBeVisible();
+
+  // 1. "Giữ cả hai" lưu bền qua đổi tab và tải lại trang
+  await nav(page, /^Trùng lặp/);
+  const pair = page.getByTestId("duplicate-pair");
+  await expect(pair).toHaveCount(1);
+  await pair.getByRole("button", { name: "Giữ cả hai" }).click();
+  await expect(pair.getByText("Giữ cả hai").first()).toBeVisible();
+  await nav(page, /^Kho câu hỏi/);
+  await nav(page, /^Trùng lặp/);
+  await expect(page.getByTestId("duplicate-pair").getByRole("button", { name: "Giữ cả hai" })).toBeDisabled();
+  await page.reload();
+  await nav(page, /^Trùng lặp/);
+  await expect(page.getByTestId("duplicate-pair").getByRole("button", { name: "Giữ cả hai" })).toBeDisabled();
+
+  // 2. Đổi tab không làm mất kết quả trộn và bảng đáp án
+  await nav(page, /^Cấu hình trộn đề/);
+  await page.getByLabel("Số mã đề").fill("2");
+  await page.getByLabel("Seed tất định").fill("persist-mix-seed");
+  await page.getByRole("button", { name: "Trộn đề thử" }).click();
+  const mixResult = page.getByTestId("mix-result");
+  await expect(mixResult).toBeVisible();
+  const mixText = await mixResult.textContent();
+  await nav(page, /^Kho câu hỏi/);
+  await nav(page, /^Cấu hình trộn đề/);
+  await expect(page.getByTestId("mix-result")).toHaveText(mixText ?? "");
+
+  // 4. Tải bảng đáp án (.docx)
+  const [answerDownload] = await Promise.all([
+    page.waitForEvent("download"),
+    mixResult.getByRole("button", { name: "Tải bảng đáp án (.docx)" }).click(),
+  ]);
+  expect(answerDownload.suggestedFilename()).toMatch(/^vietexam-dap-an-.*\.docx$/);
+  const answerBytes = await readFile(await answerDownload.path());
+  expect(answerBytes.byteLength).toBeGreaterThan(100);
+
+  // 5. Xuất đề .docx mã 101
+  const [docxDownload] = await Promise.all([
+    page.waitForEvent("download"),
+    mixResult.getByRole("button", { name: "Xuất .docx mã 101" }).click(),
+  ]);
+  expect(docxDownload.suggestedFilename()).toBe("vietexam-ma-de-101.docx");
+  const docxBytes = await readFile(await docxDownload.path());
+  expect(docxBytes.byteLength).toBeGreaterThan(100);
+
+  // 3. Nhập tệp thứ hai: mặc định "Gộp vào kho"
+  await nav(page, /^Nhập tệp/);
+  await expect(page.getByRole("radio", { name: /Gộp vào kho/ })).toBeChecked();
+  const extraCsv = {
+    name: "extra.csv",
+    mimeType: "text/csv",
+    buffer: Buffer.from(
+      ["question,A,B,C,D,answer", '"Thủ đô của Việt Nam là thành phố nào?","Hà Nội","Huế","Đà Nẵng","Cần Thơ",A'].join(
+        "\r\n",
+      ),
+      "utf8",
+    ),
+  };
+  await page.locator("#file-upload").setInputFiles(extraCsv);
+  await expect(page.getByText(/Đã gộp 1 câu mới từ extra\.csv/)).toBeVisible();
+  await nav(page, /^Kho câu hỏi/);
+  await expect(page.getByText("Hiển thị 5 / 5 câu")).toBeVisible();
+});

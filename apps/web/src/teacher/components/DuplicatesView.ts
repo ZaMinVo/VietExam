@@ -1,9 +1,12 @@
 import { createElement as h, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { DuplicatePair, Question, QuestionId } from "@vietexam/core/schema";
 import { findDuplicates } from "../coreAdapter";
+import type { DuplicateDecisionsMap } from "../storage";
 
 export interface DuplicatesViewProps {
   questions: Question[];
+  decisions: DuplicateDecisionsMap;
+  onDecisionChange: (key: string, decision: DuplicatePair["decision"]) => Promise<void>;
   onDeleteQuestion: (id: QuestionId) => Promise<void>;
   onGoToImport: () => void;
 }
@@ -33,7 +36,6 @@ export function DuplicatesView(props: DuplicatesViewProps) {
   const [scanError, setScanError] = useState<string | null>(null);
   const [elapsedMs, setElapsedMs] = useState<number | null>(null);
   const [pairs, setPairs] = useState<DuplicatePair[]>([]);
-  const [decisions, setDecisions] = useState<Record<string, PairDecision>>({});
   const [hasScanned, setHasScanned] = useState(false);
   const timerRef = useRef<number | null>(null);
 
@@ -98,7 +100,7 @@ export function DuplicatesView(props: DuplicatesViewProps) {
     } else if (decision === "drop_b" && byId.has(pair.b)) {
       await props.onDeleteQuestion(pair.b);
     }
-    setDecisions((prev) => ({ ...prev, [key]: decision }));
+    await props.onDecisionChange(key, decision);
   };
 
   const renderSide = (label: "A" | "B", id: QuestionId, question: Question | undefined, dropped: boolean) =>
@@ -239,7 +241,7 @@ export function DuplicatesView(props: DuplicatesViewProps) {
                     { className: "question-list", "data-testid": "duplicate-list" },
                     pairs.map((pair) => {
                       const key = pairKey(pair);
-                      const decision = decisions[key] ?? pair.decision;
+                      const decision = props.decisions[key] ?? pair.decision;
                       const qa = byId.get(pair.a);
                       const qb = byId.get(pair.b);
                       return h(

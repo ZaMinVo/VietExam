@@ -5,6 +5,9 @@ import { SAMPLE_CSV_NAME } from "../coreAdapter";
 
 export interface ImportViewProps {
   importing: boolean;
+  hasExistingQuestions: boolean;
+  importMode: "merge" | "replace";
+  onImportModeChange: (mode: "merge" | "replace") => void;
   lastImport: LastImportMeta | null;
   lastWarnings: StoredWarning[];
   errorMessage: string | null;
@@ -94,7 +97,9 @@ export function ImportView(props: ImportViewProps) {
             null,
             props.lastImport.rejected
               ? `Đã từ chối tệp ${props.lastImport.fileName}. Kiểm tra mục Cảnh báo để xem chi tiết.`
-              : `Đã nhập ${props.lastImport.questionCount} câu từ ${props.lastImport.fileName} (${props.lastImport.warningCount} cảnh báo/thông tin).`,
+              : props.lastImport.mode === "merge"
+                ? `Đã gộp ${props.lastImport.addedCount ?? props.lastImport.questionCount} câu mới từ ${props.lastImport.fileName} (${props.lastImport.warningCount} cảnh báo/thông tin). Câu trùng (nếu có) sẽ hiện ở tab Trùng lặp.`
+                : `Đã nhập ${props.lastImport.questionCount} câu từ ${props.lastImport.fileName} (${props.lastImport.warningCount} cảnh báo/thông tin).`,
           ),
           h(
             "div",
@@ -120,6 +125,47 @@ export function ImportView(props: ImportViewProps) {
     h(
       "div",
       { className: "card" },
+      props.hasExistingQuestions
+        ? h(
+            "div",
+            {
+              className: "banner banner-info",
+              role: "radiogroup",
+              "aria-label": "Cách xử lý khi nhập tệp tiếp theo",
+              style: { marginBottom: "14px" },
+            },
+            h("strong", { style: { fontSize: "13.5px" } }, "Kho đang có câu hỏi — chọn cách nhập:"),
+            h(
+              "div",
+              { className: "btn-row" },
+              h(
+                "label",
+                { className: "checkbox-row" },
+                h("input", {
+                  type: "radio",
+                  name: "import-mode",
+                  value: "merge",
+                  checked: props.importMode === "merge",
+                  onChange: () => props.onImportModeChange("merge"),
+                }),
+                h("span", null, "Gộp vào kho (mặc định)"),
+              ),
+              h(
+                "label",
+                { className: "checkbox-row" },
+                h("input", {
+                  type: "radio",
+                  name: "import-mode",
+                  value: "replace",
+                  checked: props.importMode === "replace",
+                  onChange: () => props.onImportModeChange("replace"),
+                }),
+                h("span", null, "Thay cả kho"),
+              ),
+            ),
+          )
+        : null,
+
       h(
         "div",
         {

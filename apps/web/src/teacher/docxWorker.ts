@@ -1,5 +1,4 @@
-import { importDocx } from "@vietexam/core/import/docx";
-import type { ImportResult } from "@vietexam/core/import/csv";
+import { importDocx, type DocxImportResult } from "@vietexam/core/import/docx";
 
 export interface DocxWorkerRequest {
   id: number;
@@ -8,7 +7,7 @@ export interface DocxWorkerRequest {
 }
 
 export type DocxWorkerResponse =
-  | { id: number; ok: true; result: ImportResult }
+  | { id: number; ok: true; result: DocxImportResult }
   | { id: number; ok: false; error: string };
 
 self.addEventListener("message", (event: MessageEvent<DocxWorkerRequest>) => {
