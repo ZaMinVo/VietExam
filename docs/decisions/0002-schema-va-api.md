@@ -116,3 +116,9 @@ Giáo viên xác thực bằng `Authorization: Bearer <teacher_token>`. Giới h
 
 - **23/12/2026 (Ada), sau PR #1 của Lin:** `.docx` tối đa 20 MB (đề nhiều MathType có ảnh WMF lớn; CSV giữ 10 MB), giải nén ≤ 100 MB. Schema giữ 2–6 phương án, importer `.docx` MVP chỉ nhận đúng 4. Thêm `has_ole_equation`, `explanation?`, `ParseWarning.severity` và các mã cảnh báo `.docx`. Tên `Metric`/`NullReason` và `createRng(seed)` (`nextUint32`, `nextInt`, seed chuẩn hóa NFC) được chấp nhận vào hợp đồng.
 - **23/12/2026 (Ada), sau PR #2/#3 của Lin:** `answerKey` dùng nhãn hiển thị trong từng mã đề (A = phương án in đầu tiên), không dùng id gốc. Câu trong `locked_tail` luôn nằm cuối, kể cả khi không có trong `question_ids`. CSV bắt buộc cột `question, A, B, answer`, các cột khác tùy chọn. `exportExam` xuất đề không kèm đáp án; `docx` chưa hỗ trợ ở M1. **Mở, phải chốt trước bước 3.2:** `importPaperAnswers` cần nhận thêm `variants` để đổi nhãn về `question_id`. **Bước 1.9 (Kestrel):** xét rủi ro Excel dùng dấu phân cách `;` với ô xuất CSV.
+
+### 2026-12-23 — đợt 2 M1 (PR #8, #9, #10, đã merge)
+- **Dedup:** `findDuplicates` dùng SimHash, ngưỡng Hamming là tham số, mặc định 3 (trên 215 cặp: precision 0,977, recall 1,0; bộ mẫu thiên về cặp trùng nên số này lạc quan). Câu có phần dẫn dưới 8 từ được đánh dấu `low_confidence_hash`. `findDuplicates` tự tính lại hash từ nội dung; `simhash` đã lưu trong kho chưa được cập nhật lại.
+- **Tìm kiếm:** BM25, phân biệt dấu ("song" không khớp "sóng"). Query rỗng kèm chủ đề thì liệt kê cả chủ đề.
+- **Xuất CSV:** ngoài ký tự đầu ô, phần sau `;`, tab, xuống dòng bắt đầu bằng `= + - @` cũng được thêm `'` (chặn Excel tách ô theo `;`). Ví dụ `(x; -y)` → `(x; '-y)`.
+- **Còn mở:** `importPaperAnswers` cần thêm `variants` (chốt trước bước 3.2); `index.html` lấy cache trước nên bản mới không tới người dùng cũ (xử lý trước release).
