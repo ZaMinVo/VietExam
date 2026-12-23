@@ -17,7 +17,7 @@ export interface Question {
   /** MVP accepts "single" only. */
   type: "single" | "true_false" | "short";
   stem: RichBlock[];
-  /** 2–6 options. */
+  /** 2–6 options. The MVP .docx importer accepts exactly 4 (otherwise OPTION_COUNT). */
   options: { id: OptionId; content: RichBlock[] }[];
   /** MVP: exactly one element. */
   correct: OptionId[];
@@ -31,6 +31,10 @@ export interface Question {
   simhash: string;
   low_confidence_hash: boolean;
   has_media: boolean;
+  /** MathType / Equation OLE objects kept as opaque blocks. */
+  has_ole_equation: boolean;
+  /** Worked solution; does not affect scoring. */
+  explanation?: RichBlock[];
 }
 
 export interface ParseWarning {
@@ -41,7 +45,30 @@ export interface ParseWarning {
     | "UNREADABLE_MEDIA"
     | "FILE_TOO_LARGE"
     | "ZIP_BOMB"
-    | "UNKNOWN_FORMAT";
+    | "UNKNOWN_FORMAT"
+    // .docx codes (docs/research/docx-mau-de.md on branch docs/mvp-plan)
+    /** Not exactly 4 options A–D. */
+    | "OPTION_COUNT"
+    /** Question number repeated or skipped. */
+    | "NUMBERING_GAP"
+    /** Word automatic numbering (w:numPr). */
+    | "AUTO_NUMBERING"
+    /** Part II/III, essay section, etc.: no more questions are accepted. */
+    | "UNSUPPORTED_SECTION"
+    /** Answer marked by something other than underline or the answer table. */
+    | "UNSUPPORTED_ANSWER_MARK"
+    /** Answer table names a missing question or contradicts the underline. */
+    | "ANSWER_TABLE_MISMATCH"
+    /** Floating image or textbox that cannot be tied to a question. */
+    | "FLOATING_MEDIA"
+    /** OLE object that is not an equation; informational. */
+    | "OLE_OBJECT"
+    /** Exam repeated in the answer section; the underlined copy was used. */
+    | "DUPLICATE_EXAM_COPY"
+    /** Several exam variants in one file; not supported yet. */
+    | "MULTIPLE_VARIANTS";
+  /** "error" rejects the whole file. */
+  severity: "info" | "warning" | "error";
   locator: string;
   message: string;
 }

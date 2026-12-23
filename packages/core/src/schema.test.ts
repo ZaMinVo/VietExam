@@ -11,7 +11,11 @@ describe("schema types follow ADR 0002", () => {
     expectTypeOf<S.ParseWarning["code"]>().toEqualTypeOf<
       | "BAD_ROW" | "MISSING_ANSWER" | "UNSUPPORTED_TYPE" | "UNREADABLE_MEDIA"
       | "FILE_TOO_LARGE" | "ZIP_BOMB" | "UNKNOWN_FORMAT"
+      | "OPTION_COUNT" | "NUMBERING_GAP" | "AUTO_NUMBERING" | "UNSUPPORTED_SECTION"
+      | "UNSUPPORTED_ANSWER_MARK" | "ANSWER_TABLE_MISMATCH" | "FLOATING_MEDIA" | "OLE_OBJECT"
+      | "DUPLICATE_EXAM_COPY" | "MULTIPLE_VARIANTS"
     >();
+    expectTypeOf<S.ParseWarning["severity"]>().toEqualTypeOf<"info" | "warning" | "error">();
     expectTypeOf<S.DuplicatePair["method"]>().toEqualTypeOf<"simhash">();
     expectTypeOf<S.DuplicatePair["decision"]>().toEqualTypeOf<"pending" | "keep_both" | "drop_a" | "drop_b">();
     expectTypeOf<S.NullReason>().toEqualTypeOf<"INSUFFICIENT_N" | "ZERO_VARIANCE" | "NO_TIMING">();
@@ -21,9 +25,9 @@ describe("schema types follow ADR 0002", () => {
     expectTypeOf<keyof S.RichBlock>().toEqualTypeOf<"kind" | "text" | "ooxml" | "media">();
     expectTypeOf<keyof S.Question>().toEqualTypeOf<
       | "id" | "type" | "stem" | "options" | "correct" | "keep_option_order" | "topic" | "tags"
-      | "source" | "simhash" | "low_confidence_hash" | "has_media"
+      | "source" | "simhash" | "low_confidence_hash" | "has_media" | "has_ole_equation" | "explanation"
     >();
-    expectTypeOf<keyof S.ParseWarning>().toEqualTypeOf<"code" | "locator" | "message">();
+    expectTypeOf<keyof S.ParseWarning>().toEqualTypeOf<"code" | "severity" | "locator" | "message">();
     expectTypeOf<keyof S.DuplicatePair>().toEqualTypeOf<
       "a" | "b" | "method" | "distance" | "low_confidence" | "decision"
     >();
@@ -47,6 +51,8 @@ describe("schema types follow ADR 0002", () => {
     expectTypeOf<S.AttemptEvent["time_spent_ms"]>().toEqualTypeOf<number | null>();
     expectTypeOf<S.AnswerKey["variants"]>().toEqualTypeOf<Record<string, string[]>>();
     expectTypeOf<S.Question["source"]>().toEqualTypeOf<{ file: string; locator: string }>();
+    expectTypeOf<S.Question["has_ole_equation"]>().toEqualTypeOf<boolean>();
+    expectTypeOf<Pick<S.Question, "explanation">>().toEqualTypeOf<{ explanation?: S.RichBlock[] }>();
     expectTypeOf<S.Metric["value"]>().toEqualTypeOf<number | null>();
     expectTypeOf<S.Metric["reason_if_null"]>().toEqualTypeOf<S.NullReason | undefined>();
   });
