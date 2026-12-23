@@ -1,7 +1,7 @@
 # ADR 0005 — Dữ liệu học sinh: nơi lưu, thời gian lưu, cách xóa
 
 Trạng thái: **Đã duyệt** (ZaMinVo chốt mốc 7 ngày / 180 ngày ngày 23/12/2026) · Kestrel · Kế hoạch bước 3.5
-Đọc mã gốc tại `main` `94031b0`; cập nhật trạng thái triển khai sau `main` `2cb6c9a` (PR #30, #34, #36). Mỗi mục ghi rõ **Hiện có** (đã thấy trong mã) hay **Đề xuất** (chưa có).
+Đọc mã gốc tại `main` `94031b0`; cập nhật khớp mã thực tế tại `main` `d1348b0` (PR #30, #34, #36, #41, #42). Mỗi mục ghi rõ trạng thái triển khai thực tế.
 
 ## 1. Dữ liệu nào là dữ liệu học sinh
 
@@ -17,15 +17,16 @@ Trạng thái: **Đã duyệt** (ZaMinVo chốt mốc 7 ngày / 180 ngày ngày 
 | Relay | SQLite `sessions` | đề và đáp án công bố | bản mã |
 | Relay | SQLite `attempts` | bài làm | bản mã + `attempt_id`, `seq`, `submitted` |
 | Relay | SQLite `seen` | không có nội dung bài | `attempt_id`, `seq`, `submitted` |
-| Giáo viên | IndexedDB `vietexam-teacher-db` v2 / `questions`, `warnings`, `meta`, `media` | kho đề, **chưa có dữ liệu học sinh** | rõ |
+| Giáo viên | IndexedDB `vietexam-teacher-db` v3 / `questions`, `warnings`, `meta`, `media` | kho đề | rõ |
+| Giáo viên | cùng DB / `sessions` (khóa `session_id`) | `teacher_token`, khóa phiên, địa chỉ relay, `created_at`, `expires_at` | rõ |
+| Giáo viên | cùng DB / `attempts` (khóa `[session_id, attempt_id]`) | bài đã giải mã, `seq`, `submitted` | rõ |
+| Học sinh | `window.sessionStorage` (`vietexam-key:<session_id>`) | khóa phiên theo tab để tải lại offline sau khi xóa `#k=` khỏi URL (xóa khi kết thúc/dọn phiên) | rõ (chỉ trong tab) |
 
-Khóa phiên (`#k=`) không được ghi vào IndexedDB, cache hay storage, nhưng còn trên thanh địa chỉ và trong lịch sử trình duyệt của máy học sinh. Service worker chỉ cache vỏ ứng dụng.
+Khóa phiên (`#k=`) không được ghi vào IndexedDB, cache, `localStorage` hay gửi lên server. Khi mở liên kết trên máy học sinh (`apps/web/src/student/StudentApp.ts`, PR #34), ứng dụng lưu khóa vào `sessionStorage` theo tab rồi gọi `history.replaceState` để xóa `#k=` khỏi thanh địa chỉ. Service worker chỉ cache vỏ ứng dụng.
 
-Web giáo viên **chưa** tạo phiên, chưa kéo bài. Vì vậy phần lưu bài trên máy giáo viên dưới đây là đề xuất.
+## 3. Lưu trữ trên máy giáo viên (đã triển khai, PR #30)
 
-## 3. Đề xuất cho máy giáo viên (làm cùng luồng phiên thi)
-
-Nâng `vietexam-teacher-db` lên v3, thêm hai store, mọi bản ghi gắn `session_id`:
+`vietexam-teacher-db` đã nâng lên v3, thêm hai store, mọi bản ghi gắn `session_id`:
 
 - `sessions` (khóa `session_id`): `teacher_token`, khóa phiên, địa chỉ relay, `created_at`, `expires_at`.
 - `attempts` (khóa `[session_id, attempt_id]`, index `session_id`): bài đã giải mã, `seq` lớn nhất đã nhận, `submitted`.
@@ -34,13 +35,13 @@ Không để dữ liệu học sinh trong `meta`, `localStorage` hay cache của
 
 ## 4. Thời gian lưu
 
-| Nơi | Đề xuất | Hiện có |
+| Nơi | Quy định | Trạng thái trên `main` `d1348b0` |
 | --- | --- | --- |
-| Relay, bài đã nộp và đã ack | xóa ngay khi ack | đúng (`attempts`); dòng `seen` giữ tới khi xóa phiên |
-| Relay, toàn phiên | tối đa 24 giờ; giáo viên xóa sớm được | đúng (quét mỗi 60 giây, `DELETE /v1/sessions/:id`, `secure_delete`) |
+| Relay, bài đã nộp và đã ack | xóa ngay khi ack | đúng (`attempts`); dòng `seen` giữ tới khi xóa phiên; `-wal` thu gọn `0 B` nhờ `wal_checkpoint(TRUNCATE)` (PR #42) |
+| Relay, toàn phiên | tối đa 24 giờ; giáo viên xóa sớm được | đúng (quét mỗi 60 giây, `DELETE /v1/sessions/:id`, `secure_delete`, `checkpoint(TRUNCATE)`) |
 | Relay, sao lưu | không sao lưu `relay-data` | đúng theo `deploy/README.md` |
-| Máy học sinh | xóa khi đã xem đáp án và rời trang, hoặc sau 7 ngày kể từ `updated_at`, tùy cái nào trước; **không xóa bài còn chờ gửi** trong 24 giờ của phiên | **chưa xóa bao giờ** (`clearSessionData` có nhưng không nơi nào gọi) |
-| Máy giáo viên | tới khi giáo viên bấm xóa; nhắc sau 180 ngày | chưa có dữ liệu |
+| Máy học sinh | xóa khi đã xem đáp án và rời trang, hoặc sau 7 ngày kể từ `updated_at`, tùy cái nào trước; **không xóa bài còn chờ gửi** trong 24 giờ của phiên | đã triển khai (`clearExpiredStudentSessions` chạy khi mở trang, `clearOtherSessions` giữ bài chờ gửi `< 24h`, PR #41) |
+| Máy giáo viên | tới khi giáo viên bấm xóa; nhắc sau 180 ngày | đã triển khai (banner nhắc 180 ngày + nút "Xóa dữ liệu lớp", PR #41) |
 
 7 ngày và 180 ngày đã được ZaMinVo duyệt ngày 23/12/2026 ("Theo đề xuất").
 
@@ -48,7 +49,7 @@ Ghi nhận thêm quyết định cùng ngày của ZaMinVo: làm **web trước*
 
 ## 5. Cách xóa
 
-### Nút "Xóa dữ liệu lớp" (máy giáo viên, đề xuất)
+### Nút "Xóa dữ liệu lớp" (máy giáo viên, đã triển khai — PR #41)
 
 Khác nút "Xóa kho" hiện có (`clearAllData()` xóa `questions`, `warnings`, `meta`, `media`). "Xóa dữ liệu lớp" **không** đụng kho đề. Theo thứ tự:
 
@@ -61,12 +62,12 @@ Nếu bước 2 lỗi (mất mạng): vẫn xóa `attempts`, **giữ** `session_
 
 Nghiệm thu: sau khi bấm, DevTools thấy `attempts` và `sessions` rỗng, bốn store kho đề còn nguyên; `GET /v1/sessions/:id` trả `404`.
 
-### Máy học sinh (đề xuất)
+### Máy học sinh (đã triển khai — PR #34, #41)
 
-- Nút "Xóa bài trên máy này" gọi `clearSessionData(session_id)`; cảnh báo nếu còn bản chờ gửi.
-- Tự xóa theo mục 4 khi mở trang.
+- Nút "Xóa dữ liệu trên máy này" gọi `clearSessionData(session_id)`; cảnh báo nếu còn bản chờ gửi.
+- Tự xóa theo mục 4 khi mở trang (`clearExpiredStudentSessions()`).
 - Máy dùng chung: nếu đã có bài của phiên đó, hỏi "Bạn có phải `<mã>` không?"; chọn không thì xóa rồi nhập mã mới.
-- Sau khi nhập khóa, bỏ `#k=` khỏi thanh địa chỉ. Đánh đổi: khóa không được lưu, nên tải lại trang sẽ phải quét lại QR, và offline reload hỏng. **Chưa đề xuất làm**; chờ quyết định.
+- **Xóa `#k=` khỏi thanh địa chỉ (khớp mã `StudentApp.ts:68-96`, PR #34):** ngay khi đọc được liên kết có `#k=`, ứng dụng lưu khóa vào `window.sessionStorage` (`vietexam-key:<session_id>`) theo từng tab rồi gọi `history.replaceState` xóa `#k=` khỏi URL. Tải lại **cùng tab** vẫn giữ được khóa và chạy offline bình thường; chỉ khi đóng tab hoặc mở lại URL không còn `#k=` ở tab khác thì mới cần quét lại QR. Khóa trong `sessionStorage` được xóa bằng `removeSavedSessionKey(sessionId)`.
 
 ### Relay (hiện có)
 
@@ -76,10 +77,10 @@ Ack → xóa bản đã nộp; `DELETE` phiên → xóa dây chuyền `attempts`
 
 Tệp giáo viên đã tải xuống (báo cáo, CSV bài giấy), ảnh chụp màn hình, bản sao lưu hồ sơ trình duyệt: nút xóa không với tới. Giao diện phải nói rõ khi xóa.
 
-## 7. Việc cần làm sau khi duyệt
+## 7. Trạng thái việc đã làm
 
-| Việc | Người | Kiểm |
+| Việc | Người | Trạng thái |
 | --- | --- | --- |
-| Store `sessions`, `attempts`; nút "Xóa dữ liệu lớp" | Pixel | Playwright đọc IndexedDB sau khi bấm; relay trả `404` |
-| Tự xóa, nút xóa và hỏi lại mã trên web học sinh | Pixel | Playwright máy dùng chung |
-| Test xóa phiên làm mất cả `attempts` và `seen` (nếu chưa có) | Lin | test tích hợp |
+| Store `sessions`, `attempts`; nút "Xóa dữ liệu lớp"; nhắc 180 ngày | Pixel | Đã merge (PR #30, #41) |
+| Tự xóa 7 ngày, giữ bài chờ gửi `< 24h`, nút xóa cảnh báo, hỏi lại mã, xóa `#k=` khỏi URL (lưu tạm `sessionStorage` theo tab) | Pixel | Đã merge (PR #34, #41) |
+| Test xóa phiên làm mất cả `attempts` và `seen` + `WAL` / `checkpoint(TRUNCATE)` | Lin | Đã có (`relay.test.ts:139-143`, PR #42) |
