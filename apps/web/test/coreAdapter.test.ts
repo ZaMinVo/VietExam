@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
+import { strToU8, zipSync } from "fflate";
 import type { Question } from "@vietexam/core/schema";
 import {
   MAX_CSV_BYTES,
+  MAX_DOCX_BYTES,
   SAMPLE_CSV_NAME,
   SAMPLE_CSV_TEXT,
   buildIndex,
@@ -9,6 +11,7 @@ import {
   exportExam,
   findDuplicates,
   importCsv,
+  importDocx,
   mixExam,
   search,
 } from "../src/teacher/coreAdapter";
@@ -166,6 +169,39 @@ describe("coreAdapter (@vietexam/core)", () => {
 
     const byTopic = search(index, "", { topic: "Quang học" });
     expect(byTopic.length).toBe(2);
+  });
+
+  it("importDocx nối hàm thật từ @vietexam/core/import/docx và báo OLE_OBJECT cho MathType", () => {
+    const NS =
+      'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" ' +
+      'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" ' +
+      'xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office"';
+    const body =
+      `<w:p><w:r><w:t xml:space="preserve">Câu 1. Tính giá trị của biểu thức </w:t></w:r>` +
+      `<w:r><w:object><v:shape><v:imagedata r:id="rId1"/></v:shape>` +
+      `<o:OLEObject ProgID="Equation.DSMT4" r:id="rId2"/></w:object></w:r></w:p>` +
+      `<w:p><w:r><w:rPr><w:u w:val="single"/></w:rPr><w:t>A</w:t></w:r><w:r><w:t xml:space="preserve">. 1</w:t></w:r></w:p>` +
+      `<w:p><w:r><w:t>B. 2</w:t></w:r></w:p>` +
+      `<w:p><w:r><w:t>C. 3</w:t></w:r></w:p>` +
+      `<w:p><w:r><w:t>D. 4</w:t></w:r></w:p>`;
+    const bytes = zipSync({
+      "[Content_Types].xml": strToU8('<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"/>'),
+      "word/document.xml": strToU8(`<?xml version="1.0" encoding="UTF-8"?><w:document ${NS}><w:body>${body}</w:body></w:document>`),
+      "word/_rels/document.xml.rels": strToU8(
+        '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+          '<Relationship Id="rId1" Type="t" Target="media/image1.wmf"/>' +
+          '<Relationship Id="rId2" Type="t" Target="embeddings/oleObject1.bin"/>' +
+          "</Relationships>",
+      ),
+      "word/media/image1.wmf": new Uint8Array([1, 2, 3]),
+      "word/embeddings/oleObject1.bin": new Uint8Array([4, 5]),
+    });
+
+    expect(MAX_DOCX_BYTES).toBe(20 * 1024 * 1024);
+    const result = importDocx(bytes, "mau-ole.docx");
+    expect(result.questions).toHaveLength(1);
+    expect(result.questions[0]?.has_ole_equation).toBe(true);
+    expect(result.warnings.some((w) => w.code === "OLE_OBJECT" && w.severity === "info")).toBe(true);
   });
 
   it("đo thời gian findDuplicates trên kho giả 2.000 câu", () => {

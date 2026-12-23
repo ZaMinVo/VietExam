@@ -1,15 +1,28 @@
 import { createElement as h, useRef, useState } from "react";
-import type { LastImportMeta } from "../storage";
+import type { ParseWarning } from "@vietexam/core/schema";
+import type { LastImportMeta, StoredWarning } from "../storage";
 import { SAMPLE_CSV_NAME } from "../coreAdapter";
 
 export interface ImportViewProps {
   importing: boolean;
   lastImport: LastImportMeta | null;
+  lastWarnings: StoredWarning[];
   errorMessage: string | null;
   onImportSample: () => Promise<void>;
   onImportFile: (file: File) => Promise<void>;
   onGoToWarnings: () => void;
   onGoToBank: () => void;
+}
+
+function severityLabel(severity: ParseWarning["severity"]): string {
+  switch (severity) {
+    case "error":
+      return "Nghiêm trọng";
+    case "warning":
+      return "Cảnh báo";
+    case "info":
+      return "Thông tin";
+  }
 }
 
 export function ImportView(props: ImportViewProps) {
@@ -60,7 +73,15 @@ export function ImportView(props: ImportViewProps) {
         )
       : null,
 
-    props.lastImport && !props.errorMessage
+    props.importing
+      ? h(
+          "div",
+          { className: "banner banner-info", role: "status", "aria-live": "polite" },
+          h("span", null, "Đang đọc và phân tích tệp đề thi… Tệp .docx được xử lý trong nền (Web Worker) để giao diện không bị treo."),
+        )
+      : null,
+
+    props.lastImport && !props.importing && !props.errorMessage
       ? h(
           "div",
           {
@@ -111,11 +132,11 @@ export function ImportView(props: ImportViewProps) {
           onDragLeave: () => setDragActive(false),
           onDrop: handleDrop,
         },
-        h("p", { className: "dropzone-title" }, "Kéo thả tệp .csv vào đây hoặc chọn từ máy"),
+        h("p", { className: "dropzone-title" }, "Kéo thả tệp .csv hoặc .docx vào đây hoặc chọn từ máy"),
         h(
           "p",
           { className: "dropzone-hint" },
-          "Giới hạn .csv ≤ 10 MB. Nhập .docx (≤ 20 MB) đang chờ bước 1.5 ở lõi.",
+          "Giới hạn .csv ≤ 10 MB, .docx ≤ 20 MB (chạy trong Web Worker ngoài luồng chính, từ chối .doc/.docm và tệp có macro).",
         ),
         h("input", {
           ref: inputRef,
@@ -182,12 +203,70 @@ export function ImportView(props: ImportViewProps) {
             ),
           )
         : null,
+      props.lastImport && props.lastWarnings.length > 0 && !props.importing
+        ? h(
+            "div",
+            { style: { marginTop: "16px" } },
+            h(
+              "div",
+              { className: "filter-bar" },
+              h("strong", null, `Chi tiết cảnh báo / thông tin gần nhất (${props.lastWarnings.length})`),
+              h(
+                "button",
+                { type: "button", className: "btn btn-sm", onClick: props.onGoToWarnings },
+                "Mở màn Cảnh báo",
+              ),
+            ),
+            h(
+              "div",
+              { className: "table-wrap" },
+              h(
+                "table",
+                { className: "data-table", "aria-label": "Cảnh báo từ lần nhập gần nhất" },
+                h(
+                  "thead",
+                  null,
+                  h(
+                    "tr",
+                    null,
+                    h("th", null, "Mức độ"),
+                    h("th", null, "Mã"),
+                    h("th", null, "Vị trí (locator)"),
+                    h("th", null, "Nội dung"),
+                  ),
+                ),
+                h(
+                  "tbody",
+                  null,
+                  props.lastWarnings.map((item) =>
+                    h(
+                      "tr",
+                      { key: item.id, "data-severity": item.severity },
+                      h(
+                        "td",
+                        null,
+                        h(
+                          "span",
+                          { className: `badge badge-${item.severity}` },
+                          `${severityLabel(item.severity)} (${item.severity})`,
+                        ),
+                      ),
+                      h("td", { className: "mono" }, item.code),
+                      h("td", { className: "mono" }, item.locator),
+                      h("td", null, item.message),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          )
+        : null,
     ),
 
     h(
       "div",
       { className: "card" },
-      h("h2", { className: "card-title" }, "Định dạng CSV (@vietexam/core/import/csv)"),
+      h("h2", { className: "card-title" }, "Định dạng hỗ trợ (.csv và .docx)"),
       h(
         "p",
         { className: "page-desc", style: { marginBottom: "10px" } },

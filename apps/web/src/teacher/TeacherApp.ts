@@ -1,6 +1,6 @@
 import { createElement as h, useCallback, useEffect, useMemo, useState } from "react";
 import type { MixConfig, Question, QuestionId } from "@vietexam/core/schema";
-import { SAMPLE_CSV_NAME, SAMPLE_CSV_TEXT, importCsv, importDocx, readImportBytes } from "./coreAdapter";
+import { SAMPLE_CSV_NAME, SAMPLE_CSV_TEXT, importCsv, importDocxInWorker, readImportBytes } from "./coreAdapter";
 import {
   clearAllData,
   deleteQuestion,
@@ -114,7 +114,7 @@ export function TeacherApp() {
       setImporting(true);
       setGlobalError(null);
       try {
-        const result = isDocx ? importDocx(bytes, fileName) : importCsv(bytes, fileName);
+        const result = isDocx ? await importDocxInWorker(bytes, fileName) : importCsv(bytes, fileName);
         const hasErrorSeverity = result.warnings.some((w) => w.severity === "error");
         const storedWarnings = await replaceWarnings(result.warnings, fileName);
         setWarnings(storedWarnings);
@@ -171,8 +171,15 @@ export function TeacherApp() {
     async (file: File) => {
       const lower = file.name.toLowerCase();
       const isDocx = lower.endsWith(".docx");
-      const bytes = await readImportBytes(file, isDocx);
-      await applyImportResult(file.name, bytes, isDocx);
+      setImporting(true);
+      setGlobalError(null);
+      try {
+        const bytes = await readImportBytes(file, isDocx);
+        await applyImportResult(file.name, bytes, isDocx);
+      } catch (err) {
+        setGlobalError(err instanceof Error ? `Lỗi khi đọc tệp: ${err.message}` : "Lỗi khi đọc tệp.");
+        setImporting(false);
+      }
     },
     [applyImportResult],
   );
@@ -292,6 +299,7 @@ export function TeacherApp() {
         ? h(ImportView, {
             importing,
             lastImport,
+            lastWarnings: warnings,
             errorMessage: globalError,
             onImportSample: handleImportSample,
             onImportFile: handleImportFile,
@@ -340,8 +348,8 @@ export function TeacherApp() {
       h(
         "div",
         { className: "footer-inner" },
-        h("span", null, "VietExam MVP (M1 bước 1.7) · Không gọi mạng ra ngoài."),
-        h("span", null, "Đã nối @vietexam/core cho nhập CSV, trộn đề, xuất CSV, tìm kiếm BM25 và phát hiện trùng SimHash."),
+        h("span", null, "VietExam MVP (M1) · Không gọi mạng ra ngoài."),
+        h("span", null, "Đã nối @vietexam/core cho nhập CSV/.docx (Web Worker), trộn đề, xuất CSV, tìm kiếm BM25 và phát hiện trùng SimHash."),
       ),
     ),
   );
