@@ -3,6 +3,7 @@ import { Alert, Button, Collapse, InputNumber, Space, Tag, Typography } from "an
 import type { BlueprintCell, Level, Question, QuestionId } from "@vietexam/core/schema";
 import { drawByBlueprint, type Shortfall } from "../coreAdapter";
 import type { StoredExam } from "../storage";
+import { formatLevelLabel } from "./levels";
 
 const LEVELS: readonly { key: Level | undefined; label: string }[] = [
   { key: "nhan_biet", label: "Nhận biết" },
@@ -10,19 +11,6 @@ const LEVELS: readonly { key: Level | undefined; label: string }[] = [
   { key: "van_dung", label: "Vận dụng" },
   { key: undefined, label: "Chưa gán" },
 ];
-
-export function formatLevelLabel(level?: Level): string {
-  switch (level) {
-    case "nhan_biet":
-      return "Nhận biết";
-    case "thong_hieu":
-      return "Thông hiểu";
-    case "van_dung":
-      return "Vận dụng";
-    default:
-      return "Chưa gán";
-  }
-}
 
 function cellKey(chapter: string | undefined, level: Level | undefined): string {
   return JSON.stringify([chapter ?? null, level ?? null]);

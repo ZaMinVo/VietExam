@@ -1,8 +1,11 @@
-import { createElement as h, useMemo, useState } from "react";
+import { Suspense, createElement as h, lazy, useMemo, useState } from "react";
 import type { BlueprintCell, MixConfig, Question, QuestionId } from "@vietexam/core/schema";
 import { exportAnswerKey, exportExam, mixExam, type MixResult } from "../coreAdapter";
-import { BlueprintPanel } from "../bank/BlueprintPanel";
 import type { StoredExam } from "../storage";
+
+const BlueprintPanel = lazy(() =>
+  import("../bank/BlueprintPanel").then((mod) => ({ default: mod.BlueprintPanel })),
+);
 
 export interface MixViewProps {
   bankId: string;
@@ -233,25 +236,29 @@ export function MixView(props: MixViewProps) {
     mixError ? h("div", { className: "banner banner-error", role: "alert" }, h("span", null, mixError)) : null,
     notice ? h("div", { className: "banner banner-success", role: "status", "aria-live": "polite" }, h("span", null, notice)) : null,
 
-    h(BlueprintPanel, {
-      questions: props.questions,
-      seed: props.config.seed,
-      exams: props.exams,
-      onApplyDraw: (ids, blueprint) => {
-        setActiveBlueprint(blueprint);
-        updateConfig({ question_ids: ids, locked_tail: [] });
-      },
-      onLoadExam: (exam) => {
-        props.onConfigChange(exam.mix_config);
-        setActiveBlueprint(exam.blueprint);
-        props.onResultChange({
-          variants: exam.variants,
-          answerKey: exam.answer_key ?? { exam_id: exam.id, variants: {} },
-        });
-        setNotice(`Đã mở lại đề "${exam.title}".`);
-      },
-      onDeleteExam: props.onDeleteExam,
-    }),
+    h(
+      Suspense,
+      { fallback: h("div", { className: "card" }, h("p", { className: "muted" }, "Đang tải ma trận đề…")) },
+      h(BlueprintPanel, {
+        questions: props.questions,
+        seed: props.config.seed,
+        exams: props.exams,
+        onApplyDraw: (ids, blueprint) => {
+          setActiveBlueprint(blueprint);
+          updateConfig({ question_ids: ids, locked_tail: [] });
+        },
+        onLoadExam: (exam) => {
+          props.onConfigChange(exam.mix_config);
+          setActiveBlueprint(exam.blueprint);
+          props.onResultChange({
+            variants: exam.variants,
+            answerKey: exam.answer_key ?? { exam_id: exam.id, variants: {} },
+          });
+          setNotice(`Đã mở lại đề "${exam.title}".`);
+        },
+        onDeleteExam: props.onDeleteExam,
+      }),
+    ),
 
     h(
       "div",

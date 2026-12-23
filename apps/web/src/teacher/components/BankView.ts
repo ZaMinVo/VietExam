@@ -2,7 +2,7 @@ import { createElement as h, useMemo, useState } from "react";
 import type { Question, QuestionId, SearchHit } from "@vietexam/core/schema";
 import { buildIndex, search } from "../coreAdapter";
 import { renderIcon } from "../icons";
-import { formatLevelLabel } from "../bank/BlueprintPanel";
+import { formatLevelLabel } from "../bank/levels";
 
 export interface BankViewProps {
   loading: boolean;

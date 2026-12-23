@@ -1,4 +1,4 @@
-import { createElement as h, useCallback, useEffect, useMemo, useState } from "react";
+import { Suspense, createElement as h, lazy, useCallback, useEffect, useMemo, useState } from "react";
 import { Alert, Button, ConfigProvider, Drawer, Grid, Layout, Menu } from "antd";
 import type { MenuProps } from "antd";
 import viVN from "antd/locale/vi_VN";
@@ -46,8 +46,10 @@ import {
   type StoredWarning,
 } from "./storage";
 import { findOldTeacherSessions, TEACHER_RETENTION_DAYS } from "./retention";
-import { BackupModal } from "./bank/BackupModal";
 import { BankSwitcherBar } from "./bank/BankSwitcherBar";
+const BackupModal = lazy(() =>
+  import("./bank/BackupModal").then((mod) => ({ default: mod.BackupModal })),
+);
 import { BankView } from "./components/BankView";
 import { DuplicatesView } from "./components/DuplicatesView";
 import { ImportView } from "./components/ImportView";
@@ -937,11 +939,17 @@ export function TeacherApp() {
         h("a", { href: "/terms.html", style: { color: "var(--accent, #1d4e6f)", fontWeight: 600 } }, "Điều khoản sử dụng"),
       ),
 
-      h(BackupModal, {
-        open: backupOpen,
-        onClose: () => setBackupOpen(false),
-        onRestored: handleRestored,
-      }),
+      backupOpen
+        ? h(
+            Suspense,
+            { fallback: null },
+            h(BackupModal, {
+              open: backupOpen,
+              onClose: () => setBackupOpen(false),
+              onRestored: handleRestored,
+            }),
+          )
+        : null,
 
       isMobile
         ? h(
