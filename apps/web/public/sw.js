@@ -3,6 +3,8 @@
 const CACHE_PREFIX = "vietexam-teacher-shell-";
 const CACHE_NAME = `${CACHE_PREFIX}__BUILD_ID__`;
 const PRECACHE_URLS = ["/", "/index.html"];
+// __EXTRA_ASSETS__ được vite.config.ts thay bằng danh sách chunk (gồm Web Worker) trong /assets/.
+const EXTRA_PRECACHE_URLS = [];
 
 function extractAssetUrls(html) {
   const urls = new Set();
@@ -22,12 +24,13 @@ self.addEventListener("install", (event) => {
         // "reload": không lấy bản cũ từ HTTP cache của trình duyệt.
         await cache.addAll(PRECACHE_URLS.map((path) => new Request(self.location.origin + path, { cache: "reload" })));
         const indexRes = await cache.match("/index.html", { ignoreVary: true });
+        const assetUrls = new Set(EXTRA_PRECACHE_URLS);
         if (indexRes) {
           const html = await indexRes.text();
-          const assetUrls = extractAssetUrls(html);
-          if (assetUrls.length > 0) {
-            await cache.addAll(assetUrls);
-          }
+          for (const url of extractAssetUrls(html)) assetUrls.add(url);
+        }
+        if (assetUrls.size > 0) {
+          await cache.addAll(Array.from(assetUrls));
         }
       })
       .then(() => self.skipWaiting()),

@@ -107,8 +107,8 @@ export function BankView(props: BankViewProps) {
       h(
         "div",
         { className: "placeholder-card" },
-        h("strong", null, "Nhập/xuất đề .docx"),
-        h("span", null, "Chừa chỗ — chờ bước 1.5 (@vietexam/core importDocx/exportExam)."),
+        h("strong", null, "Xuất đề .docx"),
+        h("span", null, "Chừa chỗ — đã có nhập .docx, chờ phần xuất .docx ở đợt sau."),
       ),
     ),
 
@@ -234,8 +234,11 @@ export function BankView(props: BankViewProps) {
                             q.keep_option_order
                               ? h("span", { className: "badge badge-warning" }, "Giữ thứ tự phương án")
                               : null,
-                            q.has_media || q.has_ole_equation
-                              ? h("span", { className: "badge badge-neutral" }, q.has_ole_equation ? "Có công thức OLE" : "Có hình")
+                            q.has_ole_equation
+                              ? h("span", { className: "badge badge-info" }, "có công thức")
+                              : null,
+                            q.has_media
+                              ? h("span", { className: "badge badge-neutral" }, "Có hình")
                               : null,
                             q.low_confidence_hash
                               ? h("span", { className: "badge badge-warning" }, "Hash độ tin cậy thấp")

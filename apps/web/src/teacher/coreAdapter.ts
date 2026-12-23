@@ -1,21 +1,18 @@
-// Lớp adapter nối trực tiếp @vietexam/core cho các hàm đã merge
-// (importCsv, mixExam, exportExam, escapeCsvCell, findDuplicates, buildIndex, search).
-// Riêng importDocx tạm giữ stub chờ bước 1.5.
+// Lớp adapter nối trực tiếp @vietexam/core cho tất cả các hàm M1
+// (importCsv, importDocx, mixExam, exportExam, escapeCsvCell, findDuplicates, buildIndex, search).
 
 import { MAX_CSV_BYTES } from "@vietexam/core/import/csv";
+import { MAX_DOCX_BYTES } from "@vietexam/core/import/docx";
 
-export { MAX_CSV_BYTES };
+export { MAX_CSV_BYTES, MAX_DOCX_BYTES };
 export { importCsv, type ImportResult } from "@vietexam/core/import/csv";
+export { importDocx } from "@vietexam/core/import/docx";
+export { importDocxInWorker } from "./docxClient";
 export { escapeCsvCell } from "@vietexam/core/export/csv";
 export { exportExam } from "@vietexam/core/export/exam";
 export { mixExam, type MixResult } from "@vietexam/core/mix";
 export { findDuplicates, isLowConfidence, simhash } from "@vietexam/core/dedup";
 export { buildIndex, search, type SearchIndex } from "@vietexam/core/search";
-
-import type { ParseWarning } from "@vietexam/core/schema";
-import type { ImportResult } from "@vietexam/core/import/csv";
-
-export const MAX_DOCX_BYTES = 20 * 1024 * 1024;
 
 /** Reads at most one byte past the limit, so an oversized file is rejected without loading it all. */
 export async function readImportBytes(file: Blob, isDocx: boolean): Promise<Uint8Array> {
@@ -43,27 +40,3 @@ export const SAMPLE_CSV_TEXT = [
   'single,Vật lý hạt nhân,"Hạt nhân nguyên tử được cấu tạo bởi","Proton và neutron","Proton và electron","Neutron và electron","Chỉ có proton",A,false,"hat-nhan",',
   'single,Vật lý hạt nhân,"Dòng bị lỗi chỉ có 1 phương án.","Chỉ có A",,,,A,false,"loi-mau",',
 ].join("\n");
-
-/** Stub `importDocx(bytes, name)` — chờ Lin hoàn thiện bước 1.5. */
-export function importDocx(bytes: Uint8Array, name: string): ImportResult {
-  if (bytes.byteLength > MAX_DOCX_BYTES) {
-    const warning: ParseWarning = {
-      code: "FILE_TOO_LARGE",
-      severity: "error",
-      locator: name,
-      message: `Tệp .docx vượt giới hạn 20 MB (${(bytes.byteLength / (1024 * 1024)).toFixed(1)} MB).`,
-    };
-    return { questions: [], warnings: [warning] };
-  }
-  return {
-    questions: [],
-    warnings: [
-      {
-        code: "UNKNOWN_FORMAT",
-        severity: "info",
-        locator: name,
-        message: "Nhập tệp .docx đang được phát triển ở đợt sau (bước 1.5). Hiện vui lòng dùng tệp .csv hoặc dữ liệu mẫu.",
-      },
-    ],
-  };
-}
