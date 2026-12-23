@@ -60,5 +60,5 @@ Schema có `type: "single" | "true_false" | "short"` nhưng MVP chỉ chấp nh�
 
 Bổ sung, ZaMin duyệt 2026-12-23: `eslint`, `@eslint/js`, `typescript-eslint` (lint, chỉ dev), `@vitest/browser-playwright` (test core trên trình duyệt trong CI). Thêm thư viện ngoài danh sách này phải hỏi lại.
 
-Bổ sung 23/12/2026: Kestrel đã thêm `eslint`, `@eslint/js`, `typescript-eslint` (chỉ devDependencies, phục vụ lint trong CI) ở bước 0.1 **trước khi hỏi**; **chờ ZaMin xác nhận**. TypeScript ghim 6.0.3 vì `typescript-eslint` chưa hỗ trợ 7.x. Đề xuất cho M2, **chưa duyệt**: `@vitest/browser-playwright` để chạy test core trên Chromium/WebKit trong CI.
+Bổ sung 23/12/2026: Kestrel đã thêm `eslint`, `@eslint/js`, `typescript-eslint` (chỉ devDependencies, phục vụ lint trong CI) ở bước 0.1 **trước khi hỏi**; ZaMin đã xác nhận giữ (xem dòng trên). TypeScript ghim 6.0.3 vì `typescript-eslint` chưa hỗ trợ 7.x. Đề xuất cho M2, ZaMin đã duyệt (xem dòng trên): `@vitest/browser-playwright` để chạy test core trên Chromium/WebKit trong CI.
 - **23/12/2026 (Ada):** ZaMin duyệt `@types/react` và `@types/react-dom` (chỉ dev) để thay khai báo kiểu tự viết trong `apps/web`.
