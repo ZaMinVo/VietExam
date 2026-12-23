@@ -77,7 +77,8 @@ test("B1 kho theo môn: tạo/đổi tên/xóa, cách ly trùng lặp, lọc ch�
   await page.locator("#bank-grade").fill("10");
   await page.locator("#bank-year").fill("2026–2027");
   await page.getByRole("dialog").getByRole("button", { name: "Tạo kho", exact: true }).click();
-  await expect(page.getByText("Toán 10 · 2026–2027")).toBeVisible();
+  await expect(page.getByRole("dialog")).toBeHidden();
+  await expect(page.locator(".ve-bank-bar .ant-select")).toContainText("Toán 10 · 2026–2027");
 
   // Kho mới phải trống (cách ly khỏi Kho chung).
   await nav(page, /^Kho câu hỏi/);
@@ -87,8 +88,9 @@ test("B1 kho theo môn: tạo/đổi tên/xóa, cách ly trùng lặp, lọc ch�
   await page.getByRole("button", { name: "Đổi tên" }).click();
   await page.locator("#bank-subject").fill("Vật lý");
   await page.locator("#bank-grade").fill("11");
-  await page.getByRole("button", { name: "Lưu thay đổi" }).click();
-  await expect(page.getByText("Vật lý 11 · 2026–2027")).toBeVisible();
+  await page.getByRole("dialog").getByRole("button", { name: "Lưu thay đổi" }).click();
+  await expect(page.getByRole("dialog")).toBeHidden();
+  await expect(page.locator(".ve-bank-bar .ant-select")).toContainText("Vật lý 11 · 2026–2027");
 
   // Nhập câu trùng với Kho chung vào kho Vật lý → không được báo trùng chéo kho.
   await nav(page, /^Tải đề lên/);
@@ -151,12 +153,14 @@ test("B1 kho theo môn: tạo/đổi tên/xóa, cách ly trùng lặp, lọc ch�
   const backupPath = await download.path();
   expect(backupPath).toBeTruthy();
   await page.locator(".ant-modal-footer").getByRole("button", { name: "Đóng" }).click();
+  await expect(page.getByRole("dialog")).toBeHidden();
 
   // Xóa kho Vật lý với xác nhận Popconfirm.
   await page.locator(".ve-bank-bar .ant-select").click();
   await page.locator(".ant-select-item-option", { hasText: "Vật lý 11 · 2026–2027" }).click();
   await page.getByRole("button", { name: "Xóa kho này" }).click();
   await page.locator(".ant-popconfirm").getByRole("button", { name: "Xóa kho" }).click();
+  await expect(page.locator(".ant-popconfirm")).toBeHidden();
   await expect(page.locator(".ve-bank-bar .ant-select")).toContainText("Kho chung");
 
   // Khôi phục lại từ tệp sao lưu vừa tải (chế độ Gộp).
@@ -164,9 +168,10 @@ test("B1 kho theo môn: tạo/đổi tên/xóa, cách ly trùng lặp, lọc ch�
   await page.locator("#backup-file-upload").setInputFiles(backupPath!);
   await expect(page.getByTestId("backup-preview")).toBeVisible();
   await expect(page.getByTestId("backup-preview")).toContainText("Số kho môn: 2");
-  await page.getByRole("button", { name: "Khôi phục (Gộp)" }).click();
-  await expect(page.getByText(/Đã gộp dữ liệu từ bản sao lưu vào máy/)).toBeVisible();
+  await page.getByRole("dialog").getByRole("button", { name: "Khôi phục (Gộp)" }).click();
+  await expect(page.getByRole("dialog").getByText(/Đã gộp dữ liệu từ bản sao lưu vào máy/)).toBeVisible();
   await page.locator(".ant-modal-footer").getByRole("button", { name: "Đóng" }).click();
+  await expect(page.getByRole("dialog")).toBeHidden();
 
   // Kho Vật lý 11 · 2026–2027 đã quay lại.
   await page.locator(".ve-bank-bar .ant-select").click();
