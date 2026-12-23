@@ -1,8 +1,39 @@
 import { openDB, type DBSchema, type IDBPDatabase } from "idb";
-import type { DuplicatePair, MixConfig, ParseWarning, Question, QuestionId } from "@vietexam/core/schema";
+import type { AttemptEvent, DuplicatePair, MixConfig, OptionId, ParseWarning, Question, QuestionId, RichBlock } from "@vietexam/core/schema";
 
 const DB_NAME = "vietexam-teacher-db";
-const DB_VERSION = 2;
+const DB_VERSION = 3;
+
+export interface StoredLiveSession {
+  session_id: string;
+  teacher_token: string;
+  key_string: string;
+  relay_base: string;
+  join_link: string;
+  title: string;
+  variant_code: string;
+  ends_at: string;
+  expires_at: string;
+  created_at: string;
+  status: "open" | "closed";
+  revealed: boolean;
+  question_count: number;
+  reveal_payload: {
+    answers: Record<QuestionId, { correct: OptionId[]; explanation?: RichBlock[] }>;
+  };
+  cursor: string;
+}
+
+export interface StoredLiveAttempt {
+  session_id: string;
+  attempt_id: string;
+  student_code: string;
+  seq: number;
+  submitted: boolean;
+  answered_count: number;
+  total_count: number;
+  events: AttemptEvent[];
+}
 
 export interface StoredWarning extends ParseWarning {
   id: string;
@@ -38,6 +69,15 @@ interface TeacherDbSchema extends DBSchema {
     key: string;
     value: Uint8Array;
   };
+  sessions: {
+    key: string;
+    value: StoredLiveSession;
+  };
+  attempts: {
+    key: [string, string];
+    value: StoredLiveAttempt;
+    indexes: { "by-session": string };
+  };
 }
 
 let dbPromise: Promise<IDBPDatabase<TeacherDbSchema>> | null = null;
@@ -58,6 +98,13 @@ function getDb(): Promise<IDBPDatabase<TeacherDbSchema>> {
         }
         if (!db.objectStoreNames.contains("media")) {
           db.createObjectStore("media");
+        }
+        if (!db.objectStoreNames.contains("sessions")) {
+          db.createObjectStore("sessions", { keyPath: "session_id" });
+        }
+        if (!db.objectStoreNames.contains("attempts")) {
+          const attemptsStore = db.createObjectStore("attempts", { keyPath: ["session_id", "attempt_id"] });
+          attemptsStore.createIndex("by-session", "session_id");
         }
       },
     });
@@ -188,6 +235,57 @@ export async function loadMixConfig(): Promise<MixConfig | null> {
   const db = await getDb();
   const row = await db.get("meta", "mixConfig");
   return (row?.value as MixConfig | undefined) ?? null;
+}
+
+export async function saveLiveSession(session: StoredLiveSession): Promise<void> {
+  const db = await getDb();
+  await db.put("sessions", session);
+}
+
+export async function loadLiveSessions(): Promise<StoredLiveSession[]> {
+  const db = await getDb();
+  return db.getAll("sessions");
+}
+
+export async function loadAttemptsForSession(sessionId: string): Promise<StoredLiveAttempt[]> {
+  const db = await getDb();
+  return db.getAllFromIndex("attempts", "by-session", sessionId);
+}
+
+/** Ghi bài đã giải mã + cursor vào IndexedDB trong 1 transaction — chỉ được ack SAU KHI hàm này resolve. */
+export async function savePulledAttemptsAndCursor(
+  sessionId: string,
+  attempts: StoredLiveAttempt[],
+  cursor: string,
+): Promise<void> {
+  const db = await getDb();
+  const tx = db.transaction(["attempts", "sessions"], "readwrite");
+  const attemptsStore = tx.objectStore("attempts");
+  for (const item of attempts) {
+    await attemptsStore.put(item);
+  }
+  const sessionsStore = tx.objectStore("sessions");
+  const existingSession = await sessionsStore.get(sessionId);
+  if (existingSession) {
+    await sessionsStore.put({ ...existingSession, cursor });
+  }
+  await tx.done;
+}
+
+export async function deleteAttemptsForSession(sessionId: string): Promise<void> {
+  const db = await getDb();
+  const tx = db.transaction("attempts", "readwrite");
+  const index = tx.store.index("by-session");
+  const keys = await index.getAllKeys(sessionId);
+  for (const key of keys) {
+    await tx.store.delete(key);
+  }
+  await tx.done;
+}
+
+export async function deleteLiveSessionRecord(sessionId: string): Promise<void> {
+  const db = await getDb();
+  await db.delete("sessions", sessionId);
 }
 
 export async function clearAllData(): Promise<void> {

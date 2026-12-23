@@ -2,6 +2,16 @@ import { createElement as h, useCallback, useEffect, useMemo, useRef, useState }
 import type { AttemptSnapshot, OptionId, Question, QuestionId } from "@vietexam/core/schema";
 import type { MixResult } from "../coreAdapter";
 import {
+  deleteAttemptsForSession,
+  deleteLiveSessionRecord,
+  loadAttemptsForSession,
+  loadLiveSessions,
+  saveLiveSession,
+  savePulledAttemptsAndCursor,
+  type StoredLiveAttempt,
+  type StoredLiveSession,
+} from "../storage";
+import {
   attemptContext,
   decryptBody,
   encryptBody,
@@ -119,26 +129,10 @@ export function LiveView(props: LiveViewProps) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [corruptWarning, setCorruptWarning] = useState<string | null>(null);
   const [projectorMode, setProjectorMode] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const unsubscribeRef = useRef<(() => void) | null>(null);
-
-  useEffect(() => {
-    return () => {
-      unsubscribeRef.current?.();
-      unsubscribeRef.current = null;
-    };
-  }, []);
-
-  const qrSvgDataUrl = useMemo(() => {
-    if (!session) return "";
-    try {
-      const svg = qrToSvgMarkup(session.joinLink, 4);
-      return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
-    } catch {
-      return "";
-    }
-  }, [session]);
 
   const startLiveStream = useCallback((active: ActiveLiveSession) => {
     unsubscribeRef.current?.();
@@ -151,6 +145,97 @@ export function LiveView(props: LiveViewProps) {
       (status) => setSseStatus(status),
     );
   }, []);
+
+  // Khôi phục phiên đang lưu trong IndexedDB khi mở lại tab hoặc tải lại trang.
+  useEffect(() => {
+    let cancelled = false;
+    async function restore() {
+      try {
+        const sessions = await loadLiveSessions();
+        const latest = [...sessions].sort((a, b) => b.created_at.localeCompare(a.created_at))[0];
+        if (!latest || cancelled) return;
+        const sessionKey = await importKey(latest.key_string);
+        const savedAttempts = await loadAttemptsForSession(latest.session_id);
+        if (cancelled) return;
+        const active: ActiveLiveSession = {
+          relayBase: latest.relay_base,
+          sessionId: latest.session_id,
+          teacherToken: latest.teacher_token,
+          keyString: latest.key_string,
+          sessionKey,
+          joinLink: latest.join_link,
+          title: latest.title,
+          variantCode: latest.variant_code,
+          endsAt: latest.ends_at,
+          expiresAt: latest.expires_at,
+          status: latest.status,
+          revealed: latest.revealed,
+          questionCount: latest.question_count,
+          revealPayload: latest.reveal_payload,
+        };
+        const list = savedAttempts
+          .map((a) => ({
+            attempt_id: a.attempt_id,
+            student_code: a.student_code,
+            seq: a.seq,
+            submitted: a.submitted,
+            answered_count: a.answered_count,
+            total_count: a.total_count,
+            events: a.events,
+          }))
+          .sort((a, b) => a.student_code.localeCompare(b.student_code, "vi"));
+        setSession(active);
+        setPulled(list);
+        setCursor(latest.cursor);
+        setRelayBase(latest.relay_base);
+        setCounts({
+          joined: list.length,
+          submitted: list.filter((item) => item.submitted).length,
+        });
+        if (latest.status === "open") {
+          startLiveStream(active);
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setError(err instanceof Error ? `Không khôi phục được phiên từ IndexedDB: ${err.message}` : "Không khôi phục được phiên từ IndexedDB.");
+        }
+      }
+    }
+    void restore();
+    return () => {
+      cancelled = true;
+      unsubscribeRef.current?.();
+      unsubscribeRef.current = null;
+    };
+  }, [startLiveStream]);
+
+  const toStoredSession = (active: ActiveLiveSession, nextCursor: string): StoredLiveSession => ({
+    session_id: active.sessionId,
+    teacher_token: active.teacherToken,
+    key_string: active.keyString,
+    relay_base: active.relayBase,
+    join_link: active.joinLink,
+    title: active.title,
+    variant_code: active.variantCode,
+    ends_at: active.endsAt,
+    expires_at: active.expiresAt,
+    created_at: new Date().toISOString(),
+    status: active.status,
+    revealed: active.revealed,
+    question_count: active.questionCount,
+    reveal_payload: active.revealPayload,
+    cursor: nextCursor,
+  });
+
+  const qrSvgDataUrl = useMemo(() => {
+    if (!session) return "";
+    try {
+      const svg = qrToSvgMarkup(session.joinLink, 4);
+      return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+    } catch {
+      return "";
+    }
+  }, [session]);
 
   const handleCreateSession = async (event: { preventDefault: () => void }) => {
     event.preventDefault();
@@ -209,10 +294,14 @@ export function LiveView(props: LiveViewProps) {
         revealPayload: reveal,
       };
 
+      // Lưu phiên (session_id, teacher_token, khóa) vào IndexedDB trước khi mở màn hình làm việc.
+      await saveLiveSession(toStoredSession(active, "0"));
+
       setSession(active);
       setCounts({ joined: 0, submitted: 0 });
       setPulled([]);
       setCursor("0");
+      setCorruptWarning(null);
       setConfirmDelete(false);
       setNotice(`Đã tạo phiên ${active.sessionId} với khóa mới. Học sinh quét mã QR để vào làm bài.`);
       startLiveStream(active);
@@ -228,11 +317,13 @@ export function LiveView(props: LiveViewProps) {
     setBusy(true);
     setError(null);
     setNotice(null);
+    setCorruptWarning(null);
     try {
       let nextCursor = cursor;
       const byAttempt = new Map<string, PulledAttemptSummary>();
       for (const item of pulled) byAttempt.set(item.attempt_id, item);
 
+      const newStoredAttempts: StoredLiveAttempt[] = [];
       const toAck: { attempt_id: string; seq: number }[] = [];
       let decryptFailures = 0;
 
@@ -245,7 +336,6 @@ export function LiveView(props: LiveViewProps) {
           const existing = byAttempt.get(item.attempt_id);
           // Bỏ qua bản có seq <= seq đã nhận (relay có thể phát lại bản cũ).
           if (!shouldAcceptAttemptSeq(existing?.seq, item.seq)) {
-            toAck.push({ attempt_id: item.attempt_id, seq: item.seq });
             continue;
           }
           try {
@@ -256,6 +346,7 @@ export function LiveView(props: LiveViewProps) {
             );
             const snapshot = parseAttemptSnapshot(raw);
             if (!snapshot || snapshot.attempt_id !== item.attempt_id || snapshot.seq !== item.seq) {
+              // Bản hỏng hoặc lệch attempt_id/seq so với relay: KHÔNG ack.
               decryptFailures++;
               continue;
             }
@@ -263,19 +354,23 @@ export function LiveView(props: LiveViewProps) {
             const studentCode = (firstEvent?.student_code ?? "").trim() || "CHUA-RO";
             const answeredCount = snapshot.events.filter((e) => e.selected !== null).length;
 
-            if (shouldAcceptAttemptSeq(existing?.seq, snapshot.seq)) {
-              byAttempt.set(item.attempt_id, {
-                attempt_id: item.attempt_id,
-                student_code: studentCode,
-                seq: snapshot.seq,
-                submitted: snapshot.submitted,
-                answered_count: answeredCount,
-                total_count: snapshot.events.length || session.questionCount,
-                events: snapshot.events,
-              });
-            }
+            const summary: PulledAttemptSummary = {
+              attempt_id: item.attempt_id,
+              student_code: studentCode,
+              seq: snapshot.seq,
+              submitted: snapshot.submitted,
+              answered_count: answeredCount,
+              total_count: snapshot.events.length || session.questionCount,
+              events: snapshot.events,
+            };
+            byAttempt.set(item.attempt_id, summary);
+            newStoredAttempts.push({
+              session_id: session.sessionId,
+              ...summary,
+            });
             toAck.push({ attempt_id: item.attempt_id, seq: item.seq });
           } catch {
+            // Giải mã lỗi: coi là bản hỏng, KHÔNG ack.
             decryptFailures++;
           }
         }
@@ -284,6 +379,11 @@ export function LiveView(props: LiveViewProps) {
         nextCursor = res.cursor;
       }
 
+      // Chỉ lưu cursor mới khi KHÔNG có bản hỏng nào bị bỏ lại để tránh bỏ qua bản hỏng.
+      const cursorToSave = decryptFailures > 0 ? cursor : nextCursor;
+      await savePulledAttemptsAndCursor(session.sessionId, newStoredAttempts, cursorToSave);
+
+      // QUAN TRỌNG: Chỉ ack với relay SAU KHI đã ghi xong toàn bộ bài vào IndexedDB.
       let deletedCount = 0;
       if (toAck.length > 0) {
         const acked = await ackAttempts(session.relayBase, session.sessionId, session.teacherToken, toAck);
@@ -294,15 +394,14 @@ export function LiveView(props: LiveViewProps) {
         a.student_code.localeCompare(b.student_code, "vi"),
       );
       setPulled(nextList);
-      setCursor(nextCursor);
+      setCursor(cursorToSave);
 
       if (decryptFailures > 0) {
-        setNotice(
-          `Đã kéo ${nextList.length} bài (ack ${toAck.length}, relay đã xóa ${deletedCount} bản mã); ${decryptFailures} bản không giải mã được.`,
+        setCorruptWarning(
+          `Phát hiện ${decryptFailures} bản hỏng hoặc lệch mã/seq — đã giữ lại trên relay (không ack) để kiểm tra.`,
         );
-      } else {
-        setNotice(`Đã kéo ${nextList.length} bài về máy (ack ${toAck.length}, relay đã xóa ${deletedCount} bản mã).`);
       }
+      setNotice(`Đã lưu ${nextList.length} bài vào IndexedDB (ack ${toAck.length}, relay đã xóa ${deletedCount} bản mã).`);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Không thể kéo bài từ relay.");
     } finally {
@@ -322,7 +421,9 @@ export function LiveView(props: LiveViewProps) {
         revealContext(session.sessionId),
       );
       await publishReveal(session.relayBase, session.sessionId, session.teacherToken, revealCiphertext);
-      setSession((prev) => (prev ? { ...prev, revealed: true } : prev));
+      const updated = { ...session, revealed: true };
+      await saveLiveSession(toStoredSession(updated, cursor));
+      setSession(updated);
       setNotice("Đã công bố đáp án. Học sinh sẽ thấy đáp án ở lần tải lại tiếp theo.");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Không thể công bố đáp án.");
@@ -338,7 +439,9 @@ export function LiveView(props: LiveViewProps) {
     setNotice(null);
     try {
       await closeLiveSession(session.relayBase, session.sessionId, session.teacherToken);
-      setSession((prev) => (prev ? { ...prev, status: "closed" } : prev));
+      const updated = { ...session, status: "closed" as const };
+      await saveLiveSession(toStoredSession(updated, cursor));
+      setSession(updated);
       setNotice("Đã đóng phiên thi. Học sinh không thể gửi bài mới.");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Không thể đóng phiên.");
@@ -352,19 +455,36 @@ export function LiveView(props: LiveViewProps) {
     setBusy(true);
     setError(null);
     setNotice(null);
+    let relayDeleted: boolean;
     try {
-      await deleteLiveSession(session.relayBase, session.sessionId, session.teacherToken);
-      unsubscribeRef.current?.();
-      unsubscribeRef.current = null;
-      setSession(null);
-      setPulled([]);
-      setCounts({ joined: 0, submitted: 0 });
-      setSseStatus("idle");
-      setProjectorMode(false);
-      setConfirmDelete(false);
-      setNotice("Đã xóa phiên khỏi relay.");
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Không thể xóa phiên.");
+      try {
+        await deleteLiveSession(session.relayBase, session.sessionId, session.teacherToken);
+        relayDeleted = true;
+      } catch {
+        // Mất mạng hoặc relay lỗi: vẫn xóa bản rõ trên máy, giữ phiên để thử lại.
+        relayDeleted = false;
+      }
+      await deleteAttemptsForSession(session.sessionId);
+      if (relayDeleted) {
+        await deleteLiveSessionRecord(session.sessionId);
+        unsubscribeRef.current?.();
+        unsubscribeRef.current = null;
+        setSession(null);
+        setPulled([]);
+        setCursor("0");
+        setCounts({ joined: 0, submitted: 0 });
+        setSseStatus("idle");
+        setProjectorMode(false);
+        setConfirmDelete(false);
+        setCorruptWarning(null);
+        setNotice("Đã xóa dữ liệu lớp trên máy và trên relay (kho đề được giữ nguyên).");
+      } else {
+        setPulled([]);
+        setConfirmDelete(false);
+        setError(
+          `Đã xóa bài trên máy nhưng chưa xóa được trên relay. Bản mã trên máy chủ tự xóa trước ${session.expiresAt}.`,
+        );
+      }
     } finally {
       setBusy(false);
     }
@@ -472,6 +592,7 @@ export function LiveView(props: LiveViewProps) {
     ),
 
     error ? h("div", { className: "banner banner-error", role: "alert" }, h("span", null, error)) : null,
+    corruptWarning ? h("div", { className: "banner banner-warning", role: "alert", "data-testid": "corrupt-warning" }, h("span", null, corruptWarning)) : null,
     notice ? h("div", { className: "banner banner-success", role: "status", "aria-live": "polite" }, h("span", null, notice)) : null,
 
     !session
