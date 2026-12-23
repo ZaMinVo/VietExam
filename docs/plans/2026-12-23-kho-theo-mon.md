@@ -2,7 +2,7 @@
 
 - **Ngày:** 2026-12-23
 - **Người lập:** Ada
-- **Trạng thái:** CHỜ ZaMinVo DUYỆT. Chưa ai viết code. Hướng 3 tầng đã được ZaMinVo đồng ý lúc 20:55.
+- **Trạng thái:** ĐÃ DUYỆT 23/12 22:15 cùng 3 đề xuất (ADR 0007). Hướng 3 tầng đã được ZaMinVo đồng ý lúc 20:55.
 - **Đối chiếu:** `VietExam` `main` `e976785`.
 
 ## 1. Kết quả người dùng cần

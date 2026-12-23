@@ -1,6 +1,6 @@
 # Kế hoạch: VietExam bản web, desktop và điện thoại đạt chuẩn lên store
 
-Ngày: 2026-12-23 · Người lập: Ada · Trạng thái: **CHỜ ZAMIN DUYỆT (cổng 1)** — chưa ai viết code.
+Ngày: 2026-12-23 · Người lập: Ada · Trạng thái: **ĐÃ DUYỆT 23/12 22:15** (ADR 0007).
 Cập nhật 22:10: ZaMin chốt nơi phát hành = **App Store (iOS/iPadOS), Mac App Store, V-Launcher**. Bỏ Google Play và Microsoft Store.
 
 ## 1. Kết quả người dùng cần
