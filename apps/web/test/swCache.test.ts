@@ -35,3 +35,47 @@ describe("service worker cache scope", () => {
     expect(await get("/assets/index-abc.js")).toEqual([`${ORIGIN}/assets/index-abc.js`]);
   });
 });
+
+describe("service worker navigation resilience", () => {
+  it("falls back to cached index.html when navigation fetch hangs (blackhole)", async () => {
+    const listeners: Record<string, (event: unknown) => void> = {};
+    const cachedHtml = { ok: true, status: 200, text: async () => "<html>cached</html>" };
+    const self = { location: { origin: ORIGIN }, addEventListener: (n: string, f: (e: unknown) => void) => (listeners[n] = f) };
+    const caches = {
+      match: async () => undefined,
+      open: async () => ({ match: async (p: string) => (p === "/index.html" ? cachedHtml : undefined), put: async () => {} }),
+    };
+    const hangingFetch = (_req: unknown, init?: { signal?: AbortSignal }) =>
+      new Promise((_, reject) => {
+        init?.signal?.addEventListener("abort", () => reject(new Error("aborted")));
+      });
+    new Function("self", "caches", "fetch", source)(self, caches, hangingFetch);
+    let reply: Promise<unknown> | undefined;
+    listeners.fetch!({
+      request: { method: "GET", url: `${ORIGIN}/`, mode: "navigate" },
+      respondWith: (p: Promise<unknown>) => (reply = p),
+    });
+    expect(await reply).toBe(cachedHtml);
+  });
+
+  it("never resolves undefined when cache is missing index.html", async () => {
+    const listeners: Record<string, (event: unknown) => void> = {};
+    const self = { location: { origin: ORIGIN }, addEventListener: (n: string, f: (e: unknown) => void) => (listeners[n] = f) };
+    const caches = {
+      match: async () => undefined,
+      open: async () => ({ match: async () => undefined, put: async () => {} }),
+    };
+    const failFetch = async () => {
+      throw new Error("offline");
+    };
+    new Function("self", "caches", "fetch", source)(self, caches, failFetch);
+    let reply: Promise<unknown> | undefined;
+    listeners.fetch!({
+      request: { method: "GET", url: `${ORIGIN}/`, mode: "navigate" },
+      respondWith: (p: Promise<unknown>) => (reply = p),
+    });
+    const res = (await reply) as { type?: string };
+    expect(res).toBeDefined();
+    expect(res.type).toBe("error");
+  });
+});
