@@ -241,3 +241,64 @@ describe("importDocx: hostile files", () => {
     expect(codes(importDocx(docx(good), "a.docm"))).toEqual(["UNKNOWN_FORMAT"]);
   });
 });
+
+/** A few kilobytes must not freeze or crash the browser tab. */
+describe("importDocx: hostile XML that is small on disk", () => {
+  const timed = (bytes: Uint8Array) => {
+    const start = Date.now();
+    const result = importDocx(bytes, "a.docx");
+    return { result, ms: Date.now() - start };
+  };
+  const spaces = " ".repeat(60_000);
+
+  it.each([
+    ["answer heading", p(`đáp án${spaces}x`)],
+    ["answer line", good + p(`đáp án${spaces}x`)],
+    ["subject line", p(`môn${spaces}x`)],
+    ["exam code", p(`mã đề${spaces}x`)],
+    ["line breaks in a table", p("Câu 1. a") + `<w:tbl><w:tr><w:tc><w:p><w:r>${"<w:br/>".repeat(100_000)}</w:r></w:p></w:tc></w:tr></w:tbl>` + opts(["a", "b", "c", "d"], "A")],
+  ])("stays fast on long whitespace: %s", (_, body) => {
+    expect(timed(docx(body)).ms).toBeLessThan(1500);
+  });
+
+  it("stays fast on thousands of option markers in one paragraph", () => {
+    const { result, ms } = timed(docx(p("Câu 1. a") + `<w:p>${"<w:r><w:t>A.</w:t><w:tab/></w:r>".repeat(20_000)}</w:p>`));
+    expect(ms).toBeLessThan(1500);
+    expect(codes(result)).toEqual(["OPTION_COUNT"]);
+  });
+
+  it("reads a paragraph with very many runs", () => {
+    const blanks = "<w:r><w:t> </w:t></w:r>".repeat(150_000);
+    const { result, ms } = timed(docx(`<w:p>${run("Câu 1. a")}${blanks}</w:p>` + opts(["a", "b", "c", "d"], "A")));
+    expect(result.questions).toHaveLength(1);
+    expect(ms).toBeLessThan(5000);
+  }, 30_000);
+
+  it("rejects XML with too many elements or attributes", () => {
+    rejected(docx("<w:p/>".repeat(600_001)), "ZIP_BOMB");
+    rejected(docx(`<w:p a="" b="" c="" d="" e=""/>`.repeat(100_001)), "ZIP_BOMB");
+  }, 30_000);
+
+  it("rejects a flood of namespace prefixes", () => {
+    const flood = Array.from({ length: 300 }, (_, i) => `<w:p xmlns:n${i}="u"/>`).join("");
+    rejected(docx(good + flood), "UNKNOWN_FORMAT");
+  });
+
+  it("rejects piles of combining marks, also when split over runs or written as references", () => {
+    rejected(docx(p("a" + "\u0301\u0316".repeat(20_000))), "UNKNOWN_FORMAT");
+    rejected(docx(`<w:p>${run("a")}${run("\u0301".repeat(20)).repeat(2)}</w:p>`), "UNKNOWN_FORMAT");
+    rejected(docx(`<w:p><w:r><w:t>a${"&#x301;".repeat(40)}</w:t></w:r></w:p>`), "UNKNOWN_FORMAT");
+    rejected(docx(good + table([["a" + "\u0301".repeat(40)]]) + p("ĐÁP ÁN") + table([["1", "a" + "\u0301".repeat(40)]])), "UNKNOWN_FORMAT");
+  });
+
+  it("does not carry field codes or remote addresses into the kept OOXML", () => {
+    const active =
+      '<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText>DDEAUTO cmd</w:instrText></w:r>' +
+      '<w:fldSimple w:instr="INCLUDEPICTURE http://example.invalid/f.png"><w:r><w:t>x</w:t></w:r></w:fldSimple>' +
+      '<w:r><w:pict><v:imagedata src="http://example.invalid/a.png" o:href="http://example.invalid/b.png"/></w:pict></w:r>';
+    const r = importDocx(docx(p("Câu 1. a") + `<w:tbl><w:tr><w:tc><w:p>${active}</w:p></w:tc></w:tr></w:tbl>` + opts(["a", "b", "c", "d"], "A")), "a.docx");
+    expect(r.questions).toHaveLength(1);
+    const kept = JSON.stringify(r.questions);
+    expect(kept).not.toMatch(/DDEAUTO|INCLUDEPICTURE|example\.invalid|fldChar/);
+  });
+});

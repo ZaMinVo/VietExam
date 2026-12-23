@@ -18,6 +18,11 @@ declare const TextDecoder: new (label: string, options: { fatal: boolean }) => {
 /** Limits for the XML parts that are parsed in memory. */
 export const MAX_DOCX_XML_BYTES = 20 * 1024 * 1024;
 const MAX_XML_DEPTH = 200;
+// A few kilobytes of zip can expand into XML that freezes or crashes the parser, so these are checked before parsing.
+const MAX_XML_NODES = 600_000; // tags plus attributes
+const MAX_XML_PREFIXES = 200; // xmldom copies the whole prefix map for every element that declares one
+/** More combining marks in a row than any real text; Unicode normalisation is quadratic on long piles. */
+const MARK_PILE = /\p{M}{31}/u;
 
 const W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
 const R = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
@@ -37,7 +42,8 @@ function all(node: Element): Element[] {
   const stack = [node];
   for (let next = stack.pop(); next; next = stack.pop()) {
     out.push(next);
-    stack.push(...children(next).reverse());
+    // One by one: spreading a very long child list overflows the call stack.
+    for (const c of children(next).reverse()) stack.push(c);
   }
   return out;
 }
@@ -51,6 +57,7 @@ function parseXml(pack: Package, name: string): Document {
   }
   // No DTD means no entity definitions.
   if (/<!DOCTYPE/i.test(text)) throw new DocxError("UNKNOWN_FORMAT", "File chứa khai báo DTD không được phép.");
+  checkXmlSize(text);
   let document: Document;
   try {
     const fail = () => {
@@ -70,6 +77,17 @@ function parseXml(pack: Package, name: string): Document {
   return document;
 }
 
+function checkXmlSize(text: string): void {
+  const nodes = /<(?!\/)|=\s*["']/g;
+  for (let count = 0; nodes.exec(text); ) {
+    if (++count > MAX_XML_NODES) throw new DocxError("ZIP_BOMB", "File có cấu trúc XML quá lớn.");
+  }
+  const prefixes = new Set<string>();
+  for (const [, prefix] of text.matchAll(/xmlns:([^\s=:/<>"']+)/g)) {
+    if (prefixes.add(prefix!).size > MAX_XML_PREFIXES) throw unreadable();
+  }
+}
+
 /** A piece of a paragraph: text from one run, or an object (picture, formula) with no text. */
 interface Atom {
   start: number;
@@ -86,7 +104,13 @@ interface Block {
 }
 
 const SPACES = /[\u00a0\u2000-\u200b\u202f]/g;
-const clean = (value: string) => value.normalize("NFC").replace(SPACES, " ");
+function checkMarks(value: string): string {
+  if (MARK_PILE.test(value)) throw new DocxError("UNKNOWN_FORMAT", "File chứa chuỗi dấu bất thường.");
+  return value;
+}
+const clean = (value: string) => checkMarks(value).normalize("NFC").replace(SPACES, " ");
+/** Collapses whitespace runs (keeping line breaks) so the `\s*…\s*` patterns below stay linear. */
+const squeeze = (value: string) => value.replace(/\s+/g, (ws) => (ws.includes("\n") ? "\n" : " "));
 
 function readParagraph(node: Element, index: number): Block {
   const atoms: Atom[] = [];
@@ -115,6 +139,8 @@ function readParagraph(node: Element, index: number): Block {
     }
   };
   walk(node);
+  // Again on the whole paragraph: a pile can be split over runs.
+  checkMarks(text);
   return { index, node, text, atoms };
 }
 
@@ -156,9 +182,12 @@ function sliceAtoms({ block, start, end }: Slice): Atom[] {
     if (from < to) out.push({ ...atom, start: from, text: atom.text.slice(from - atom.start, to - atom.start) });
   }
   // Trim whitespace at both ends.
-  const blank = (a?: Atom) => a !== undefined && !a.node && a.text.trim() === "";
-  while (blank(out[0])) out.shift();
-  while (blank(out.at(-1))) out.pop();
+  // Cut once: repeated shift() is quadratic on a long run of blank atoms.
+  const solid = (a: Atom) => !!a.node || a.text.trim() !== "";
+  const head = out.findIndex(solid);
+  if (head < 0) return [];
+  out.splice(0, head);
+  while (!solid(out.at(-1)!)) out.pop();
   const first = out[0];
   if (first && !first.node) out[0] = { ...first, text: first.text.trimStart() };
   const last = out.at(-1);
@@ -191,8 +220,31 @@ function digest(context: Context, part: string): string {
   return value;
 }
 
+const FIELD_CODE = ["instrText", "delInstrText", "fldChar", "fldData"];
+
+/** Drop what Word would execute or fetch (DDE and INCLUDEPICTURE fields, VML addresses) from kept OOXML. */
+function defuse(clone: Element): void {
+  for (const element of all(clone)) {
+    if (element.namespaceURI === W && FIELD_CODE.includes(element.localName ?? "")) {
+      element.parentNode?.removeChild(element);
+      continue;
+    }
+    for (const attribute of Array.from(element.attributes)) {
+      if (attribute.namespaceURI !== R && ["href", "src", "instr"].includes(attribute.localName ?? "")) {
+        element.removeAttributeNode(attribute);
+      }
+    }
+    // A simple field without its instruction is invalid, so keep only its visible content.
+    if (element !== clone && element.namespaceURI === W && element.localName === "fldSimple") {
+      while (element.firstChild) element.parentNode!.insertBefore(element.firstChild, element);
+      element.parentNode!.removeChild(element);
+    }
+  }
+}
+
 /** Replace relationship ids in a cloned subtree with part names; external and missing targets are removed. */
 function relink(context: Context, clone: Element, block: Block, found: Media): void {
+  defuse(clone);
   for (const element of all(clone)) {
     for (const attribute of Array.from(element.attributes)) {
       if (attribute.namespaceURI !== R) continue;
@@ -321,6 +373,8 @@ function addParagraph(draft: Draft, block: Block, from: number) {
     }
   };
   for (const marker of draft.explanation.length ? [] : markers) {
+    // Anything above four is rejected anyway; stopping here avoids scanning all atoms per marker.
+    if (draft.options.length >= 8) break;
     if (marker.index > start || start > from) push(marker.index);
     const letterAt = marker.index + marker[0].indexOf(marker[1]!);
     const label = block.atoms.filter((a) => a.text && a.start < marker.index + marker[0].length && a.start + a.text.length > letterAt);
@@ -353,7 +407,8 @@ function readQuestions(context: Context, blocks: Block[]) {
   for (const block of blocks) {
     const copy = copies.at(-1)!;
     const text = block.text;
-    const code = /mã đề\s*:?\s*(\d{2,6})/i.exec(text)?.[1];
+    const flat = squeeze(text);
+    const code = /mã đề\s*:?\s*(\d{2,6})/i.exec(flat)?.[1];
     if (code) examCodes.add(code);
     if (all(block.node).some((e) => e.localName === "anchor" || e.localName === "txbxContent")) {
       context.warn("FLOATING_MEDIA", block, "Có hình nổi hoặc hộp chữ, không chắc thuộc câu nào. Hãy đặt “In line with text”.");
@@ -363,7 +418,7 @@ function readQuestions(context: Context, blocks: Block[]) {
       if (answers) {
         readAnswerTable(block, table, tableProblems);
       } else if (current && !copy.stopped) {
-        if (current.options.length < 4 && /(^|\n)\s*[A-D]\s*[.)]/.test(text)) {
+        if (current.options.length < 4 && /(^|\n)\s*[A-D]\s*[.)]/.test(flat)) {
           current.problems.push(["OPTION_COUNT", "Phương án nằm trong bảng chưa được hỗ trợ."]);
         }
         addContent(current, { block, start: 0, end: text.length });
@@ -371,25 +426,25 @@ function readQuestions(context: Context, blocks: Block[]) {
       continue;
     }
 
-    if (current && ANSWER_LINE.test(text)) {
+    if (current && ANSWER_LINE.test(flat)) {
       current.answerLine = true;
       continue;
     }
 
     const match = QUESTION.exec(text);
-    if (ANSWER_HEADING.test(text) || END.test(text) || UNSUPPORTED.test(text) || (copy.stopped && REOPEN.test(text))) {
+    if (ANSWER_HEADING.test(flat) || END.test(flat) || UNSUPPORTED.test(flat) || (copy.stopped && REOPEN.test(flat))) {
       current = undefined;
-      if (UNSUPPORTED.test(text)) {
+      if (UNSUPPORTED.test(flat)) {
         context.warn("UNSUPPORTED_SECTION", block, "Bỏ qua phần Đúng/Sai, trả lời ngắn hoặc tự luận.");
         copy.stopped = true;
         answers = false;
       } else {
-        answers = ANSWER_HEADING.test(text);
-        if (END.test(text) || answers) copy.stopped = true;
+        answers = ANSWER_HEADING.test(flat);
+        if (END.test(flat) || answers) copy.stopped = true;
         // The heading of a repeated exam: questions may start again from 1.
         else copy.stopped = false;
       }
-      if (REOPEN.test(text) && copy.drafts.length) copies.push({ drafts: [], stopped: false });
+      if (REOPEN.test(flat) && copy.drafts.length) copies.push({ drafts: [], stopped: false });
       continue;
     }
 
@@ -428,7 +483,7 @@ function readQuestions(context: Context, blocks: Block[]) {
     }
 
     if (current && !copy.stopped) addParagraph(current, block, 0);
-    else if (!copy.drafts.length) topic = /^\s*môn\s*(?:học)?\s*:\s*(.{1,80}?)\s*$/i.exec(text)?.[1] ?? topic;
+    else if (!copy.drafts.length) topic = /^\s*môn\s*(?:học)?\s*:\s*(.{1,80}?)\s*$/i.exec(flat)?.[1] ?? topic;
   }
 
   if (autoNumbered && !copies.some((c) => c.drafts.length)) {
@@ -444,7 +499,7 @@ function readAnswerTable(block: Block, table: Map<number, string>, problems: [Bl
     .map((tr) =>
       children(tr)
         .filter((c) => c.localName === "tc")
-        .map((tc) => all(tc).filter((e) => e.localName === "t").map((e) => e.textContent ?? "").join("").trim()),
+        .map((tc) => clean(all(tc).filter((e) => e.localName === "t").map((e) => e.textContent ?? "").join("")).trim()),
     );
   const set = (question: string, answer: string) => {
     const number = Number(/^(?:câu\s*)?(\d{1,3})\.?$/i.exec(question)?.[1]);
@@ -458,7 +513,7 @@ function readAnswerTable(block: Block, table: Map<number, string>, problems: [Bl
   };
   for (let i = 0; i < rows.length; i++) {
     const row = rows[i]!;
-    if (/^câu$/i.test(row[0] ?? "") && /^đáp án$/i.test(rows[i + 1]?.[0]?.normalize("NFC") ?? "")) {
+    if (/^câu$/i.test(row[0] ?? "") && /^đáp án$/i.test(rows[i + 1]?.[0] ?? "")) {
       row.slice(1).forEach((question, j) => set(question, rows[i + 1]![j + 1] ?? ""));
       i++;
     } else if (row.length === 2) set(row[0]!, row[1]!);
