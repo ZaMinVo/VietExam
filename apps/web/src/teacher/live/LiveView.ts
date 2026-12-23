@@ -10,6 +10,7 @@ import {
   importKey,
   joinUrl,
   revealContext,
+  shouldAcceptAttemptSeq,
 } from "./liveCrypto";
 import { qrToSvgMarkup } from "./qr";
 import {
@@ -241,6 +242,12 @@ export function LiveView(props: LiveViewProps) {
         if (res.items.length === 0) break;
 
         for (const item of res.items) {
+          const existing = byAttempt.get(item.attempt_id);
+          // Bỏ qua bản có seq <= seq đã nhận (relay có thể phát lại bản cũ).
+          if (!shouldAcceptAttemptSeq(existing?.seq, item.seq)) {
+            toAck.push({ attempt_id: item.attempt_id, seq: item.seq });
+            continue;
+          }
           try {
             const raw = await decryptBody(
               session.sessionKey,
@@ -248,7 +255,7 @@ export function LiveView(props: LiveViewProps) {
               attemptContext(session.sessionId, item.attempt_id, item.seq),
             );
             const snapshot = parseAttemptSnapshot(raw);
-            if (!snapshot) {
+            if (!snapshot || snapshot.attempt_id !== item.attempt_id || snapshot.seq !== item.seq) {
               decryptFailures++;
               continue;
             }
@@ -256,8 +263,7 @@ export function LiveView(props: LiveViewProps) {
             const studentCode = (firstEvent?.student_code ?? "").trim() || "CHUA-RO";
             const answeredCount = snapshot.events.filter((e) => e.selected !== null).length;
 
-            const existing = byAttempt.get(item.attempt_id);
-            if (!existing || snapshot.seq >= existing.seq) {
+            if (shouldAcceptAttemptSeq(existing?.seq, snapshot.seq)) {
               byAttempt.set(item.attempt_id, {
                 attempt_id: item.attempt_id,
                 student_code: studentCode,

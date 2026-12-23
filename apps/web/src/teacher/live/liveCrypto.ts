@@ -22,7 +22,10 @@ export function revealContext(sessionId: string): BodyContext {
 }
 
 export function attemptContext(sessionId: string, attemptId: string, seq: number): BodyContext {
-  // TODO(core): truyền `seq` vào AAD khi PR seq-AAD của Kestrel được merge vào main.
-  void seq;
-  return { field: "attempt", sessionId, attemptId };
+  return { field: "attempt", sessionId, attemptId, seq };
+}
+
+/** Chỉ nhận bản ghi có seq lớn hơn hẳn seq đã nhận của cùng attempt_id. */
+export function shouldAcceptAttemptSeq(existingSeq: number | undefined, incomingSeq: number): boolean {
+  return existingSeq === undefined || incomingSeq > existingSeq;
 }

@@ -81,6 +81,7 @@ test.describe("Màn giáo viên trực tiếp (bước 2.3)", () => {
             field: "attempt",
             sessionId,
             attemptId,
+            seq: 1,
           });
           const res = await fetch(`${relayBase}/v1/sessions/${sessionId}/attempts/${attemptId}`, {
             method: "PUT",

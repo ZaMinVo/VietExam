@@ -7,10 +7,11 @@ import {
   generateKey,
   importKey,
   revealContext,
+  shouldAcceptAttemptSeq,
 } from "../src/teacher/live/liveCrypto";
 
 describe("liveCrypto (wrapper @vietexam/core/crypto với AAD)", () => {
-  it("mã hóa và giải mã đúng theo từng context (exam, reveal, attempt)", async () => {
+  it("mã hóa và giải mã đúng theo từng context (exam, reveal, attempt có seq)", async () => {
     const key = await importKey(generateKey());
 
     const examCt = await encryptBody(key, { title: "KT" }, examContext());
@@ -33,8 +34,16 @@ describe("liveCrypto (wrapper @vietexam/core/crypto với AAD)", () => {
       events: [],
     });
 
-    // Sai context → giải mã phải thất bại.
+    // Sai context (phiên khác hoặc seq khác) → giải mã phải thất bại.
     await expect(decryptBody(key, attemptCt, attemptContext("sess-2", "att-1", 2))).rejects.toThrow();
+    await expect(decryptBody(key, attemptCt, attemptContext("sess-1", "att-1", 3))).rejects.toThrow();
     await expect(decryptBody(key, revealCt, revealContext("sess-2"))).rejects.toThrow();
+  });
+
+  it("bỏ qua bản có seq <= seq đã nhận của cùng attempt_id", () => {
+    expect(shouldAcceptAttemptSeq(undefined, 0)).toBe(true);
+    expect(shouldAcceptAttemptSeq(1, 2)).toBe(true);
+    expect(shouldAcceptAttemptSeq(2, 2)).toBe(false);
+    expect(shouldAcceptAttemptSeq(3, 2)).toBe(false);
   });
 });
