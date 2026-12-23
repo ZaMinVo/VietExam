@@ -132,6 +132,8 @@ export async function startRelay(options: RelayOptions): Promise<Relay> {
   };
   const sweep = () => {
     store.expired(now()).forEach(drop);
+    // Truncate WAL even if no session expired, so replaced attempt ciphertexts do not linger.
+    store.checkpoint();
     rate.sweep();
   };
   const event = (id: string) => `data: ${JSON.stringify(store.counts(id))}\n\n`;
@@ -231,6 +233,7 @@ export async function startRelay(options: RelayOptions): Promise<Relay> {
     switch (`${method} ${action ?? ""}`) {
       case "DELETE ":
         drop(session.id);
+        store.checkpoint();
         return send(res, 204);
       case "GET live": {
         const open = streams.get(session.id) ?? new Set<ServerResponse>();
