@@ -20,3 +20,9 @@ test-results/
 *.sqlite-*
 *.db
 .claude/settings.local.json
+
+# Bản dựng desktop/mobile và cache cục bộ
+.cache/
+release/
+# Entitlements và hook đóng gói của desktop là mã nguồn, không phải bản dựng.
+!apps/desktop/build/
