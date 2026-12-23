@@ -9,7 +9,7 @@ export const vietExamTheme: ThemeConfig = {
     colorPrimary: "#0f766e",
     colorInfo: "#0f766e",
     colorSuccess: "#065f46",
-    colorWarning: "#b45309",
+    colorWarning: "#92400e",
     colorError: "#991b1b",
     colorTextBase: "#1f2933",
     colorTextSecondary: "#52606d",

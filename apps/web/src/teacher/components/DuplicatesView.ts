@@ -154,11 +154,11 @@ export function DuplicatesView(props: DuplicatesViewProps) {
       h(
         "div",
         null,
-        h("h1", { id: "duplicates-heading", className: "page-title" }, "Duyệt câu gần trùng"),
+        h("h1", { id: "duplicates-heading", className: "page-title" }, "Câu bị trùng"),
         h(
           "p",
           { className: "page-desc" },
-          "Tự động phát hiện các câu gần giống nhau, kể cả khi khác dấu câu hoặc thứ tự đáp án.",
+          "Tự động tìm các câu giống hoặc gần giống nhau, kể cả khi khác dấu câu hay thứ tự đáp án.",
         ),
       ),
     ),

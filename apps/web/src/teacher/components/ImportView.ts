@@ -48,11 +48,11 @@ export function ImportView(props: ImportViewProps) {
       h(
         "div",
         null,
-        h("h1", { id: "import-heading", className: "page-title" }, "Nhập tệp đề thi"),
+        h("h1", { id: "import-heading", className: "page-title" }, "Tải đề lên"),
         h(
           "p",
           { className: "page-desc" },
-          "Dữ liệu được đọc và lưu ngay trên trình duyệt của bạn.",
+          "Đọc và lưu đề ngay trên máy của thầy cô.",
         ),
       ),
     ),

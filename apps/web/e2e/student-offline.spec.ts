@@ -184,7 +184,7 @@ test.describe("Web học sinh — offline queue & E2EE", () => {
     // Nộp bài khi vẫn offline
     await page.getByRole("button", { name: "Nộp bài" }).last().click();
     await expect(page.getByTestId("submitted-view")).toBeVisible();
-    await expect(page.getByText(/lưu an toàn trên máy/)).toBeVisible();
+    await expect(page.getByText(/đã lưu trên máy/)).toBeVisible();
 
     if (SCREENSHOT_DIR) {
       await page.setViewportSize({ width: 390, height: 844 });
@@ -194,7 +194,7 @@ test.describe("Web học sinh — offline queue & E2EE", () => {
     // Bật mạng lại → hàng đợi offline tự gửi lại bản mới nhất
     relayOffline = false;
     await context.setOffline(false);
-    await expect(page.getByText(/Máy chủ trung chuyển đã nhận bản mới nhất/)).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByText(/Thầy cô đã nhận bài mới nhất/)).toBeVisible({ timeout: 10_000 });
 
     // Kiểm tra dữ liệu trên mock relay: đúng 1 bản ghi (không trùng), đã nộp, mã hóa hoàn toàn
     expect(storedAttempts.size).toBe(1);

@@ -679,18 +679,49 @@ export function StudentApp() {
         : attempt.submitted
           ? h(
               "div",
-              { className: "card", "data-testid": "submitted-view" },
-              h("h1", { className: "page-title" }, "Đã nộp bài"),
+              { className: "ve-student-result", "data-testid": "submitted-view" },
               h(
-                "p",
-                { className: "page-desc" },
-                `Mã học sinh: ${attempt.student_code} · Đã trả lời ${answeredCount}/${exam.questions.length} câu.`,
+                "div",
+                { className: "ve-student-hero" },
+                h("span", { className: "ve-confetti ve-confetti-1", "aria-hidden": "true" }),
+                h("span", { className: "ve-confetti ve-confetti-2", "aria-hidden": "true" }),
+                h("span", { className: "ve-confetti ve-confetti-3", "aria-hidden": "true" }),
+                h("span", { className: "ve-confetti ve-confetti-4", "aria-hidden": "true" }),
+                h(
+                  "div",
+                  { className: "ve-student-medal", "aria-hidden": "true" },
+                  h(
+                    "svg",
+                    {
+                      width: 34,
+                      height: 34,
+                      viewBox: "0 0 24 24",
+                      fill: "none",
+                      stroke: "currentColor",
+                      strokeWidth: 2,
+                      strokeLinecap: "round",
+                      strokeLinejoin: "round",
+                      "aria-hidden": true,
+                    },
+                    h("circle", { cx: "12", cy: "9", r: "6" }),
+                    h("path", { d: "M9 14.5 7.5 22l4.5-2.5L16.5 22 15 14.5" }),
+                    h("polyline", { points: "9.5 9 11.2 10.7 14.5 7.5" }),
+                  ),
+                ),
+                h("p", { className: "ve-student-kicker" }, "Em đã nộp bài xong"),
+                h("h1", { className: "ve-student-title" }, "Làm bài tốt lắm!"),
+                h(
+                  "p",
+                  { className: "ve-student-subtitle" },
+                  `Mã học sinh ${attempt.student_code}. Em đã trả lời ${answeredCount}/${exam.questions.length} câu.`,
+                ),
+                h("p", { className: "ve-student-privacy" }, "Chỉ em và thầy cô thấy"),
               ),
               attempt.pending_seq !== null && !attempt.session_closed
                 ? h(
                     "div",
                     { className: "banner banner-warning", role: "status", style: { marginTop: "14px" } },
-                    h("span", null, "Bài làm đã lưu an toàn trên máy và sẽ tự động gửi ngay khi có mạng."),
+                    h("span", null, "Bài của em đã lưu trên máy và sẽ tự gửi lại khi có mạng."),
                     h(
                       "button",
                       { type: "button", className: "btn btn-sm", onClick: () => void flushQueue() },
@@ -700,8 +731,8 @@ export function StudentApp() {
                 : attempt.last_acked_seq > 0
                   ? h(
                       "div",
-                      { className: "banner banner-success", role: "status", style: { marginTop: "14px" } },
-                      `Máy chủ trung chuyển đã nhận bản mới nhất (seq #${attempt.last_acked_seq}).`,
+                      { className: "ve-student-saved", role: "status" },
+                      `Thầy cô đã nhận bài mới nhất (lần #${attempt.last_acked_seq}).`,
                     )
                   : null,
               attempt.last_error && !attempt.pending_seq
@@ -710,12 +741,12 @@ export function StudentApp() {
 
               h(
                 "div",
-                { className: "btn-row", style: { marginTop: "16px" } },
+                { className: "ve-student-actions" },
                 h(
                   "button",
                   {
                     type: "button",
-                    className: "btn btn-primary",
+                    className: "btn btn-primary ve-student-primary-btn",
                     disabled: checkingReveal,
                     onClick: () => void handleCheckReveal(),
                   },
@@ -725,7 +756,7 @@ export function StudentApp() {
                   "button",
                   {
                     type: "button",
-                    className: "btn btn-danger",
+                    className: "ve-link-btn is-danger",
                     onClick: () => void handleClearDeviceData(),
                   },
                   "Xóa dữ liệu trên máy này",
