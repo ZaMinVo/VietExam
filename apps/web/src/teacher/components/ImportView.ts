@@ -154,7 +154,7 @@ export function ImportView(props: ImportViewProps) {
         h(
           "p",
           { className: "dropzone-hint" },
-          `Tệp mẫu: ${SAMPLE_CSV_NAME} (có câu hợp lệ, câu giữ thứ tự đáp án, câu gắn cờ OLE và dòng lỗi để kiểm tra cảnh báo).`,
+          `Tệp mẫu: ${SAMPLE_CSV_NAME} (có câu hợp lệ, câu giữ thứ tự đáp án, cột ghi chú không nhận ra và dòng lỗi để kiểm tra cảnh báo).`,
         ),
       ),
 
@@ -187,11 +187,11 @@ export function ImportView(props: ImportViewProps) {
     h(
       "div",
       { className: "card" },
-      h("h2", { className: "card-title" }, "Định dạng CSV tạm thời (adapter ADR 0002)"),
+      h("h2", { className: "card-title" }, "Định dạng CSV (@vietexam/core/import/csv)"),
       h(
         "p",
         { className: "page-desc", style: { marginBottom: "10px" } },
-        "Trong lúc chờ lõi merge importCsv, adapter đọc các cột tiêu chuẩn sau:",
+        "Dòng đầu là tiêu đề (không phân biệt hoa thường hay dấu tiếng Việt). Hỗ trợ dấu phẩy, chấm phẩy hoặc tab; mã hóa UTF-8.",
       ),
       h(
         "div",
@@ -216,23 +216,23 @@ export function ImportView(props: ImportViewProps) {
             h(
               "tr",
               null,
-              h("td", { className: "mono" }, "stem, correct"),
+              h("td", { className: "mono" }, "question, A, B, answer"),
               h("td", null, "Có"),
-              h("td", null, "Nội dung câu hỏi và mã đáp án đúng (A–F)."),
+              h("td", null, "Nội dung câu hỏi, tối thiểu 2 phương án liên tục từ A và một đáp án đúng (A–F)."),
             ),
             h(
               "tr",
               null,
-              h("td", { className: "mono" }, "option_a … option_f"),
-              h("td", null, "Ít nhất 2"),
-              h("td", null, "Các phương án trả lời theo thứ tự gốc."),
-            ),
-            h(
-              "tr",
-              null,
-              h("td", { className: "mono" }, "type, topic, keep_option_order, tags, has_media, has_ole_equation"),
+              h("td", { className: "mono" }, "C, D, E, F"),
               h("td", null, "Không"),
-              h("td", null, "MVP chỉ chấp nhận type=single; loại khác sinh cảnh báo UNSUPPORTED_TYPE."),
+              h("td", null, "Các phương án bổ sung theo thứ tự gốc."),
+            ),
+            h(
+              "tr",
+              null,
+              h("td", { className: "mono" }, "topic, tags, keep_order, explanation, type"),
+              h("td", null, "Không"),
+              h("td", null, "Chủ đề, nhãn (ngăn bằng ';' hoặc ','), giữ thứ tự (x/1/true/yes), lời giải, loại câu (chỉ nhận single)."),
             ),
           ),
         ),

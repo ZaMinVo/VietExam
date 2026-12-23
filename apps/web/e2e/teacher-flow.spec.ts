@@ -36,7 +36,7 @@ test.describe("Luồng giáo viên VietExam (offline-first)", () => {
     await expect(page.getByText("MISSING_ANSWER")).toBeVisible();
     await expect(page.getByText("UNSUPPORTED_TYPE")).toBeVisible();
     await expect(page.getByText("BAD_ROW")).toBeVisible();
-    await expect(page.getByText("OLE_OBJECT")).toBeVisible();
+    await expect(page.getByText("UNKNOWN_FORMAT")).toBeVisible();
     await expect(page.getByText("row 8")).toBeVisible();
 
     if (SCREENSHOT_DIR) {

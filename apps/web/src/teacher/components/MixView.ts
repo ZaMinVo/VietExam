@@ -62,7 +62,7 @@ export function MixView(props: MixViewProps) {
       const mixed = mixExam(props.questions, props.config);
       setResult(mixed);
       setNotice(
-        `Đã tạo ${mixed.variants.length} mã đề tất định với seed "${props.config.seed}" (qua adapter dùng createRng của @vietexam/core).`,
+        `Đã tạo ${mixed.variants.length} mã đề tất định với seed "${props.config.seed}" (mixExam của @vietexam/core).`,
       );
     } catch (err) {
       setResult(null);
@@ -129,7 +129,7 @@ export function MixView(props: MixViewProps) {
         h(
           "p",
           { className: "page-desc" },
-          "Thiết lập số mã đề, seed tất định, cân bằng chủ đề và nhóm câu khóa cuối. Đang gọi qua adapter ADR 0002 trong khi chờ Lin hoàn thiện bước 1.4.",
+          "Thiết lập số mã đề, seed tất định, cân bằng chủ đề và nhóm câu khóa cuối (gọi trực tiếp mixExam của @vietexam/core).",
         ),
       ),
     ),
@@ -388,7 +388,7 @@ export function MixView(props: MixViewProps) {
                       h("th", null, "Mã câu"),
                       h("th", null, "Chủ đề"),
                       h("th", null, "Thứ tự phương án"),
-                      h("th", null, "Đáp án đúng (id gốc)"),
+                      h("th", null, "Đáp án đúng (nhãn in)"),
                     ),
                   ),
                   h(

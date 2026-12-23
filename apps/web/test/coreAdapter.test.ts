@@ -9,19 +9,19 @@ import {
   mixExam,
 } from "../src/teacher/coreAdapter";
 
-describe("coreAdapter", () => {
+describe("coreAdapter (@vietexam/core)", () => {
   it("nhập dữ liệu mẫu trả về câu hợp lệ và các cảnh báo có severity + locator", () => {
     const bytes = new TextEncoder().encode(SAMPLE_CSV_TEXT);
     const result = importCsv(bytes, SAMPLE_CSV_NAME);
 
     expect(result.questions.length).toBe(9);
-    expect(result.warnings.length).toBeGreaterThanOrEqual(3);
+    expect(result.warnings.length).toBe(4);
 
     const codes = result.warnings.map((w) => w.code);
+    expect(codes).toContain("UNKNOWN_FORMAT");
     expect(codes).toContain("MISSING_ANSWER");
     expect(codes).toContain("UNSUPPORTED_TYPE");
     expect(codes).toContain("BAD_ROW");
-    expect(codes).toContain("OLE_OBJECT");
 
     for (const warning of result.warnings) {
       expect(["info", "warning", "error"]).toContain(warning.severity);
@@ -39,7 +39,7 @@ describe("coreAdapter", () => {
     expect(result.warnings[0]?.severity).toBe("error");
   });
 
-  it("mixExam tất định theo seed, giữ locked_tail ở cuối và tôn trọng keep_option_order", () => {
+  it("mixExam tất định theo seed, giữ locked_tail ở cuối, answerKey dùng nhãn in và tôn trọng keep_option_order", () => {
     const { questions } = importCsv(new TextEncoder().encode(SAMPLE_CSV_TEXT), SAMPLE_CSV_NAME);
     const keepQuestion = questions.find((q) => q.keep_option_order);
     const lastTwo = questions.slice(-2).map((q) => q.id);
@@ -61,26 +61,37 @@ describe("coreAdapter", () => {
     expect(JSON.stringify(run1)).toBe(JSON.stringify(run2));
     expect(run1.variants).toHaveLength(3);
 
+    const labels = "ABCDEF";
+    const byId = new Map(questions.map((q) => [q.id, q]));
+
     for (const variant of run1.variants) {
       const tailIds = variant.items.slice(-2).map((item) => item.question_id);
       expect(tailIds).toEqual(lastTwo);
 
       const keepItem = variant.items.find((item) => item.question_id === keepQuestion?.id);
       expect(keepItem?.option_order).toEqual(keepQuestion?.options.map((o) => o.id));
+
+      const key = run1.answerKey.variants[variant.variant_code] ?? [];
+      expect(key).toHaveLength(variant.items.length);
+      for (const item of variant.items) {
+        const q = byId.get(item.question_id);
+        const expectedIdx = item.option_order.indexOf(q?.correct[0] ?? "");
+        expect(key[item.position - 1]).toBe(labels[expectedIdx]);
+      }
     }
   });
 
-  it("escapeCsvCell chặn formula injection", () => {
-    expect(escapeCsvCell("=SUM(A1:A2)")).toBe("'=SUM(A1:A2)");
-    expect(escapeCsvCell("+1+1")).toBe("'+1+1");
-    expect(escapeCsvCell("-10")).toBe("'-10");
-    expect(escapeCsvCell("@cmd")).toBe("'@cmd");
-    expect(escapeCsvCell("\tlead")).toBe("'\tlead");
+  it("escapeCsvCell chặn formula injection và bao ngoặc kép", () => {
+    expect(escapeCsvCell("=SUM(A1:A2)")).toBe(`"'=SUM(A1:A2)"`);
+    expect(escapeCsvCell("+1+1")).toBe(`"'+1+1"`);
+    expect(escapeCsvCell("-10")).toBe(`"'-10"`);
+    expect(escapeCsvCell("@cmd")).toBe(`"'@cmd"`);
+    expect(escapeCsvCell("\tlead")).toBe(`"'\tlead"`);
   });
 
-  it("exportExam xuất CSV thoát ô nguy hiểm", () => {
+  it("exportExam xuất CSV thoát ô nguy hiểm và không kèm đáp án", () => {
     const csv = [
-      "type,topic,stem,option_a,option_b,option_c,option_d,correct,keep_option_order",
+      "type,topic,question,A,B,C,D,answer,keep_order",
       'single,Test,"=1+1","=A","B","C","D",A,true',
     ].join("\n");
     const { questions } = importCsv(new TextEncoder().encode(csv), "danger.csv");
@@ -97,7 +108,8 @@ describe("coreAdapter", () => {
     if (!variant) return;
 
     const text = new TextDecoder().decode(exportExam(variant, questions, "csv"));
-    expect(text).toContain("'=1+1");
-    expect(text).toContain("'=A");
+    expect(text).toContain(`"'=1+1"`);
+    expect(text).toContain(`"'=A"`);
+    expect(text).not.toContain("correct_label");
   });
 });

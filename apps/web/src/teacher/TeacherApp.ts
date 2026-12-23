@@ -331,7 +331,7 @@ export function TeacherApp() {
         "div",
         { className: "footer-inner" },
         h("span", null, "VietExam MVP (M1 bước 1.7) · Không gọi mạng ra ngoài."),
-        h("span", null, "Đang dùng adapter ADR 0002 cho nhập CSV, trộn đề và xuất CSV."),
+        h("span", null, "Đã nối @vietexam/core cho nhập CSV, trộn đề và xuất CSV."),
       ),
     ),
   );
