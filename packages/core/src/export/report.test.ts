@@ -21,6 +21,9 @@ const fixtures = Object.values(
 const run = (f: Fixture, events = f.events) => analyze(events, f.answerKey, f.questions, { variants: f.variants });
 const named = (name: string) => fixtures.find((f) => f.name === name)!;
 
+// The core tsconfig has no DOM or Node types.
+declare const TextDecoder: new (label: string, options: { ignoreBOM: boolean }) => { decode: (b: Uint8Array) => string };
+
 function read(report: AnalysisReport, table: "items" | "attempts") {
   const text = new TextDecoder("utf-8", { ignoreBOM: true }).decode(exportReport(report, "csv", { table }));
   expect(text.startsWith("\uFEFF")).toBe(true);
