@@ -9,6 +9,7 @@
     "./analyze": "./src/analyze/analyze.ts",
     "./dedup": "./src/dedup/simhash.ts",
     "./export/csv": "./src/export/csv.ts",
+    "./export/report": "./src/export/report.ts",
     "./export/exam": "./src/export/exam.ts",
     "./export/docx": "./src/export/docx.ts",
     "./schema": "./src/schema.ts",
