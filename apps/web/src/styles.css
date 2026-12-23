@@ -1063,3 +1063,27 @@ textarea:focus-visible {
     grid-template-columns: 1fr;
   }
 }
+
+.sw-update-banner {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.14);
+  font-size: 13.5px;
+}
+
+@media (max-width: 480px) {
+  .sw-update-banner {
+    left: 16px;
+    justify-content: space-between;
+  }
+}
