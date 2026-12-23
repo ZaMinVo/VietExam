@@ -91,6 +91,7 @@ test.describe("Luồng giáo viên VietExam (offline-first)", () => {
 
     // 5. Chụp màn hình nhỏ (390×844)
     await page.setViewportSize({ width: 390, height: 844 });
+    await page.getByRole("button", { name: "Mở menu điều hướng" }).click();
     await page.getByRole("button", { name: /^Kho câu hỏi/ }).click();
     await expect(page.getByText("Hiển thị 10 / 10 câu")).toBeVisible();
     if (SCREENSHOT_DIR) {
@@ -109,10 +110,12 @@ test.describe("Luồng giáo viên VietExam (offline-first)", () => {
     await context.setOffline(true);
     await page.reload();
     await expect(page.getByRole("heading", { name: "Nhập tệp đề thi" })).toBeVisible();
+    await page.getByRole("button", { name: "Mở menu điều hướng" }).click();
     await page.getByRole("button", { name: /^Kho câu hỏi/ }).click();
     await expect(page.getByText("Hiển thị 10 / 10 câu")).toBeVisible();
 
-    await page.getByRole("button", { name: "Cấu hình trộn đề" }).first().click();
+    await page.getByRole("button", { name: "Mở menu điều hướng" }).click();
+    await page.getByRole("navigation").getByRole("button", { name: "Cấu hình trộn đề" }).click();
     await page.getByRole("button", { name: "Trộn đề thử" }).click();
     await expect(page.getByTestId("mix-result").getByText("Mã đề 101")).toBeVisible();
 
