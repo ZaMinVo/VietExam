@@ -25,6 +25,9 @@ const files = import.meta.glob<FixtureFile>("../fixtures/dedup/*.json", {
 
 const CATEGORIES = [
   "exact",
+  "formula-only",
+  "light-edit",
+  "long-stem-change",
   "number-change",
   "option-order",
   "punct-whitespace",
@@ -75,7 +78,9 @@ describe("fixtures/dedup", () => {
   it("không lặp câu gốc và cặp không trùng thật sự khác nhau", () => {
     expect(new Set(all.map((p) => bare(whole(p.a)))).size).toBe(all.length);
     for (const p of all.filter((x) => x.label === "not_duplicate")) {
-      expect(bare(whole(p.a)), p.id).not.toBe(bare(whole(p.b)));
+      // formula-only có cặp chỉ khác "·" và ":" (Unicode xếp là dấu câu) nên so chuỗi nguyên.
+      const same = p.id.startsWith("formula-only-") ? (q: Item) => nfc(whole(q)) : (q: Item) => bare(whole(q));
+      expect(same(p.a), p.id).not.toBe(same(p.b));
     }
   });
 
@@ -142,6 +147,40 @@ describe("fixtures/dedup", () => {
       const b = words(p.b);
       const common = [...a].filter((w) => b.has(w)).length;
       expect(common / (a.size + b.size - common), p.id).toBeGreaterThanOrEqual(0.5);
+    }
+  });
+
+  it("formula-only: cùng phương án, phần dẫn khác ký hiệu hoặc biểu thức, khác đáp án", () => {
+    for (const p of pairsOf("formula-only")) {
+      expect(p.label).toBe("not_duplicate");
+      expect(p.b.stem, p.id).not.toBe(p.a.stem);
+      expect(p.b.options, p.id).toEqual(p.a.options);
+      expect(p.b.correct, p.id).not.toBe(p.a.correct);
+    }
+  });
+
+  it("long-stem-change: phần dẫn từ 30 từ, chỉ đổi một đoạn ngắn, khác đáp án", () => {
+    for (const p of pairsOf("long-stem-change")) {
+      expect(p.label).toBe("not_duplicate");
+      const a = p.a.stem.split(" ");
+      const b = p.b.stem.split(" ");
+      expect(a.length, p.id).toBeGreaterThanOrEqual(30);
+      let head = 0;
+      while (head < a.length && a[head] === b[head]) head++;
+      let tail = 0;
+      while (tail < a.length - head && a[a.length - 1 - tail] === b[b.length - 1 - tail]) tail++;
+      expect(a.length - head - tail, p.id).toBeLessThanOrEqual(5);
+      expect(p.b.options, p.id).toEqual(p.a.options);
+      expect(p.b.correct, p.id).not.toBe(p.a.correct);
+    }
+  });
+
+  it("light-edit: sửa vài chữ, cùng phương án và đáp án", () => {
+    for (const p of pairsOf("light-edit")) {
+      expect(p.label).toBe("duplicate");
+      expect(bare(p.b.stem), p.id).not.toBe(bare(p.a.stem));
+      expect(p.b.options, p.id).toEqual(p.a.options);
+      expect(p.b.correct, p.id).toBe(p.a.correct);
     }
   });
 });
