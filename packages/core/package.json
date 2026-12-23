@@ -10,6 +10,7 @@
     "./export/exam": "./src/export/exam.ts",
     "./schema": "./src/schema.ts",
     "./mix": "./src/mix/mix.ts",
+    "./search": "./src/search/bm25.ts",
     "./rng": "./src/rng.ts"
   },
   "dependencies": {
