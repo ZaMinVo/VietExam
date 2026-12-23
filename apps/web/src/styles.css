@@ -287,9 +287,15 @@ textarea:focus-visible {
   border: 1px solid var(--border);
   margin-bottom: 16px;
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
   gap: 12px;
+}
+
+.banner .btn {
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .banner-info {
@@ -875,4 +881,109 @@ textarea:focus-visible {
     padding: 8px 8px;
     font-size: 13px;
   }
+}
+
+/* Giao diện học sinh (mobile-first) */
+.student-container {
+  max-width: 760px;
+}
+
+.student-layout {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.student-q-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.student-q-pill {
+  appearance: none;
+  min-width: 38px;
+  height: 36px;
+  padding: 0 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.student-q-pill.is-answered {
+  background: var(--success-bg);
+  border-color: var(--success-border);
+  color: var(--success);
+}
+
+.student-q-pill.is-current {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+
+.student-options {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.student-option {
+  appearance: none;
+  width: 100%;
+  text-align: left;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface-subtle);
+  color: var(--text);
+  padding: 12px 14px;
+  font: inherit;
+  font-size: 15px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  cursor: pointer;
+  transition: background 0.12s ease, border-color 0.12s ease;
+}
+
+.student-option:hover {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.student-option.is-selected {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  font-weight: 600;
+}
+
+.student-option:focus-visible,
+.student-q-pill:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.student-option-key {
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 700;
+  font-size: 13px;
+  flex-shrink: 0;
+}
+
+.student-option.is-selected .student-option-key {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
 }
