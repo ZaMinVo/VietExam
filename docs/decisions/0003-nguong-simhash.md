@@ -1,6 +1,6 @@
 # ADR 0003: Ngưỡng Hamming mặc định cho SimHash
 
-- **Trạng thái:** NHÁP (Rigel, 23/12/2026), chờ Ada duyệt
+- **Trạng thái:** ĐÃ DUYỆT (Ada, 23/12/2026): ngưỡng mặc định 3. Rigel soạn.
 - **Liên quan:** ADR 0002 §2, kế hoạch 1.8, PR #4, PR #19
 
 ## Quyết định đề xuất

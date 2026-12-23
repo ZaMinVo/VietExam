@@ -135,3 +135,10 @@ Giáo viên xác thực bằng `Authorization: Bearer <teacher_token>`. Giới h
 ### 2026-12-23 11:15 — tăng tốc
 - **Chốt:** kết quả `importDocx` có thêm `media: Record<string, Uint8Array>` (tên tệp trong `word/media` → bytes, vẫn trong giới hạn giải nén). Dùng cho xuất `.docx` và hiện hình.
 - Bước 2.2 (`crypto`) chuyển từ Lin sang Kestrel; định dạng không đổi: `base64(iv || AES-GCM)`, IV 12 byte ngẫu nhiên, khóa trong `#k=`.
+
+### 2026-12-23 — đợt song song (PR #15, #16, #18 đã merge, `main` `946d45c`)
+- `importDocx` trả thêm `media: Record<string, Uint8Array>`, gồm `word/media` và `word/embeddings` (OLE/MathType). Tên tệp đổi theo nội dung để gộp hai đề không lẫn hình. Vẫn nằm trong giới hạn giải nén của bước 1.5.
+- API lõi thêm: `exportExam(..., "docx", { media })` (mỗi mã đề một tệp, không kèm đáp án, không đưa lại mã trường DDE hay link ngoài) và `exportAnswerKey(answerKey)`.
+- Relay: phiên đóng khi tới `ends_at`; `join_url_base` = địa chỉ web + `/s`; `session_id` lấy từ link (`/s/<session_id>#k=<key>`), không lấy từ trong đề mã hóa. Ack xóa bản mã nhưng giữ `attempt_id`, `seq` và cờ đã nộp tới khi xóa phiên.
+- **Mã hóa ràng ngữ cảnh (AAD), quyết định của Ada theo đề xuất của Kestrel:** mỗi `*_ciphertext` dùng AES-GCM với `additionalData` = UTF-8 của `"vietexam/v1|" + session_id + "|" + field + "|" + (attempt_id ?? "")`, trong đó `field` ∈ `exam`, `attempt`, `reveal`. Lý do: không có AAD thì relay có thể tráo bản mã giữa hai học sinh hoặc hai phiên mà vẫn giải mã được. Đổi ngay vì chưa có dữ liệu thật nào dùng định dạng cũ. Định dạng thân giữ nguyên `base64(iv || ciphertext)`.
+- `@xmldom/xmldom` dùng cả lúc chạy (đã ghi ở bước 1.5).
