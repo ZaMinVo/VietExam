@@ -1,6 +1,15 @@
 import type { RelayPutAttemptBody, RelaySessionResponse } from "./types";
 
 export const MAX_ATTEMPT_PAYLOAD_BYTES = 64 * 1024;
+export const DEFAULT_REQUEST_TIMEOUT_MS = 10_000;
+
+function fetchWithTimeout(input: string, init: RequestInit, timeoutMs: number): Promise<Response> {
+  const controller = new AbortController();
+  const timer = globalThis.setTimeout(() => controller.abort(), timeoutMs);
+  return fetch(input, { ...init, signal: controller.signal }).finally(() => {
+    globalThis.clearTimeout(timer);
+  });
+}
 
 export interface ParsedStudentLink {
   sessionId: string;
@@ -57,12 +66,20 @@ function buildApiUrl(relayBase: string, path: string): string {
   return `${relayBase.replace(/\/+$/, "")}/v1${path}`;
 }
 
-export async function fetchSession(relayBase: string, sessionId: string): Promise<RelaySessionResponse> {
-  const res = await fetch(buildApiUrl(relayBase, `/sessions/${encodeURIComponent(sessionId)}`), {
-    method: "GET",
-    cache: "no-store",
-    credentials: "omit",
-  });
+export async function fetchSession(
+  relayBase: string,
+  sessionId: string,
+  timeoutMs = DEFAULT_REQUEST_TIMEOUT_MS,
+): Promise<RelaySessionResponse> {
+  const res = await fetchWithTimeout(
+    buildApiUrl(relayBase, `/sessions/${encodeURIComponent(sessionId)}`),
+    {
+      method: "GET",
+      cache: "no-store",
+      credentials: "omit",
+    },
+    timeoutMs,
+  );
   if (!res.ok) {
     throw new Error(`Không tải được phiên thi (HTTP ${res.status}).`);
   }
@@ -78,6 +95,7 @@ export async function putAttemptSnapshot(
   sessionId: string,
   attemptId: string,
   body: RelayPutAttemptBody,
+  timeoutMs = DEFAULT_REQUEST_TIMEOUT_MS,
 ): Promise<PutAttemptResult> {
   const encoded = JSON.stringify(body);
   const byteSize = new TextEncoder().encode(encoded).byteLength;
@@ -92,7 +110,7 @@ export async function putAttemptSnapshot(
 
   let res: Response;
   try {
-    res = await fetch(
+    res = await fetchWithTimeout(
       buildApiUrl(relayBase, `/sessions/${encodeURIComponent(sessionId)}/attempts/${encodeURIComponent(attemptId)}`),
       {
         method: "PUT",
@@ -101,13 +119,17 @@ export async function putAttemptSnapshot(
         cache: "no-store",
         credentials: "omit",
       },
+      timeoutMs,
     );
-  } catch {
+  } catch (err) {
+    const isAbort = err instanceof Error && err.name === "AbortError";
     return {
       ok: false,
       status: 0,
       closed: false,
-      message: "Đang ngoại tuyến — bài làm đã lưu trên máy và sẽ tự gửi khi có mạng.",
+      message: isAbort
+        ? "Gửi bài quá thời gian chờ — bài làm đã lưu trên máy và sẽ tự gửi lại."
+        : "Đang ngoại tuyến — bài làm đã lưu trên máy và sẽ tự gửi khi có mạng.",
     };
   }
 
