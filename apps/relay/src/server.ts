@@ -10,9 +10,12 @@ export const MAX_ATTEMPT_BYTES = 64 * 1024;
 export const MAX_EXAM_BYTES = 2 * 1024 * 1024;
 
 const DEFAULT_LIMITS = {
-  /** A whole class may sit behind one school address. */
-  perIpPerMinute: 1200,
-  perSessionPerMinute: 3000,
+  /** Coarse ceiling per source address (multiple classes may share one school NAT). */
+  perIpPerMinute: 10_000,
+  /** Total requests per session per minute across all students and the teacher. */
+  perSessionPerMinute: 6_000,
+  /** Per-(session_id, attempt_id) PUT limit so one spamming attempt cannot starve the class. */
+  perAttemptPerMinute: 120,
   sessionsPerIpPerHour: 20,
   attemptsPerSession: 200,
   sessions: 500,
@@ -192,10 +195,12 @@ export async function startRelay(options: RelayOptions): Promise<Relay> {
     }
 
     let session = find(id);
-    rate.take(`session ${session.id}`, limits.perSessionPerMinute, 60_000);
 
     if (action === "attempts" && attemptId !== undefined) {
       if (method !== "PUT" || !ATTEMPT_ID.test(attemptId)) throw notFound();
+      // Check per-attempt before per-session and readBody so one spammer cannot drain the class quota.
+      rate.take(`attempt ${session.id} ${attemptId}`, limits.perAttemptPerMinute, 60_000);
+      rate.take(`session ${session.id}`, limits.perSessionPerMinute, 60_000);
       const body = await readBody(req, MAX_ATTEMPT_BYTES);
       const seq = sequence(body.seq);
       if (typeof body.submitted !== "boolean") throw invalid();
@@ -211,6 +216,8 @@ export async function startRelay(options: RelayOptions): Promise<Relay> {
       return send(res, 200, { stored_seq: seq });
     }
     if (attemptId !== undefined) throw notFound();
+
+    rate.take(`session ${session.id}`, limits.perSessionPerMinute, 60_000);
 
     if (method === "GET" && action === undefined) {
       return send(res, 200, {

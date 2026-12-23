@@ -206,6 +206,98 @@ describe("relay: security boundaries", () => {
     expect((await put(s.session_id, 1, 3)).status).toBe(200);
   });
 
+  it("allows 60 students behind one shared IP to send over 1200 requests/min without 429", async () => {
+    await relay.close();
+    await start({ trustProxy: true });
+    const nat = { "x-forwarded-for": "203.0.113.10" };
+    const s = await createSession();
+    const statuses: number[] = [];
+    // 60 students × (1 GET + 25 PUT) = 1560 requests in one minute window (> old 1200/min IP limit).
+    await Promise.all(
+      Array.from({ length: 60 }, async (_, idx) => {
+        const student = idx + 1;
+        const exam = await call("GET", `/sessions/${s.session_id}`, undefined, undefined, nat);
+        statuses.push(exam.status);
+        for (let seq = 1; seq <= 25; seq++) {
+          const res = await call(
+            "PUT",
+            `/sessions/${s.session_id}/attempts/${attempt(student)}`,
+            { seq, submitted: seq === 25, ciphertext: "Ym9keQ==" },
+            undefined,
+            nat,
+          );
+          statuses.push(res.status);
+        }
+      }),
+    );
+    expect(statuses.length).toBe(1560);
+    expect(statuses.filter((code) => code === 429)).toEqual([]);
+    expect(statuses.every((code) => code === 200)).toBe(true);
+  });
+
+  it("throttles a single spamming attempt without blocking other students on the same IP and session", async () => {
+    await relay.close();
+    await start({ trustProxy: true });
+    const nat = { "x-forwarded-for": "203.0.113.10" };
+    const s = await createSession();
+    const spamStatuses: number[] = [];
+    for (let seq = 1; seq <= 150; seq++) {
+      const res = await call(
+        "PUT",
+        `/sessions/${s.session_id}/attempts/${attempt(99)}`,
+        { seq, submitted: false, ciphertext: "Ym9keQ==" },
+        undefined,
+        nat,
+      );
+      spamStatuses.push(res.status);
+    }
+    expect(spamStatuses.filter((code) => code === 200).length).toBe(120);
+    expect(spamStatuses.filter((code) => code === 429).length).toBe(30);
+
+    // Another student on the same school IP and session can still submit.
+    const honest = await call(
+      "PUT",
+      `/sessions/${s.session_id}/attempts/${attempt(1)}`,
+      { seq: 1, submitted: false, ciphertext: "Ym9keQ==" },
+      undefined,
+      nat,
+    );
+    expect(honest.status).toBe(200);
+
+    // After the window expires, the throttled attempt recovers.
+    now += 60_000;
+    const recovered = await call(
+      "PUT",
+      `/sessions/${s.session_id}/attempts/${attempt(99)}`,
+      { seq: 151, submitted: false, ciphertext: "Ym9keQ==" },
+      undefined,
+      nat,
+    );
+    expect(recovered.status).toBe(200);
+  });
+
+  it("scopes per-attempt rate limits to (session_id, attempt_id) before charging the session quota", async () => {
+    await relay.close();
+    await start({ limits: { perIpPerMinute: 100, perSessionPerMinute: 5, perAttemptPerMinute: 2 } });
+    const a = await createSession();
+    const b = await createSession();
+    expect((await put(a.session_id, 1, 1)).status).toBe(200);
+    expect((await put(a.session_id, 1, 2)).status).toBe(200);
+    // Repeated PUTs from the same attempt are rejected before touching session quota.
+    expect((await put(a.session_id, 1, 3)).status).toBe(429);
+    expect((await put(a.session_id, 1, 4)).status).toBe(429);
+    expect((await put(a.session_id, 1, 5)).status).toBe(429);
+    // Session A still has 3 slots left (5 - 2).
+    expect((await put(a.session_id, 2, 1)).status).toBe(200);
+    expect((await put(a.session_id, 2, 2)).status).toBe(200);
+    expect((await put(a.session_id, 3, 1)).status).toBe(200);
+    expect((await put(a.session_id, 3, 2)).status).toBe(429);
+    // Same attempt_id in session B has its own quota.
+    expect((await put(b.session_id, 1, 1)).status).toBe(200);
+    expect((await put(b.session_id, 1, 2)).status).toBe(200);
+    expect((await put(b.session_id, 1, 3)).status).toBe(429);
+  });
+
   it("answers CORS only for allowed origins", async () => {
     await relay.close();
     await start({ allowedOrigins: ["https://web.example"] });
