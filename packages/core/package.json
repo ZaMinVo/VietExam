@@ -8,6 +8,7 @@
     "./import/paper": "./src/import/paper.ts",
     "./analyze": "./src/analyze/analyze.ts",
     "./dedup": "./src/dedup/simhash.ts",
+    "./blueprint": "./src/blueprint/blueprint.ts",
     "./export/csv": "./src/export/csv.ts",
     "./export/report": "./src/export/report.ts",
     "./export/exam": "./src/export/exam.ts",

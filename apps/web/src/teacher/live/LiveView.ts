@@ -172,7 +172,8 @@ export function LiveView(props: LiveViewProps) {
         if (cancelled) return;
         setAllSessions(sessions);
         setTotalAttempts(allSavedAttempts.length);
-        const latest = [...sessions].sort((a, b) => b.created_at.localeCompare(a.created_at))[0];
+        // Restored results have no keys, so there is no session to reopen.
+        const latest = sessions.filter((s) => !s.restored).sort((a, b) => b.created_at.localeCompare(a.created_at))[0];
         if (!latest || cancelled) return;
         const sessionKey = await importKey(latest.key_string);
         const savedAttempts = await loadAttemptsForSession(latest.session_id);
