@@ -1,7 +1,7 @@
 # ADR 0005 — Dữ liệu học sinh: nơi lưu, thời gian lưu, cách xóa
 
-Trạng thái: **Nháp, chờ Ada duyệt** · 23/12/2026 · Kestrel · Kế hoạch bước 3.5
-Đọc mã tại `main` `94031b0`. Mỗi mục ghi rõ **Hiện có** (đã thấy trong mã) hay **Đề xuất** (chưa có).
+Trạng thái: **Đã duyệt** (ZaMinVo chốt mốc 7 ngày / 180 ngày ngày 23/12/2026) · Kestrel · Kế hoạch bước 3.5
+Đọc mã gốc tại `main` `94031b0`; cập nhật trạng thái triển khai sau `main` `2cb6c9a` (PR #30, #34, #36). Mỗi mục ghi rõ **Hiện có** (đã thấy trong mã) hay **Đề xuất** (chưa có).
 
 ## 1. Dữ liệu nào là dữ liệu học sinh
 
@@ -42,7 +42,9 @@ Không để dữ liệu học sinh trong `meta`, `localStorage` hay cache của
 | Máy học sinh | xóa khi đã xem đáp án và rời trang, hoặc sau 7 ngày kể từ `updated_at`, tùy cái nào trước; **không xóa bài còn chờ gửi** trong 24 giờ của phiên | **chưa xóa bao giờ** (`clearSessionData` có nhưng không nơi nào gọi) |
 | Máy giáo viên | tới khi giáo viên bấm xóa; nhắc sau 180 ngày | chưa có dữ liệu |
 
-7 ngày và 180 ngày là con số đề xuất, chưa dựa trên quy định nào; ZaMin chốt.
+7 ngày và 180 ngày đã được ZaMinVo duyệt ngày 23/12/2026 ("Theo đề xuất").
+
+Ghi nhận thêm quyết định cùng ngày của ZaMinVo: làm **web trước** (hoãn bản macOS sau khi bản web release); **chưa cần** tra phương án/giá thuê VPS và tên miền.
 
 ## 5. Cách xóa
 
