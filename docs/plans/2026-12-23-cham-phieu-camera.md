@@ -1,8 +1,10 @@
-# Kế hoạch: chấm phiếu trắc nghiệm bằng camera (Cổng 1 — chờ duyệt)
+# Kế hoạch: chấm phiếu trắc nghiệm bằng camera (Cổng 1 — ĐÃ DUYỆT)
 
 - **Ngày:** 2026-12-23
 - **Người lập:** Ada
-- **Trạng thái:** CHỜ ZaMinVo DUYỆT. Chưa ai viết code.
+- **Trạng thái:** ZaMinVo DUYỆT lúc 2026-12-23 20:55 ("Duyệt"). Chưa ai viết code.
+- **Quyết định theo đề xuất mặc định (ZaMinVo duyệt chung, không đổi gì):** phiếu tối đa 50 câu A–D, SBD 6 chữ số, mã đề 3 chữ số; điện thoại gửi kèm ảnh nhỏ xám ≤ 60 KB, mã hóa; ZaMinVo sẽ in, tô, chụp 20–30 phiếu sau S1.
+- **Thứ tự với việc khác:** PR #47 (giao diện v3) → kế hoạch lưu theo môn (`2026-12-23-kho-theo-mon.md`, chờ duyệt riêng) → S3 trở đi. S0–S2 chạy song song được vì chỉ đụng `packages/core/src/omr/` và ảnh mẫu.
 - **Đối chiếu:** `VietExam` `main` `e976785`.
 - **Yêu cầu của ZaMinVo (2026-12-23 20:29):** "Cho phép link bản desktop, web với điện thoại và dùng cam điện thoại hoặc trực tiếp cam từ laptop."
 
