@@ -2,8 +2,8 @@
 //
 // `Câu n.` starts a question, `A.`–`D.` (start of line or after a tab) start its options, and the answer is the
 // underlined option letter or an answer table. Each RichBlock keeps the OOXML of its own slice; relationship ids
-// inside it are replaced by the package part name (also listed in `media`), so an exporter can assign new ids.
-// The part bytes themselves are not returned.
+// inside it are replaced by a part name (also listed in `media`), so an exporter can assign new ids. Pictures and
+// OLE parts are renamed after their content, so records from several files can be merged; their bytes are returned.
 import { DOMParser, XMLSerializer, type Document, type Element } from "@xmldom/xmldom";
 import { isLowConfidence, simhash } from "../dedup/simhash";
 import { createRng } from "../rng";
@@ -28,6 +28,14 @@ const W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
 const R = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
 const MATH = "http://schemas.openxmlformats.org/officeDocument/2006/math";
 
+export interface DocxImportResult extends ImportResult {
+  /** Part name (as in `RichBlock.media`) → bytes, for every picture or OLE part the questions use. */
+  media: Record<string, Uint8Array>;
+}
+
+/** The only parts that are kept with their bytes and can be written into an exported .docx. */
+export const MEDIA_PART = /^word\/(media\/[^/]+\.(png|jpe?g|gif|bmp|tiff?|emf|wmf|svg)|embeddings\/[^/]+\.bin)$/i;
+
 const unreadable = () => new DocxError("UNKNOWN_FORMAT", "File .docx bị hỏng hoặc không đúng định dạng.");
 
 const children = (node: Element): Element[] => {
@@ -37,7 +45,7 @@ const children = (node: Element): Element[] => {
 };
 const child = (node: Element, name: string) => children(node).find((c) => c.localName === name && c.namespaceURI === W);
 /** The element and all its descendants in document order, without recursion. */
-function all(node: Element): Element[] {
+export function all(node: Element): Element[] {
   const out: Element[] = [];
   const stack = [node];
   for (let next = stack.pop(); next; next = stack.pop()) {
@@ -204,18 +212,31 @@ interface Media {
 interface Context {
   pack: Package;
   rels: Map<string, string | null>;
-  digests: Map<string, string>;
+  parts: Map<string, { digest: string; name: string }>;
+  /** Bytes by new name. */
+  bytes: Map<string, Uint8Array>;
   warn: (code: ParseWarning["code"], block: Block, message: string, severity?: "info" | "warning") => void;
 }
 
-function digest(context: Context, part: string): string {
-  let value = context.digests.get(part);
-  if (value === undefined) {
-    let h = 0x811c9dc5;
+const fnv = (bytes: Uint8Array, seed: number) => {
+  let h = seed;
+  for (const byte of bytes) h = Math.imul(h ^ byte, 0x01000193);
+  return (h >>> 0).toString(16).padStart(8, "0");
+};
+
+function keep(context: Context, part: string): { digest: string; name: string } {
+  let value = context.parts.get(part);
+  if (!value) {
     const bytes = context.pack.read(part);
-    for (const byte of bytes) h = Math.imul(h ^ byte, 0x01000193);
-    value = `${bytes.length}:${(h >>> 0).toString(16)}`;
-    context.digests.set(part, value);
+    const hash = fnv(bytes, 0x811c9dc5);
+    value = { digest: `${bytes.length}:${hash.replace(/^0+(?=.)/, "")}`, name: part };
+    if (MEDIA_PART.test(part)) {
+      const [, folder] = part.split("/");
+      const extension = part.slice(part.lastIndexOf(".") + 1).toLowerCase();
+      value.name = `word/${folder!.toLowerCase()}/${bytes.length}-${hash}${fnv(bytes, 0x2b992ddf)}.${extension}`;
+      context.bytes.set(value.name, bytes);
+    }
+    context.parts.set(part, value);
   }
   return value;
 }
@@ -223,7 +244,7 @@ function digest(context: Context, part: string): string {
 const FIELD_CODE = ["instrText", "delInstrText", "fldChar", "fldData"];
 
 /** Drop what Word would execute or fetch (DDE and INCLUDEPICTURE fields, VML addresses) from kept OOXML. */
-function defuse(clone: Element): void {
+export function defuse(clone: Element): void {
   for (const element of all(clone)) {
     if (element.namespaceURI === W && FIELD_CODE.includes(element.localName ?? "")) {
       element.parentNode?.removeChild(element);
@@ -250,10 +271,14 @@ function relink(context: Context, clone: Element, block: Block, found: Media): v
       if (attribute.namespaceURI !== R) continue;
       const part = context.rels.get(attribute.value);
       if (part && context.pack.has(part)) {
-        element.setAttributeNS(R, attribute.name, part);
-        if (!found.media.includes(part)) {
-          found.media.push(part);
-          found.digests.push(digest(context, part));
+        const { name, digest } = keep(context, part);
+        element.setAttributeNS(R, attribute.name, name);
+        if (!found.media.includes(name)) {
+          found.media.push(name);
+          found.digests.push(digest);
+          if (!MEDIA_PART.test(part)) {
+            context.warn("UNREADABLE_MEDIA", block, "Có biểu đồ hoặc đối tượng chưa hỗ trợ, câu này sẽ không xuất được ra .docx.");
+          }
         }
       } else {
         element.removeAttributeNode(attribute);
@@ -279,7 +304,13 @@ function toRich(context: Context, slice: Slice): { block: RichBlock; digests: st
     if (atoms.length === 0) return undefined;
     node = document.createElementNS(W, "w:p");
     const pPr = child(block.node, "pPr");
-    if (pPr) node.appendChild(pPr.cloneNode(true));
+    if (pPr) {
+      const properties = pPr.cloneNode(true) as Element;
+      // A section break would drag headers and footers along.
+      const section = child(properties, "sectPr");
+      if (section) properties.removeChild(section);
+      node.appendChild(properties);
+    }
     text = atoms.map((a) => a.text).join("").trim();
     for (const atom of atoms) {
       if (atom.node?.namespaceURI === MATH) {
@@ -623,7 +654,7 @@ function readRels(pack: Package): Map<string, string | null> {
   return rels;
 }
 
-function parse(bytes: Uint8Array, name: string): ImportResult {
+function parse(bytes: Uint8Array, name: string): DocxImportResult {
   if (/\.(doc|docm|dotm)$/i.test(name)) throw new DocxError("UNKNOWN_FORMAT", "Chỉ nhận file .docx không có macro.");
   const pack = openPackage(bytes);
   const macro = () => new DocxError("UNKNOWN_FORMAT", "File có macro bị từ chối.");
@@ -639,7 +670,8 @@ function parse(bytes: Uint8Array, name: string): ImportResult {
   const context: Context = {
     pack,
     rels: readRels(pack),
-    digests: new Map(),
+    parts: new Map(),
+    bytes: new Map(),
     warn: (code, block, message, severity = "warning") => {
       const key = `${code} ${block.index} ${message}`;
       if (reported.has(key)) return;
@@ -664,7 +696,7 @@ function parse(bytes: Uint8Array, name: string): ImportResult {
   }
   if (!chosen) {
     if (!warnings.length) fileWarn("UNKNOWN_FORMAT", "Không tìm thấy câu hỏi nào dạng “Câu 1.”.");
-    return { questions: [], warnings };
+    return { questions: [], warnings, media: {} };
   }
 
   for (const [block, message] of tableProblems) context.warn("ANSWER_TABLE_MISMATCH", block, message);
@@ -674,15 +706,24 @@ function parse(bytes: Uint8Array, name: string): ImportResult {
 
   const seen = new Map<string, number>();
   const questions = chosen.drafts.flatMap((d) => build(context, d, table.get(d.number), name, seen) ?? []);
-  return { questions, warnings };
+  const media: Record<string, Uint8Array> = {};
+  for (const q of questions) {
+    for (const rich of [...q.stem, ...q.options.flatMap((o) => o.content), ...(q.explanation ?? [])]) {
+      for (const part of rich.media ?? []) {
+        const data = context.bytes.get(part);
+        if (data) media[part] = data;
+      }
+    }
+  }
+  return { questions, warnings, media };
 }
 
-export function importDocx(bytes: Uint8Array, name: string): ImportResult {
+export function importDocx(bytes: Uint8Array, name: string): DocxImportResult {
   try {
     return parse(bytes, name);
   } catch (error) {
     // Unexpected errors from a hostile file must not escape or leak details.
     const known = error instanceof DocxError ? error : unreadable();
-    return { questions: [], warnings: [{ code: known.code, severity: "error", locator: name, message: known.message }] };
+    return { questions: [], warnings: [{ code: known.code, severity: "error", locator: name, message: known.message }], media: {} };
   }
 }
