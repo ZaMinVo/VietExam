@@ -1,7 +1,10 @@
 // Lớp adapter nối trực tiếp @vietexam/core cho các hàm đã merge (importCsv, mixExam, exportExam, escapeCsvCell).
 // Các hàm đợt sau (importDocx, findDuplicates, search) tạm giữ stub theo đúng chữ ký ADR 0002 §2.
 
-export { MAX_CSV_BYTES, importCsv, type ImportResult } from "@vietexam/core/import/csv";
+import { MAX_CSV_BYTES } from "@vietexam/core/import/csv";
+
+export { MAX_CSV_BYTES };
+export { importCsv, type ImportResult } from "@vietexam/core/import/csv";
 export { escapeCsvCell } from "@vietexam/core/export/csv";
 export { exportExam } from "@vietexam/core/export/exam";
 export { mixExam, type MixResult } from "@vietexam/core/mix";
@@ -10,6 +13,12 @@ import type { DuplicatePair, ParseWarning, Question, SearchHit } from "@vietexam
 import type { ImportResult } from "@vietexam/core/import/csv";
 
 export const MAX_DOCX_BYTES = 20 * 1024 * 1024;
+
+/** Reads at most one byte past the limit, so an oversized file is rejected without loading it all. */
+export async function readImportBytes(file: Blob, isDocx: boolean): Promise<Uint8Array> {
+  const limit = isDocx ? MAX_DOCX_BYTES : MAX_CSV_BYTES;
+  return new Uint8Array(await file.slice(0, limit + 1).arrayBuffer());
+}
 
 export const SAMPLE_CSV_NAME = "de-mau-vat-ly-12.csv";
 

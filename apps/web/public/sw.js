@@ -1,5 +1,5 @@
 /* global self, caches, fetch, URL, Response */
-const CACHE_NAME = "vietexam-teacher-shell-v1";
+const CACHE_NAME = "vietexam-teacher-shell-v2";
 const PRECACHE_URLS = ["/", "/index.html"];
 
 function extractAssetUrls(html) {
@@ -48,6 +48,18 @@ self.addEventListener("fetch", (event) => {
   // Chỉ phục vụ tài nguyên cùng origin; không gọi mạng ra ngoài.
   if (url.origin !== self.location.origin) return;
 
+  // Chỉ cache vỏ ứng dụng. URL khác (API, relay, có query) có thể chứa dữ liệu học sinh.
+  if (request.mode === "navigate") {
+    event.respondWith(
+      caches
+        .match(request, { ignoreVary: true })
+        .then((cached) => cached || fetch(request))
+        .catch(() => caches.match("/index.html", { ignoreVary: true })),
+    );
+    return;
+  }
+  if (!url.pathname.startsWith("/assets/") || url.search) return;
+
   event.respondWith(
     caches.match(request, { ignoreVary: true }).then((cached) => {
       if (cached) return cached;
@@ -59,12 +71,7 @@ self.addEventListener("fetch", (event) => {
           }
           return response;
         })
-        .catch(() => {
-          if (request.mode === "navigate") {
-            return caches.match("/index.html", { ignoreVary: true });
-          }
-          return Response.error();
-        });
+        .catch(() => Response.error());
     }),
   );
 });
