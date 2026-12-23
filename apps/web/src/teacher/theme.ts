@@ -1,23 +1,25 @@
 import type { ThemeConfig } from "antd";
 
 /**
- * Token giao diện VietExam cho không gian giáo viên (khớp bảng màu sẵn có trong styles.css).
+ * Token giao diện VietExam — Hướng 3 "Giáo dục thân thiện" (nền kem ấm, nhấn xanh ngọc + hổ phách).
  * Không tải font hay CSS ngoài để giữ khả năng chạy ngoại tuyến hoàn toàn.
  */
 export const vietExamTheme: ThemeConfig = {
   token: {
-    colorPrimary: "#1d4e6f",
-    colorInfo: "#175cd3",
-    colorSuccess: "#067647",
-    colorWarning: "#b54708",
-    colorError: "#b42318",
-    colorTextBase: "#1b2430",
-    colorBgLayout: "#f5f4ef",
+    colorPrimary: "#0f766e",
+    colorInfo: "#0f766e",
+    colorSuccess: "#065f46",
+    colorWarning: "#b45309",
+    colorError: "#991b1b",
+    colorTextBase: "#1f2933",
+    colorTextSecondary: "#52606d",
+    colorBgLayout: "#faf6f0",
     colorBgContainer: "#ffffff",
-    colorBorder: "#dfdcd3",
-    colorBorderSecondary: "#e8e5dc",
+    colorBorder: "#e7e0d6",
+    colorBorderSecondary: "#efe9df",
     borderRadius: 10,
-    borderRadiusSM: 6,
+    borderRadiusLG: 16,
+    borderRadiusSM: 8,
     fontSize: 15,
     fontFamily:
       'system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif',
@@ -25,20 +27,22 @@ export const vietExamTheme: ThemeConfig = {
   components: {
     Layout: {
       headerBg: "#ffffff",
-      headerPadding: "0 20px",
-      headerHeight: 64,
-      siderBg: "#ffffff",
-      bodyBg: "#f5f4ef",
-      footerBg: "#f5f4ef",
-      footerPadding: "16px 24px",
+      headerPadding: "0 28px",
+      headerHeight: 60,
+      bodyBg: "#faf6f0",
+      footerBg: "#faf6f0",
+      footerPadding: "14px 28px",
     },
     Menu: {
       itemBorderRadius: 8,
       itemMarginInline: 8,
-      itemSelectedBg: "#e8f1f7",
-      itemSelectedColor: "#1d4e6f",
-      itemActiveBg: "#f0f5f8",
+      itemSelectedBg: "#e6f5f3",
+      itemSelectedColor: "#0f766e",
+      itemActiveBg: "#f0fdfa",
       activeBarBorderWidth: 0,
+    },
+    Card: {
+      borderRadiusLG: 16,
     },
   },
 };
