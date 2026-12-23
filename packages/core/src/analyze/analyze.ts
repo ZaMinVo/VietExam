@@ -6,6 +6,7 @@ import type {
   AnswerKey,
   AttemptEvent,
   AttemptReport,
+  ExamVariant,
   ItemFlag,
   ItemReport,
   Metric,
@@ -14,8 +15,14 @@ import type {
   Question,
   ReviewReason,
 } from "../schema";
+import { resolveKey, type VariantKey } from "./key";
 
 export interface AnalyzeOptions {
+  /**
+   * The mixed variants behind `answerKey`, used to turn its printed labels into option ids.
+   * Required when the key has more than one variant code; without it the bank's `correct` is used.
+   */
+  variants?: readonly ExamVariant[];
   /** Fewer students than this: counts only, no flags. */
   minStudents?: number;
   /** H^T below this marks an attempt for review. */
@@ -29,7 +36,7 @@ export interface AnalyzeOptions {
   lowPFactor?: number;
 }
 
-const DEFAULTS: Required<AnalyzeOptions> = {
+const DEFAULTS: Required<Omit<AnalyzeOptions, "variants">> = {
   minStudents: 20,
   // Only patterns that run against the class. A higher cut-off such as 0.22 marked a third of a
   // simulated class of 36; calibrate on real classes (ADR 0004).
@@ -108,6 +115,7 @@ function collect(
   events: readonly AttemptEvent[],
   answerKey: AnswerKey,
   questions: ReadonlyMap<string, Question>,
+  sheets: ReadonlyMap<string, VariantKey> | undefined,
   warnings: AnalysisWarning[],
 ): Attempt[] {
   const attempts = new Map<string, Attempt>();
@@ -123,6 +131,10 @@ function collect(
     }
     if (!Object.hasOwn(answerKey.variants, variant_code)) {
       warn("UNKNOWN_VARIANT", "Mã đề không có trong đáp án; bỏ qua câu trả lời.");
+      continue;
+    }
+    if (sheets && !sheets.get(variant_code)!.items.some((item) => item.question_id === question_id)) {
+      warn("UNKNOWN_QUESTION", "Câu hỏi không có trong mã đề này; bỏ qua câu trả lời.");
       continue;
     }
     let attempt = attempts.get(attempt_id);
@@ -156,18 +168,24 @@ export function analyze(
   const o = { ...DEFAULTS, ...opts };
   const warnings: AnalysisWarning[] = [];
   const questions = new Map(bank.map((q) => [q.id, q]));
-  const attempts = collect(events, answerKey, questions, warnings);
+  const resolved = o.variants ? resolveKey(answerKey, o.variants) : undefined;
+  if (!resolved && Object.keys(answerKey.variants).length > 1) {
+    throw new RangeError("analyze needs `variants` when the answer key has more than one variant");
+  }
+  const attempts = collect(events, answerKey, questions, resolved?.byCode, warnings);
+  // Every question collected is on a variant, so it has a resolved key.
+  const keyOf = (id: string): OptionId => (resolved ? resolved.correct.get(id)! : questions.get(id)!.correct[0]!);
   const ids = [...new Set(attempts.flatMap((a) => [...a.answers.keys()]))].sort(compare);
 
   // scores[student][question] is 1 for the recorded key, otherwise 0.
   const scores = attempts.map((a) =>
-    ids.map((id) => (a.answers.get(id)?.selected === questions.get(id)!.correct[0] ? 1 : 0)),
+    ids.map((id) => (a.answers.get(id)?.selected === keyOf(id) ? 1 : 0)),
   );
   const totals = scores.map(sum);
 
   const items = ids.map((question_id, i): ItemReport => {
     const question = questions.get(question_id)!;
-    const key = question.correct[0]!;
+    const key = keyOf(question_id);
     const counts = new Map<OptionId, number>(question.options.map((option) => [option.id, 0]));
     for (const attempt of attempts) {
       const selected = attempt.answers.get(question_id)?.selected;
@@ -221,7 +239,7 @@ export function analyze(
     if (over.length > 0) {
       flags.push({
         code: "DISTRACTOR_OVER_KEY",
-        reason: `Phương án ${over.map((option) => option.id).join(", ")} được chọn nhiều hơn đáp án ${key}; nên kiểm tra đáp án.`,
+        reason: `Phương án ${over.map((option) => option.id).join(", ")} được chọn nhiều hơn đáp án ${key} (ký hiệu theo ngân hàng đề); nên kiểm tra đáp án.`,
       });
     }
     return report;
