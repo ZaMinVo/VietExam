@@ -57,3 +57,5 @@ Schema có `type: "single" | "true_false" | "short"` nhưng MVP chỉ chấp nh�
 ## Thư viện mới cần duyệt
 
 `typescript`, `vite`, `react`, `react-dom`, `vitest`, `@playwright/test`, `idb`, `papaparse` (đọc CSV), `fflate` (giải nén `.docx` có giới hạn dung lượng), `@xmldom/xmldom` (đọc OOXML trong Node khi kiểm thử), `qrcode-generator`. Thêm thư viện ngoài danh sách này phải hỏi lại.
+
+Bổ sung 23/12/2026: Kestrel đã thêm `eslint`, `@eslint/js`, `typescript-eslint` (chỉ devDependencies, phục vụ lint trong CI) ở bước 0.1 **trước khi hỏi**; **chờ ZaMin xác nhận**. TypeScript ghim 6.0.3 vì `typescript-eslint` chưa hỗ trợ 7.x. Đề xuất cho M2, **chưa duyệt**: `@vitest/browser-playwright` để chạy test core trên Chromium/WebKit trong CI.

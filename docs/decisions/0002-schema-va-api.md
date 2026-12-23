@@ -15,7 +15,7 @@ interface Question {
   id: QuestionId;
   type: "single" | "true_false" | "short";      // MVP: chỉ "single"
   stem: RichBlock[];
-  options: { id: OptionId; content: RichBlock[] }[];   // 2–6 phương án
+  options: { id: OptionId; content: RichBlock[] }[];   // schema cho 2–6; importDocx MVP chỉ nhận đúng 4 (khác 4 → OPTION_COUNT)
   correct: OptionId[];                           // MVP: đúng 1 phần tử
   keep_option_order: boolean;                    // true: không đảo (ngày tháng, "Tất cả đều đúng")
   topic: string; tags: string[];
@@ -23,10 +23,25 @@ interface Question {
   simhash: string;                               // 16 ký tự hex
   low_confidence_hash: boolean;
   has_media: boolean;
+  has_ole_equation: boolean;                     // có MathType/Equation OLE giữ dạng khối mờ
+  explanation?: RichBlock[];                     // lời giải (tùy chọn), không ảnh hưởng chấm điểm
 }
 
 interface ParseWarning { code: "BAD_ROW" | "MISSING_ANSWER" | "UNSUPPORTED_TYPE" | "UNREADABLE_MEDIA"
-  | "FILE_TOO_LARGE" | "ZIP_BOMB" | "UNKNOWN_FORMAT"; locator: string; message: string }
+  | "FILE_TOO_LARGE" | "ZIP_BOMB" | "UNKNOWN_FORMAT"
+  // mã cho .docx (xem docs/research/docx-mau-de.md, mục 3–4):
+  | "OPTION_COUNT"             // không đúng 4 phương án A–D
+  | "NUMBERING_GAP"            // số câu trùng hoặc nhảy
+  | "AUTO_NUMBERING"           // đánh số tự động w:numPr
+  | "UNSUPPORTED_SECTION"      // gặp PHẦN II/III, TỰ LUẬN… → dừng nhận câu
+  | "UNSUPPORTED_ANSWER_MARK"  // đáp án đánh dấu kiểu khác gạch chân/bảng ĐÁP ÁN (highlight, in đậm, màu…)
+  | "ANSWER_TABLE_MISMATCH"    // bảng đáp án có số câu không có trong đề, hoặc mâu thuẫn gạch chân
+  | "FLOATING_MEDIA"           // ảnh floating/textbox, không gắn chắc được với câu
+  | "OLE_OBJECT"               // OLE không phải công thức (ChemDraw, Visio…): mức thông tin
+  | "DUPLICATE_EXAM_COPY"      // đề lặp lại trong phần đáp án, đã dùng bản có gạch chân
+  | "MULTIPLE_VARIANTS";       // nhiều mã đề trong một file, chưa hỗ trợ
+  severity: "info" | "warning" | "error";   // error = từ chối cả file
+  locator: string; message: string }
 
 interface DuplicatePair { a: QuestionId; b: QuestionId; method: "simhash"; distance: number;
   low_confidence: boolean; decision: "pending" | "keep_both" | "drop_a" | "drop_b" }
@@ -56,13 +71,14 @@ interface AttemptSnapshot { attempt_id: string; seq: number; submitted: boolean;
 
 Báo cáo phân tích (`AnalysisReport`) có `items[]`, `attempts[]`, `warnings[]`. Mọi chỉ số đều có dạng
 `{ value: number | null; reason_if_null?: "INSUFFICIENT_N" | "ZERO_VARIANCE" | "NO_TIMING" }` — **không bao giờ trả `NaN`**.
+Kiểu phần tử của `items[]`, `attempts[]`, `warnings[]` **chưa chốt** (tạm `unknown[]`); Ada chốt trước bước 3.1 và trước khi Pixel làm màn báo cáo.
 
 ## 2. API của lõi (gọi trực tiếp trong trình duyệt, không qua mạng)
 
 | Hàm | Vào | Ra |
 | --- | --- | --- |
 | `importCsv(bytes, name)` | `Uint8Array` ≤ 10 MB | `{ questions, warnings }` |
-| `importDocx(bytes, name)` | `Uint8Array` ≤ 10 MB, giải nén ≤ 50 MB, ≤ 2.000 mục | `{ questions, warnings }` |
+| `importDocx(bytes, name)` | `Uint8Array` ≤ 20 MB, giải nén ≤ 100 MB, ≤ 2.000 mục; từ chối `.doc`/`.docm`/có macro | `{ questions, warnings }` |
 | `findDuplicates(questions, { maxHamming=3 })` | | `DuplicatePair[]`, sắp theo `(distance, a, b)` |
 | `buildIndex(questions)` / `search(index, query, { topic? })` | | `SearchHit[]`, hòa điểm xếp theo `question_id` |
 | `mixExam(bank, MixConfig)` | | `{ variants: ExamVariant[], answerKey }`, tất định theo `seed` |
@@ -95,3 +111,7 @@ Giáo viên xác thực bằng `Authorization: Bearer <teacher_token>`. Giới h
 - Cờ câu nghi lỗi, mỗi cờ có lý do bằng lời: `p < 1,25/k` (k = số phương án; bằng 0,25 khi k = 5, 0,3125 khi k = 4) · `r_pb` hiệu chỉnh (item-rest) < 0 · một phương án sai được chọn nhiều hơn đáp án.
 - Cờ bài làm "cần xem lại": H^T thấp (cần ≥ 20 học sinh và ≥ 10 câu) hoặc ≥ 30% câu có thời gian < 10% thời gian trung bình của câu đó. Không dùng chữ "gian lận".
 - Cột phương sai 0 → bỏ qua kèm cảnh báo `ZERO_VARIANCE`.
+
+## Sửa đổi
+
+- **23/12/2026 (Ada), sau PR #1 của Lin:** `.docx` tối đa 20 MB (đề nhiều MathType có ảnh WMF lớn; CSV giữ 10 MB), giải nén ≤ 100 MB. Schema giữ 2–6 phương án, importer `.docx` MVP chỉ nhận đúng 4. Thêm `has_ole_equation`, `explanation?`, `ParseWarning.severity` và các mã cảnh báo `.docx`. Tên `Metric`/`NullReason` và `createRng(seed)` (`nextUint32`, `nextInt`, seed chuẩn hóa NFC) được chấp nhận vào hợp đồng.
