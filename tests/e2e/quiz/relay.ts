@@ -1,0 +1,93 @@
+// Chạy relay thật (apps/relay) thành tiến trình riêng và gọi API /v1 như máy giáo viên.
+import { execFileSync, spawn } from "node:child_process";
+import { mkdtempSync, rmSync } from "node:fs";
+import { createServer } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+export interface Reply {
+  status: number;
+  json: () => Promise<unknown>;
+  body: { getReader: () => { read: () => Promise<{ value?: Uint8Array; done: boolean }>; cancel: () => Promise<void> } };
+}
+declare const fetch: (url: string, init?: object) => Promise<Reply>;
+declare const process: { execPath: string };
+declare const setTimeout: (run: () => void, ms: number) => unknown;
+declare const URL: new (path: string, base: string) => object;
+declare const TextDecoder: new () => { decode: (b?: Uint8Array) => string };
+
+export const sleep = (ms: number) => new Promise<void>((resolve) => void setTimeout(() => resolve(), ms));
+
+async function freePort(): Promise<number> {
+  const server = createServer();
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const address = server.address();
+  await new Promise<void>((resolve) => server.close(resolve));
+  if (!address || typeof address === "string") throw new Error("không lấy được cổng trống");
+  return address.port;
+}
+
+export async function startRelayProcess(env: Record<string, string> = {}) {
+  const port = await freePort();
+  const dir = mkdtempSync(join(tmpdir(), "quiz-relay-"));
+  const child = spawn(process.execPath, [fileURLToPath(new URL("../../../apps/relay/src/main.ts", import.meta.url))], {
+    env: { ...env, PORT: String(port), HOST: "127.0.0.1", RELAY_DB: join(dir, "relay.sqlite") },
+    stdio: "inherit",
+  });
+  const url = `http://127.0.0.1:${port}`;
+  const stop = async () => {
+    if (child.exitCode === null) {
+      const exited = new Promise<void>((resolve) => child.once("exit", resolve));
+      child.kill("SIGTERM");
+      await exited;
+    }
+    rmSync(dir, { recursive: true, force: true });
+  };
+  for (let i = 0; ; i++) {
+    if (child.exitCode !== null || i === 200) {
+      await stop();
+      throw new Error("relay không khởi động được");
+    }
+    try {
+      await fetch(`${url}/v1/sessions`);
+      break;
+    } catch {
+      await sleep(50);
+    }
+  }
+  const rssKiB = () => Number(execFileSync("ps", ["-o", "rss=", "-p", String(child.pid)], { encoding: "utf8" }).trim());
+  return { url, rssKiB, stop };
+}
+
+export interface Session {
+  session_id: string;
+  teacher_token: string;
+}
+export interface Pulled {
+  attempt_id: string;
+  seq: number;
+  submitted: boolean;
+  ciphertext: string;
+}
+
+export async function createSession(relayUrl: string, examCiphertext: string): Promise<Session> {
+  const res = await fetch(`${relayUrl}/v1/sessions`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ exam_ciphertext: examCiphertext, ends_at: new Date(Date.now() + 3_600_000).toISOString() }),
+  });
+  if (res.status !== 200) throw new Error(`tạo phiên: HTTP ${res.status}`);
+  return (await res.json()) as Session;
+}
+
+export const teacherHeaders = (s: Session) => ({ authorization: `Bearer ${s.teacher_token}` });
+
+/** Sự kiện đầu tiên của luồng đếm trực tiếp. */
+export async function liveCounts(relayUrl: string, s: Session): Promise<{ joined: number; submitted: number }> {
+  const res = await fetch(`${relayUrl}/v1/sessions/${s.session_id}/live`, { headers: teacherHeaders(s) });
+  const reader = res.body.getReader();
+  const { value } = await reader.read();
+  await reader.cancel();
+  return JSON.parse(new TextDecoder().decode(value).replace(/^data: /, "")) as { joined: number; submitted: number };
+}
