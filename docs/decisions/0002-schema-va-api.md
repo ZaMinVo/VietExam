@@ -122,3 +122,12 @@ Giáo viên xác thực bằng `Authorization: Bearer <teacher_token>`. Giới h
 - **Tìm kiếm:** BM25, phân biệt dấu ("song" không khớp "sóng"). Query rỗng kèm chủ đề thì liệt kê cả chủ đề.
 - **Xuất CSV:** ngoài ký tự đầu ô, phần sau `;`, tab, xuống dòng bắt đầu bằng `= + - @` cũng được thêm `'` (chặn Excel tách ô theo `;`). Ví dụ `(x; -y)` → `(x; '-y)`.
 - **Còn mở:** `importPaperAnswers` cần thêm `variants` (chốt trước bước 3.2); `index.html` lấy cache trước nên bản mới không tới người dùng cũ (xử lý trước release).
+- **Cập nhật:** `index.html` network-first đã xử lý ở PR #11 (người dùng bản cũ cần tải lại hai lần; chưa có timeout khi mạng chập chờn).
+
+### 2026-12-23 — bước 1.5 nhập `.docx` (PR #13, đã merge, `b9441cf`)
+- **Thư viện:** `fflate` 0.8.4 và `@xmldom/xmldom` 0.9.12 (ADR 0001). `@xmldom/xmldom` được dùng cả lúc chạy, không chỉ khi kiểm thử, để core không phụ thuộc DOM. Ada chấp nhận.
+- **Giới hạn:** tệp ≤ 20 MB, giải nén ≤ 100 MB (đếm theo dữ liệu giải nén thật), ≤ 2.000 mục; mỗi phần XML ≤ 20 MB, lồng ≤ 200 cấp, ≤ 600.000 thẻ+thuộc tính, ≤ 200 tiền tố namespace; ≤ 30 dấu tổ hợp liền nhau. Từ chối macro, `.doc`/`.docm`, DTD, đường dẫn bất thường; không mở liên kết ngoài; zip lồng zip không mở. OOXML giữ lại bị gỡ mã trường (DDE) và địa chỉ VML.
+- **MathType:** phát `OLE_OBJECT` mức `info` và đặt `has_ole_equation`. Mã này nay áp dụng cho cả công thức, không chỉ OLE khác.
+- Phương án kiểu "Cả A và B" tự đặt `keep_option_order`.
+- **Mở, chốt trước xuất `.docx` hoặc hiện hình:** kết quả nhập mới có tên tệp trong `media`, chưa có nội dung. Đề xuất thêm `media: Record<tên, bytes>`.
+- **Chưa kiểm:** file Word thật, MathType thật; so trùng chỉ xét phần chữ nên câu chỉ khác công thức có thể bị báo trùng. Tệp sát giới hạn có thể tốn tới ~1 GB bộ nhớ: web phải chạy `importDocx` trong Web Worker và đọc tối đa 20 MB + 1 byte.
