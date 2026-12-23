@@ -22,6 +22,9 @@ export interface Attempt {
 const SCHEMA = `
   PRAGMA foreign_keys = ON;
   PRAGMA secure_delete = ON;
+  -- WAL avoids creating/fsyncing/unlinking a rollback journal on every PUT while keeping synchronous=FULL.
+  -- Deletions/sweeps call checkpoint() (TRUNCATE) so removed ciphertext does not linger in the -wal file.
+  PRAGMA journal_mode = WAL;
   CREATE TABLE IF NOT EXISTS sessions (
     id TEXT PRIMARY KEY, teacher_hash TEXT NOT NULL, exam TEXT NOT NULL, reveal TEXT,
     ends_at INTEGER NOT NULL, expires_at INTEGER NOT NULL, closed INTEGER NOT NULL DEFAULT 0,
@@ -42,8 +45,22 @@ const SCHEMA = `
 export function openStore(path: string) {
   const db = new DatabaseSync(path);
   db.exec(SCHEMA);
-  const one = <T>(sql: string, ...values: (string | number)[]) => db.prepare(sql).get(...values) as T | undefined;
-  const run = (sql: string, ...values: (string | number | null)[]) => Number(db.prepare(sql).run(...values).changes);
+  const stmts = {
+    insertSession: db.prepare("INSERT INTO sessions (id, teacher_hash, exam, ends_at, expires_at) VALUES (?, ?, ?, ?, ?)"),
+    session: db.prepare("SELECT * FROM sessions WHERE id = ?"),
+    sessionCount: db.prepare("SELECT count(*) AS n FROM sessions"),
+    seen: db.prepare("SELECT seq FROM seen WHERE session_id = ? AND attempt_id = ?"),
+    counts: db.prepare("SELECT count(*) AS joined, coalesce(sum(submitted), 0) AS submitted FROM seen WHERE session_id = ?"),
+    bumpRev: db.prepare("UPDATE sessions SET rev = rev + 1 WHERE id = ? RETURNING rev"),
+    putAttempt: db.prepare("INSERT OR REPLACE INTO attempts VALUES (?, ?, ?, ?, ?, ?)"),
+    putSeen: db.prepare("INSERT OR REPLACE INTO seen VALUES (?, ?, ?, ?)"),
+    list: db.prepare("SELECT attempt_id, seq, submitted, ciphertext, rev FROM attempts WHERE session_id = ? AND rev > ? ORDER BY rev"),
+    ack: db.prepare("DELETE FROM attempts WHERE session_id = ? AND attempt_id = ? AND submitted = 1 AND seq <= ?"),
+    reveal: db.prepare("UPDATE sessions SET reveal = ? WHERE id = ?"),
+    closeSession: db.prepare("UPDATE sessions SET closed = 1 WHERE id = ?"),
+    remove: db.prepare("DELETE FROM sessions WHERE id = ?"),
+    expired: db.prepare("SELECT id FROM sessions WHERE expires_at <= ?"),
+  };
   const transaction = <T>(work: () => T): T => {
     db.exec("BEGIN IMMEDIATE");
     try {
@@ -55,58 +72,46 @@ export function openStore(path: string) {
       throw error;
     }
   };
+  const checkpoint = () => void db.exec("PRAGMA wal_checkpoint(TRUNCATE)");
 
   return {
     create(s: Pick<Session, "id" | "teacher_hash" | "exam" | "ends_at" | "expires_at">) {
-      run(
-        "INSERT INTO sessions (id, teacher_hash, exam, ends_at, expires_at) VALUES (?, ?, ?, ?, ?)",
-        s.id, s.teacher_hash, s.exam, s.ends_at, s.expires_at,
-      );
+      stmts.insertSession.run(s.id, s.teacher_hash, s.exam, s.ends_at, s.expires_at);
     },
-    session: (id: string) => one<Session>("SELECT * FROM sessions WHERE id = ?", id),
-    sessionCount: () => one<{ n: number }>("SELECT count(*) AS n FROM sessions")!.n,
-    seen: (session: string, attempt: string) =>
-      one<{ seq: number }>("SELECT seq FROM seen WHERE session_id = ? AND attempt_id = ?", session, attempt),
-    counts: (session: string) =>
-      one<{ joined: number; submitted: number }>(
-        "SELECT count(*) AS joined, coalesce(sum(submitted), 0) AS submitted FROM seen WHERE session_id = ?",
-        session,
-      )!,
+    session: (id: string) => stmts.session.get(id) as Session | undefined,
+    sessionCount: () => (stmts.sessionCount.get() as { n: number }).n,
+    seen: (session: string, attempt: string) => stmts.seen.get(session, attempt) as { seq: number } | undefined,
+    counts: (session: string) => stmts.counts.get(session) as { joined: number; submitted: number },
     /** The caller has checked that `seq` is newer than the stored one. */
     put(session: string, a: Attempt) {
       transaction(() => {
-        run("UPDATE sessions SET rev = rev + 1 WHERE id = ?", session);
-        const { rev } = one<{ rev: number }>("SELECT rev FROM sessions WHERE id = ?", session)!;
-        run(
-          "INSERT OR REPLACE INTO attempts VALUES (?, ?, ?, ?, ?, ?)",
-          session, a.attempt_id, a.seq, Number(a.submitted), a.ciphertext, rev,
-        );
-        run("INSERT OR REPLACE INTO seen VALUES (?, ?, ?, ?)", session, a.attempt_id, a.seq, Number(a.submitted));
+        const { rev } = stmts.bumpRev.get(session) as { rev: number };
+        stmts.putAttempt.run(session, a.attempt_id, a.seq, Number(a.submitted), a.ciphertext, rev);
+        stmts.putSeen.run(session, a.attempt_id, a.seq, Number(a.submitted));
       });
     },
     list(session: string, after: number): { items: Attempt[]; cursor: number } {
-      const rows = db
-        .prepare("SELECT attempt_id, seq, submitted, ciphertext, rev FROM attempts WHERE session_id = ? AND rev > ? ORDER BY rev")
-        .all(session, after) as (Omit<Attempt, "submitted"> & { submitted: number; rev: number })[];
+      const rows = stmts.list.all(session, after) as (Omit<Attempt, "submitted"> & { submitted: number; rev: number })[];
       return {
         items: rows.map(({ attempt_id, seq, submitted, ciphertext }) => ({ attempt_id, seq, submitted: !!submitted, ciphertext })),
         cursor: rows.at(-1)?.rev ?? after,
       };
     },
-    ack: (session: string, acked: readonly { attempt_id: string; seq: number }[]) =>
-      transaction(() =>
-        acked.reduce(
-          (deleted, a) =>
-            deleted +
-            run("DELETE FROM attempts WHERE session_id = ? AND attempt_id = ? AND submitted = 1 AND seq <= ?", session, a.attempt_id, a.seq),
-          0,
-        ),
-      ),
-    reveal: (session: string, reveal: string) => void run("UPDATE sessions SET reveal = ? WHERE id = ?", reveal, session),
-    closeSession: (session: string) => void run("UPDATE sessions SET closed = 1 WHERE id = ?", session),
-    remove: (session: string) => void run("DELETE FROM sessions WHERE id = ?", session),
-    expired: (now: number) =>
-      (db.prepare("SELECT id FROM sessions WHERE expires_at <= ?").all(now) as { id: string }[]).map((r) => r.id),
-    close: () => db.close(),
+    ack(session: string, acked: readonly { attempt_id: string; seq: number }[]) {
+      const deleted = transaction(() =>
+        acked.reduce((sum, a) => sum + Number(stmts.ack.run(session, a.attempt_id, a.seq).changes), 0),
+      );
+      if (deleted > 0) checkpoint();
+      return deleted;
+    },
+    reveal: (session: string, reveal: string) => void stmts.reveal.run(reveal, session),
+    closeSession: (session: string) => void stmts.closeSession.run(session),
+    remove: (session: string) => void stmts.remove.run(session),
+    expired: (now: number) => (stmts.expired.all(now) as { id: string }[]).map((r) => r.id),
+    checkpoint,
+    close() {
+      checkpoint();
+      db.close();
+    },
   };
 }

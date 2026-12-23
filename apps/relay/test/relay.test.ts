@@ -218,6 +218,7 @@ describe("relay: security boundaries", () => {
         const student = idx + 1;
         const exam = await call("GET", `/sessions/${s.session_id}`, undefined, undefined, nat);
         statuses.push(exam.status);
+        await exam.json();
         for (let seq = 1; seq <= 25; seq++) {
           const res = await call(
             "PUT",
@@ -227,6 +228,7 @@ describe("relay: security boundaries", () => {
             nat,
           );
           statuses.push(res.status);
+          await res.json();
         }
       }),
     );
