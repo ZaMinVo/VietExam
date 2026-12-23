@@ -1,20 +1,52 @@
 import { describe, expect, it } from "vitest";
+import type { Question } from "@vietexam/core/schema";
 import {
   MAX_CSV_BYTES,
   SAMPLE_CSV_NAME,
   SAMPLE_CSV_TEXT,
+  buildIndex,
   escapeCsvCell,
   exportExam,
+  findDuplicates,
   importCsv,
   mixExam,
+  search,
 } from "../src/teacher/coreAdapter";
 
+function makeSyntheticQuestions(count: number): Question[] {
+  const topics = ["Dao động cơ", "Sóng cơ", "Điện xoay chiều", "Quang học", "Vật lý hạt nhân"];
+  return Array.from({ length: count }, (_, i) => {
+    const topic = topics[i % topics.length] ?? "Dao động cơ";
+    const stem = `Câu hỏi mẫu số ${i + 1} thuộc chủ đề ${topic} có giá trị đo bằng ${(i * 7) % 100} đơn vị.`;
+    return {
+      id: `syn_${i + 1}`,
+      type: "single",
+      stem: [{ kind: "text", text: stem }],
+      options: [
+        { id: "A", content: [{ kind: "text", text: `Giá trị ${i + 1}` }] },
+        { id: "B", content: [{ kind: "text", text: `Giá trị ${i + 2}` }] },
+        { id: "C", content: [{ kind: "text", text: `Giá trị ${i + 3}` }] },
+        { id: "D", content: [{ kind: "text", text: `Giá trị ${i + 4}` }] },
+      ],
+      correct: ["A"],
+      keep_option_order: false,
+      topic,
+      tags: ["benchmark"],
+      source: { file: "synthetic.csv", locator: `row ${i + 2}` },
+      simhash: "0000000000000000",
+      low_confidence_hash: false,
+      has_media: false,
+      has_ole_equation: false,
+    };
+  });
+}
+
 describe("coreAdapter (@vietexam/core)", () => {
-  it("nhập dữ liệu mẫu trả về câu hợp lệ và các cảnh báo có severity + locator", () => {
+  it("nhập dữ liệu mẫu trả về 10 câu hợp lệ và các cảnh báo có severity + locator", () => {
     const bytes = new TextEncoder().encode(SAMPLE_CSV_TEXT);
     const result = importCsv(bytes, SAMPLE_CSV_NAME);
 
-    expect(result.questions.length).toBe(9);
+    expect(result.questions.length).toBe(10);
     expect(result.warnings.length).toBe(4);
 
     const codes = result.warnings.map((w) => w.code);
@@ -111,5 +143,41 @@ describe("coreAdapter (@vietexam/core)", () => {
     expect(text).toContain(`"'=1+1"`);
     expect(text).toContain(`"'=A"`);
     expect(text).not.toContain("correct_label");
+  });
+
+  it("findDuplicates phát hiện cặp gần trùng trong dữ liệu mẫu ở ngưỡng mặc định 3", () => {
+    const { questions } = importCsv(new TextEncoder().encode(SAMPLE_CSV_TEXT), SAMPLE_CSV_NAME);
+    const pairs = findDuplicates(questions, { maxHamming: 3 });
+
+    expect(pairs.length).toBeGreaterThanOrEqual(1);
+    expect(pairs[0]?.distance).toBe(0);
+    expect(pairs[0]?.method).toBe("simhash");
+    expect(pairs[0]?.decision).toBe("pending");
+  });
+
+  it("buildIndex và search phân biệt dấu tiếng Việt và lọc theo chủ đề", () => {
+    const { questions } = importCsv(new TextEncoder().encode(SAMPLE_CSV_TEXT), SAMPLE_CSV_NAME);
+    const index = buildIndex(questions);
+
+    const accented = search(index, "sóng");
+    const unaccented = search(index, "song");
+    expect(accented.length).toBeGreaterThanOrEqual(1);
+    expect(unaccented.length).toBe(0);
+
+    const byTopic = search(index, "", { topic: "Quang học" });
+    expect(byTopic.length).toBe(2);
+  });
+
+  it("đo thời gian findDuplicates trên kho giả 2.000 câu", () => {
+    const bank = makeSyntheticQuestions(2000);
+    const started = performance.now();
+    const pairs = findDuplicates(bank, { maxHamming: 3 });
+    const elapsedMs = performance.now() - started;
+
+    console.log(
+      `[bench] findDuplicates(2000 câu, maxHamming=3): ${elapsedMs.toFixed(1)} ms, pairs=${pairs.length}`,
+    );
+    expect(elapsedMs).toBeGreaterThanOrEqual(0);
+    expect(Array.isArray(pairs)).toBe(true);
   });
 });

@@ -24,7 +24,7 @@ test.describe("Luồng giáo viên VietExam (offline-first)", () => {
 
     // 1. Nhập dữ liệu mẫu
     await page.getByRole("button", { name: "Nhập dữ liệu mẫu" }).click();
-    await expect(page.getByText(/Đã nhập 9 câu từ de-mau-vat-ly-12\.csv/)).toBeVisible();
+    await expect(page.getByText(/Đã nhập 10 câu từ de-mau-vat-ly-12\.csv/)).toBeVisible();
 
     if (SCREENSHOT_DIR) {
       await page.screenshot({ path: `${SCREENSHOT_DIR}/01-import-desktop.png`, fullPage: true });
@@ -43,14 +43,28 @@ test.describe("Luồng giáo viên VietExam (offline-first)", () => {
       await page.screenshot({ path: `${SCREENSHOT_DIR}/02-warnings-desktop.png`, fullPage: true });
     }
 
-    // 3. Xem kho câu hỏi và xác nhận IndexedDB giữ dữ liệu sau reload
+    // 3. Xem kho câu hỏi, tìm kiếm phân biệt dấu và xác nhận IndexedDB giữ dữ liệu
     await page.getByRole("button", { name: /^Kho câu hỏi/ }).click();
     await expect(page.getByRole("heading", { name: "Kho câu hỏi" })).toBeVisible();
-    await expect(page.getByText("Hiển thị 9 / 9 câu")).toBeVisible();
+    await expect(page.getByText("Hiển thị 10 / 10 câu")).toBeVisible();
+
+    const searchInput = page.getByLabel("Tìm kiếm (BM25)");
+    await searchInput.fill("sóng");
+    await expect(page.getByText(/Bước sóng λ/)).toBeVisible();
+    await searchInput.fill("song");
+    await expect(page.getByText("Không tìm thấy câu hỏi phù hợp")).toBeVisible();
+    await page.getByRole("button", { name: "Xóa bộ lọc" }).click();
+    await expect(page.getByText("Hiển thị 10 / 10 câu")).toBeVisible();
 
     if (SCREENSHOT_DIR) {
       await page.screenshot({ path: `${SCREENSHOT_DIR}/03-bank-desktop.png`, fullPage: true });
     }
+
+    // 3b. Duyệt câu gần trùng (SimHash)
+    await page.getByRole("button", { name: /^Trùng lặp/ }).click();
+    await expect(page.getByRole("heading", { name: "Duyệt câu gần trùng" })).toBeVisible();
+    await expect(page.getByTestId("duplicate-pair").first()).toBeVisible();
+    await expect(page.getByText("Khoảng cách Hamming: 0")).toBeVisible();
 
     // 4. Cấu hình trộn đề và kiểm tra kết quả tất định
     await page.getByRole("button", { name: "Cấu hình trộn đề" }).first().click();
@@ -77,7 +91,7 @@ test.describe("Luồng giáo viên VietExam (offline-first)", () => {
     // 5. Chụp màn hình nhỏ (390×844)
     await page.setViewportSize({ width: 390, height: 844 });
     await page.getByRole("button", { name: /^Kho câu hỏi/ }).click();
-    await expect(page.getByText("Hiển thị 9 / 9 câu")).toBeVisible();
+    await expect(page.getByText("Hiển thị 10 / 10 câu")).toBeVisible();
     if (SCREENSHOT_DIR) {
       await page.screenshot({ path: `${SCREENSHOT_DIR}/05-bank-mobile.png`, fullPage: true });
     }
@@ -95,7 +109,7 @@ test.describe("Luồng giáo viên VietExam (offline-first)", () => {
     await page.reload();
     await expect(page.getByRole("heading", { name: "Nhập tệp đề thi" })).toBeVisible();
     await page.getByRole("button", { name: /^Kho câu hỏi/ }).click();
-    await expect(page.getByText("Hiển thị 9 / 9 câu")).toBeVisible();
+    await expect(page.getByText("Hiển thị 10 / 10 câu")).toBeVisible();
 
     await page.getByRole("button", { name: "Cấu hình trộn đề" }).first().click();
     await page.getByRole("button", { name: "Trộn đề thử" }).click();

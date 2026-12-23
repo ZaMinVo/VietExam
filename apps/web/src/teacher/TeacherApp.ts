@@ -17,11 +17,12 @@ import {
   type StoredWarning,
 } from "./storage";
 import { BankView } from "./components/BankView";
+import { DuplicatesView } from "./components/DuplicatesView";
 import { ImportView } from "./components/ImportView";
 import { MixView } from "./components/MixView";
 import { WarningsView } from "./components/WarningsView";
 
-type TabId = "import" | "warnings" | "bank" | "mix";
+type TabId = "import" | "warnings" | "bank" | "duplicates" | "mix";
 
 const DEFAULT_MIX_CONFIG: MixConfig = {
   variant_count: 2,
@@ -222,6 +223,7 @@ export function TeacherApp() {
       badgeClass: hasErrorWarnings ? "count-badge count-badge-error" : warnings.length > 0 ? "count-badge count-badge-warning" : "count-badge",
     },
     { id: "bank", label: "Kho câu hỏi", count: questions.length, badgeClass: "count-badge" },
+    { id: "duplicates", label: "Trùng lặp" },
     { id: "mix", label: "Cấu hình trộn đề" },
   ];
 
@@ -311,7 +313,15 @@ export function TeacherApp() {
             onDeleteQuestion: handleDeleteQuestion,
             onClearBank: handleClearBank,
             onGoToImport: () => setActiveTab("import"),
+            onGoToDuplicates: () => setActiveTab("duplicates"),
             onGoToMix: () => setActiveTab("mix"),
+          })
+        : null,
+      activeTab === "duplicates"
+        ? h(DuplicatesView, {
+            questions,
+            onDeleteQuestion: handleDeleteQuestion,
+            onGoToImport: () => setActiveTab("import"),
           })
         : null,
       activeTab === "mix"
@@ -331,7 +341,7 @@ export function TeacherApp() {
         "div",
         { className: "footer-inner" },
         h("span", null, "VietExam MVP (M1 bước 1.7) · Không gọi mạng ra ngoài."),
-        h("span", null, "Đã nối @vietexam/core cho nhập CSV, trộn đề và xuất CSV."),
+        h("span", null, "Đã nối @vietexam/core cho nhập CSV, trộn đề, xuất CSV, tìm kiếm BM25 và phát hiện trùng SimHash."),
       ),
     ),
   );
