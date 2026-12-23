@@ -36,8 +36,9 @@ import { ImportView } from "./components/ImportView";
 import { MixView } from "./components/MixView";
 import { WarningsView } from "./components/WarningsView";
 import { LiveView } from "./live/LiveView";
+import { ReportView } from "./report/ReportView";
 
-type TabId = "import" | "warnings" | "bank" | "duplicates" | "mix" | "live";
+type TabId = "import" | "warnings" | "bank" | "duplicates" | "mix" | "live" | "report";
 
 const DEFAULT_MIX_CONFIG: MixConfig = {
   variant_count: 2,
@@ -312,6 +313,7 @@ export function TeacherApp() {
     { id: "duplicates", label: "Trùng lặp" },
     { id: "mix", label: "Cấu hình trộn đề" },
     { id: "live", label: "Trực tiếp" },
+    { id: "report", label: "Báo cáo" },
   ];
 
   return h(
@@ -430,6 +432,13 @@ export function TeacherApp() {
         : null,
       activeTab === "live"
         ? h(LiveView, {
+            questions,
+            mixResult,
+            onGoToImport: () => setActiveTab("import"),
+          })
+        : null,
+      activeTab === "report"
+        ? h(ReportView, {
             questions,
             mixResult,
             onGoToImport: () => setActiveTab("import"),
