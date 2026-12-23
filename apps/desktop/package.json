@@ -1,0 +1,25 @@
+{
+  "name": "@vietexam/desktop",
+  "productName": "VietExam",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Vỏ desktop (Electron) cho VietExam",
+  "author": "VietExam",
+  "main": "dist/main.js",
+  "scripts": {
+    "build": "npm --prefix ../web run build && tsc -p tsconfig.build.json",
+    "start": "npm run build && electron .",
+    "pack:mac": "npm run build && electron-builder --config electron-builder.yml --mac dir --arm64 --publish never",
+    "dist:mas": "npm run build && electron-builder --config electron-builder.yml --mac mas --universal --publish never",
+    "dist:mac": "npm run build && electron-builder --config electron-builder.yml --mac dmg zip --arm64 --publish never",
+    "dist:win": "npm run build && electron-builder --config electron-builder.yml --win nsis --x64 --publish never",
+    "dist:linux": "npm run build && electron-builder --config electron-builder.yml --linux AppImage --x64 --publish never",
+    "test:e2e": "npm run build && playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.59.0",
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0"
+  }
+}

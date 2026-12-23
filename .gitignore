@@ -20,3 +20,7 @@ test-results/
 *.sqlite-*
 *.db
 .claude/settings.local.json
+
+# Bản dựng desktop/mobile và cache cục bộ
+.cache/
+release/
