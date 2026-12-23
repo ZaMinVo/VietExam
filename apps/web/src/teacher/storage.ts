@@ -1,8 +1,23 @@
 import { openDB, type DBSchema, type IDBPDatabase } from "idb";
-import type { AttemptEvent, DuplicatePair, MixConfig, OptionId, ParseWarning, Question, QuestionId, RichBlock } from "@vietexam/core/schema";
+import type {
+  AnswerKey,
+  AttemptEvent,
+  BlueprintCell,
+  DuplicatePair,
+  ExamVariant,
+  MixConfig,
+  OptionId,
+  ParseWarning,
+  Question,
+  QuestionId,
+  RichBlock,
+} from "@vietexam/core/schema";
+import { DEFAULT_BANK_ID, defaultBank, metaKey, migrateToBanks, type BankMetaName } from "./migrate";
+
+export { DEFAULT_BANK_ID };
 
 const DB_NAME = "vietexam-teacher-db";
-const DB_VERSION = 3;
+const DB_VERSION = 4;
 
 export interface StoredLiveSession {
   session_id: string;
@@ -22,6 +37,36 @@ export interface StoredLiveSession {
     answers: Record<QuestionId, { correct: OptionId[]; explanation?: RichBlock[] }>;
   };
   cursor: string;
+  bank_id?: string;
+  exam_id?: string;
+  /** Read back from a backup file: results only, without the keys needed to reach the relay. */
+  restored?: boolean;
+}
+
+/** One question bank per subject, grade and school year. */
+export interface Bank {
+  id: string;
+  subject: string;
+  grade: string;
+  school_year: string;
+  name: string;
+  created_at: string;
+  archived: boolean;
+}
+
+export type BankDetails = Pick<Bank, "subject" | "grade" | "school_year">;
+
+export type BankQuestion = Question & { bank_id: string };
+
+export interface StoredExam {
+  id: string;
+  bank_id: string;
+  title: string;
+  blueprint?: BlueprintCell[];
+  mix_config: MixConfig;
+  variants: ExamVariant[];
+  answer_key?: AnswerKey;
+  created_at: string;
 }
 
 export interface StoredLiveAttempt {
@@ -37,6 +82,7 @@ export interface StoredLiveAttempt {
 
 export interface StoredWarning extends ParseWarning {
   id: string;
+  bank_id: string;
 }
 
 export interface LastImportMeta {
@@ -51,7 +97,22 @@ export interface LastImportMeta {
 
 export type DuplicateDecisionsMap = Record<string, DuplicatePair["decision"]>;
 
-interface TeacherDbSchema extends DBSchema {
+export interface TeacherDbSchema extends DBSchema {
+  banks: {
+    key: string;
+    value: Bank;
+  };
+  bank_questions: {
+    key: [string, QuestionId];
+    value: BankQuestion;
+    indexes: { "by-bank": string; "by-bank-chapter-level": [string, string, string] };
+  };
+  exams: {
+    key: string;
+    value: StoredExam;
+    indexes: { "by-bank": string };
+  };
+  /** v3 store: read only by the v4 migration, kept as the way back. */
   questions: {
     key: QuestionId;
     value: Question;
@@ -82,10 +143,10 @@ interface TeacherDbSchema extends DBSchema {
 
 let dbPromise: Promise<IDBPDatabase<TeacherDbSchema>> | null = null;
 
-function getDb(): Promise<IDBPDatabase<TeacherDbSchema>> {
+export function getDb(): Promise<IDBPDatabase<TeacherDbSchema>> {
   if (!dbPromise) {
     dbPromise = openDB<TeacherDbSchema>(DB_NAME, DB_VERSION, {
-      upgrade(db) {
+      upgrade(db, oldVersion, _newVersion, tx) {
         if (!db.objectStoreNames.contains("questions")) {
           const store = db.createObjectStore("questions", { keyPath: "id" });
           store.createIndex("by-topic", "topic");
@@ -106,58 +167,127 @@ function getDb(): Promise<IDBPDatabase<TeacherDbSchema>> {
           const attemptsStore = db.createObjectStore("attempts", { keyPath: ["session_id", "attempt_id"] });
           attemptsStore.createIndex("by-session", "session_id");
         }
+        if (oldVersion < 4) {
+          db.createObjectStore("banks", { keyPath: "id" });
+          const bankQuestions = db.createObjectStore("bank_questions", { keyPath: ["bank_id", "id"] });
+          bankQuestions.createIndex("by-bank", "bank_id");
+          bankQuestions.createIndex("by-bank-chapter-level", ["bank_id", "chapter", "level"]);
+          db.createObjectStore("exams", { keyPath: "id" }).createIndex("by-bank", "bank_id");
+          // A half-moved bank is worse than none: any failure leaves the database at v3.
+          migrateToBanks(tx).catch(() => tx.abort());
+        }
+      },
+      // A newer version in another tab must be able to upgrade.
+      blocking() {
+        void dbPromise?.then((db) => db.close());
+        dbPromise = null;
       },
     });
   }
   return dbPromise;
 }
 
-export async function loadAllQuestions(): Promise<Question[]> {
-  const db = await getDb();
-  return db.getAll("questions");
+const MAX_BANK_FIELD = 40;
+
+function bankFields(details: BankDetails): BankDetails & { name: string } {
+  const [subject, grade, school_year] = [details.subject, details.grade, details.school_year].map((value) => {
+    const text = value.trim();
+    if (!text || text.length > MAX_BANK_FIELD) throw new Error("Môn, lớp và năm học phải có từ 1 đến 40 ký tự.");
+    return text;
+  }) as [string, string, string];
+  return { subject, grade, school_year, name: `${subject} ${grade} · ${school_year}` };
 }
 
-export async function replaceQuestions(questions: Question[]): Promise<void> {
+/** Oldest first; "Kho chung" is always among them. */
+export async function listBanks(): Promise<Bank[]> {
   const db = await getDb();
-  const tx = db.transaction("questions", "readwrite");
-  await tx.store.clear();
+  const banks = await db.getAll("banks");
+  return banks.sort((a, b) => a.created_at.localeCompare(b.created_at));
+}
+
+export async function createBank(details: BankDetails): Promise<Bank> {
+  const bank: Bank = {
+    id: crypto.randomUUID(),
+    ...bankFields(details),
+    created_at: new Date().toISOString(),
+    archived: false,
+  };
+  const db = await getDb();
+  await db.add("banks", bank);
+  return bank;
+}
+
+export async function updateBank(bankId: string, changes: Partial<BankDetails> & { archived?: boolean }): Promise<Bank> {
+  const db = await getDb();
+  const current = await db.get("banks", bankId);
+  if (!current) throw new Error("Không tìm thấy kho câu hỏi.");
+  const renamed = changes.subject !== undefined || changes.grade !== undefined || changes.school_year !== undefined;
+  const next: Bank = {
+    ...current,
+    ...(renamed ? bankFields({ ...current, ...changes }) : {}),
+    archived: changes.archived ?? current.archived,
+  };
+  await db.put("banks", next);
+  return next;
+}
+
+export async function loadAllQuestions(bankId: string = DEFAULT_BANK_ID): Promise<BankQuestion[]> {
+  const db = await getDb();
+  return db.getAllFromIndex("bank_questions", "by-bank", bankId);
+}
+
+async function writeQuestions(questions: Question[], bankId: string, replace: boolean): Promise<void> {
+  const db = await getDb();
+  const tx = db.transaction(["banks", "bank_questions"], "readwrite");
+  if (!(await tx.objectStore("banks").getKey(bankId))) throw new Error("Không tìm thấy kho câu hỏi.");
+  const store = tx.objectStore("bank_questions");
+  if (replace) {
+    for (const key of await store.index("by-bank").getAllKeys(bankId)) {
+      await store.delete(key);
+    }
+  }
   for (const q of questions) {
-    await tx.store.put(q);
+    await store.put({ ...q, bank_id: bankId });
   }
   await tx.done;
 }
 
-export async function saveQuestions(questions: Question[]): Promise<void> {
-  const db = await getDb();
-  const tx = db.transaction("questions", "readwrite");
-  for (const q of questions) {
-    await tx.store.put(q);
-  }
-  await tx.done;
+export async function replaceQuestions(questions: Question[], bankId: string = DEFAULT_BANK_ID): Promise<void> {
+  await writeQuestions(questions, bankId, true);
 }
 
-export async function saveQuestion(question: Question): Promise<void> {
-  const db = await getDb();
-  await db.put("questions", question);
+export async function saveQuestions(questions: Question[], bankId: string = DEFAULT_BANK_ID): Promise<void> {
+  await writeQuestions(questions, bankId, false);
 }
 
-export async function deleteQuestion(id: QuestionId): Promise<void> {
-  const db = await getDb();
-  await db.delete("questions", id);
+export async function saveQuestion(question: Question, bankId: string = question.bank_id ?? DEFAULT_BANK_ID): Promise<void> {
+  await writeQuestions([question], bankId, false);
 }
 
-export async function loadWarnings(): Promise<StoredWarning[]> {
+export async function deleteQuestion(id: QuestionId, bankId: string = DEFAULT_BANK_ID): Promise<void> {
   const db = await getDb();
-  return db.getAll("warnings");
+  await db.delete("bank_questions", [bankId, id]);
 }
 
-export async function replaceWarnings(warnings: ParseWarning[], fileName: string): Promise<StoredWarning[]> {
+export async function loadWarnings(bankId: string = DEFAULT_BANK_ID): Promise<StoredWarning[]> {
+  const db = await getDb();
+  return (await db.getAll("warnings")).filter((w) => w.bank_id === bankId);
+}
+
+export async function replaceWarnings(
+  warnings: ParseWarning[],
+  fileName: string,
+  bankId: string = DEFAULT_BANK_ID,
+): Promise<StoredWarning[]> {
   const db = await getDb();
   const tx = db.transaction("warnings", "readwrite");
-  await tx.store.clear();
+  for (const old of await tx.store.getAll()) {
+    if (old.bank_id === bankId) await tx.store.delete(old.id);
+  }
   const stored: StoredWarning[] = warnings.map((w, idx) => ({
     ...w,
-    id: `${fileName}:${w.locator}:${w.code}:${idx}`,
+    id: `${bankId}:${fileName}:${w.locator}:${w.code}:${idx}`,
+    bank_id: bankId,
   }));
   for (const item of stored) {
     await tx.store.put(item);
@@ -183,12 +313,24 @@ export async function loadAllMedia(): Promise<Record<string, Uint8Array>> {
   return out;
 }
 
+function mediaNames(question: Question): string[] {
+  return [...question.stem, ...question.options.flatMap((o) => o.content), ...(question.explanation ?? [])].flatMap(
+    (block) => block.media ?? [],
+  );
+}
+
+/** Images are shared by all banks: stores `media`, then drops only those no stored question uses. */
 export async function replaceMedia(media: Record<string, Uint8Array>): Promise<void> {
   const db = await getDb();
-  const tx = db.transaction("media", "readwrite");
-  await tx.store.clear();
+  const tx = db.transaction(["media", "bank_questions", "questions"], "readwrite");
+  const questions = [...(await tx.objectStore("bank_questions").getAll()), ...(await tx.objectStore("questions").getAll())];
+  const used = new Set([...Object.keys(media), ...questions.flatMap(mediaNames)]);
+  const store = tx.objectStore("media");
+  for (const key of await store.getAllKeys()) {
+    if (!used.has(key)) await store.delete(key);
+  }
   for (const [key, bytes] of Object.entries(media)) {
-    await tx.store.put(bytes, key);
+    await store.put(bytes, key);
   }
   await tx.done;
 }
@@ -204,42 +346,69 @@ export async function mergeMedia(media: Record<string, Uint8Array>): Promise<voi
   await tx.done;
 }
 
-export async function saveDuplicateDecisions(decisions: DuplicateDecisionsMap): Promise<void> {
+async function saveMeta(bankId: string, name: BankMetaName, value: unknown): Promise<void> {
   const db = await getDb();
-  await db.put("meta", { key: "duplicateDecisions", value: decisions });
+  await db.put("meta", { key: metaKey(bankId, name), value });
 }
 
-export async function loadDuplicateDecisions(): Promise<DuplicateDecisionsMap> {
+async function loadMeta<T>(bankId: string, name: BankMetaName): Promise<T | undefined> {
   const db = await getDb();
-  const row = await db.get("meta", "duplicateDecisions");
-  return (row?.value as DuplicateDecisionsMap | undefined) ?? {};
+  return (await db.get("meta", metaKey(bankId, name)))?.value as T | undefined;
 }
 
-export async function saveLastImportMeta(meta: LastImportMeta): Promise<void> {
-  const db = await getDb();
-  await db.put("meta", { key: "lastImport", value: meta });
+export async function saveDuplicateDecisions(
+  decisions: DuplicateDecisionsMap,
+  bankId: string = DEFAULT_BANK_ID,
+): Promise<void> {
+  await saveMeta(bankId, "duplicateDecisions", decisions);
 }
 
-export async function loadLastImportMeta(): Promise<LastImportMeta | null> {
-  const db = await getDb();
-  const row = await db.get("meta", "lastImport");
-  return (row?.value as LastImportMeta | undefined) ?? null;
+export async function loadDuplicateDecisions(bankId: string = DEFAULT_BANK_ID): Promise<DuplicateDecisionsMap> {
+  return (await loadMeta<DuplicateDecisionsMap>(bankId, "duplicateDecisions")) ?? {};
 }
 
-export async function saveMixConfig(config: MixConfig): Promise<void> {
-  const db = await getDb();
-  await db.put("meta", { key: "mixConfig", value: config });
+export async function saveLastImportMeta(meta: LastImportMeta, bankId: string = DEFAULT_BANK_ID): Promise<void> {
+  await saveMeta(bankId, "lastImport", meta);
 }
 
-export async function loadMixConfig(): Promise<MixConfig | null> {
+export async function loadLastImportMeta(bankId: string = DEFAULT_BANK_ID): Promise<LastImportMeta | null> {
+  return (await loadMeta<LastImportMeta>(bankId, "lastImport")) ?? null;
+}
+
+export async function saveMixConfig(config: MixConfig, bankId: string = DEFAULT_BANK_ID): Promise<void> {
+  await saveMeta(bankId, "mixConfig", config);
+}
+
+export async function loadMixConfig(bankId: string = DEFAULT_BANK_ID): Promise<MixConfig | null> {
+  return (await loadMeta<MixConfig>(bankId, "mixConfig")) ?? null;
+}
+
+export async function saveExam(exam: StoredExam): Promise<void> {
   const db = await getDb();
-  const row = await db.get("meta", "mixConfig");
-  return (row?.value as MixConfig | undefined) ?? null;
+  const tx = db.transaction(["banks", "exams"], "readwrite");
+  if (!(await tx.objectStore("banks").getKey(exam.bank_id))) throw new Error("Không tìm thấy kho câu hỏi.");
+  await tx.objectStore("exams").put(exam);
+  await tx.done;
+}
+
+/** Newest first. */
+export async function loadExams(bankId: string = DEFAULT_BANK_ID): Promise<StoredExam[]> {
+  const db = await getDb();
+  const exams = await db.getAllFromIndex("exams", "by-bank", bankId);
+  return exams.sort((a, b) => b.created_at.localeCompare(a.created_at));
+}
+
+export async function deleteExam(examId: string): Promise<void> {
+  const db = await getDb();
+  await db.delete("exams", examId);
 }
 
 export async function saveLiveSession(session: StoredLiveSession): Promise<void> {
   const db = await getDb();
-  await db.put("sessions", session);
+  const tx = db.transaction("sessions", "readwrite");
+  // Callers rebuild the record from screen state; keep the fields they do not know, such as exam_id.
+  await tx.store.put({ ...(await tx.store.get(session.session_id)), ...session });
+  await tx.done;
 }
 
 export async function loadLiveSessions(): Promise<StoredLiveSession[]> {
@@ -298,12 +467,14 @@ export async function deleteLiveSessionRecord(sessionId: string): Promise<void> 
   await db.delete("sessions", sessionId);
 }
 
+/** Removes every bank, its questions and exams; live sessions and their results are cleared separately. */
 export async function clearAllData(): Promise<void> {
   const db = await getDb();
-  const tx = db.transaction(["questions", "warnings", "meta", "media"], "readwrite");
-  await tx.objectStore("questions").clear();
-  await tx.objectStore("warnings").clear();
-  await tx.objectStore("meta").clear();
-  await tx.objectStore("media").clear();
+  const stores = ["banks", "bank_questions", "exams", "questions", "warnings", "meta", "media"] as const;
+  const tx = db.transaction(stores, "readwrite");
+  for (const name of stores) {
+    await tx.objectStore(name).clear();
+  }
+  await tx.objectStore("banks").put(defaultBank());
   await tx.done;
 }

@@ -323,3 +323,38 @@ describe("importDocx: hostile XML that is small on disk", () => {
     expect(kept).not.toMatch(/DDEAUTO|INCLUDEPICTURE|example\.invalid|fldChar/);
   });
 });
+
+describe("importDocx: chapter headings and level labels", () => {
+  const body =
+    p("Chương 1: Mệnh đề") +
+    p("Câu 1. [NB] Câu thứ nhất") + opts(["1", "2", "3", "4"], "A") +
+    p("Câu 2 (TH). Câu thứ hai") + opts(["1", "2", "3", "4"], "B") +
+    p("Chủ đề: Tập hợp") +
+    p("Câu 3 [VD]. Câu thứ ba") + opts(["1", "2", "3", "4"], "C") +
+    p("CHƯƠNG II. Hàm số") +
+    p("Câu 4. (VDC) Câu thứ tư") + opts(["1", "2", "3", "4"], "D") +
+    p("Câu 5. Câu thứ năm") + opts(["1", "2", "3", "4"], "A");
+
+  it("assigns chapter and level, keeping headings and labels out of the text", () => {
+    const { questions, warnings } = importDocx(docx(body), "de.docx");
+    expect(warnings).toEqual([]);
+    expect(questions.map((q) => q.chapter)).toEqual([
+      "Chương 1: Mệnh đề",
+      "Chương 1: Mệnh đề",
+      "Chủ đề: Tập hợp",
+      "CHƯƠNG II. Hàm số",
+      "CHƯƠNG II. Hàm số",
+    ]);
+    expect(questions.map((q) => q.level)).toEqual(["nhan_biet", "thong_hieu", "van_dung", "van_dung", undefined]);
+    expect(questions.map((q) => textOf(q.stem))).toEqual(
+      ["nhất", "hai", "ba", "tư", "năm"].map((n) => `Câu thứ ${n}`),
+    );
+    expect(questions.map((q) => textOf(q.options[3]!.content))).toEqual(["4", "4", "4", "4", "4"]);
+  });
+
+  it("leaves chapter and level empty when the file has neither", () => {
+    const [q] = importDocx(docx(question(1, "Chương trình nào chạy trước?", "A")), "de.docx").questions;
+    expect(q).not.toHaveProperty("chapter");
+    expect(q).not.toHaveProperty("level");
+  });
+});

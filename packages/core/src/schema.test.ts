@@ -26,7 +26,10 @@ describe("schema types follow ADR 0002", () => {
     expectTypeOf<keyof S.Question>().toEqualTypeOf<
       | "id" | "type" | "stem" | "options" | "correct" | "keep_option_order" | "topic" | "tags"
       | "source" | "simhash" | "low_confidence_hash" | "has_media" | "has_ole_equation" | "explanation"
+      | "bank_id" | "chapter" | "level"
     >();
+    expectTypeOf<keyof S.BlueprintCell>().toEqualTypeOf<"chapter" | "level" | "count">();
+    expectTypeOf<S.Level>().toEqualTypeOf<"nhan_biet" | "thong_hieu" | "van_dung">();
     expectTypeOf<keyof S.ParseWarning>().toEqualTypeOf<"code" | "severity" | "locator" | "message">();
     expectTypeOf<keyof S.DuplicatePair>().toEqualTypeOf<
       "a" | "b" | "method" | "distance" | "low_confidence" | "decision"

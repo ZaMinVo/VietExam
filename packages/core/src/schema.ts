@@ -12,6 +12,9 @@ export interface RichBlock {
   media?: string[];
 }
 
+/** Cognitive level of the 2018 curriculum: recognise, understand, apply. */
+export type Level = "nhan_biet" | "thong_hieu" | "van_dung";
+
 export interface Question {
   id: QuestionId;
   /** MVP accepts "single" only. */
@@ -35,6 +38,10 @@ export interface Question {
   has_ole_equation: boolean;
   /** Worked solution; does not affect scoring. */
   explanation?: RichBlock[];
+  /** Question bank (subject) holding this copy; set by storage, absent right after import. */
+  bank_id?: string;
+  chapter?: string;
+  level?: Level;
 }
 
 export interface ParseWarning {
@@ -96,6 +103,13 @@ export interface MixConfig {
   locked_tail: QuestionId[];
   shuffle_options: boolean;
   balance_topics: boolean;
+}
+
+/** One cell of an exam matrix. An absent chapter or level matches only questions without one. */
+export interface BlueprintCell {
+  chapter?: string;
+  level?: Level;
+  count: number;
 }
 
 export interface ExamVariant {

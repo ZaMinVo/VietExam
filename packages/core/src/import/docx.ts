@@ -7,7 +7,7 @@
 import { DOMParser, XMLSerializer, type Document, type Element } from "@xmldom/xmldom";
 import { isLowConfidence, simhash } from "../dedup/simhash";
 import { createRng } from "../rng";
-import type { ParseWarning, Question, RichBlock } from "../schema";
+import type { Level, ParseWarning, Question, RichBlock } from "../schema";
 import type { ImportResult } from "./csv";
 import { DocxError, openPackage, type Package } from "./docx-zip";
 
@@ -346,8 +346,21 @@ function toRich(context: Context, slice: Slice): { block: RichBlock; digests: st
   };
 }
 
-const QUESTION = /^\s*câu\s*(\d{1,3})\s*(?:\(([^)]{1,20})\)\s*)?[.:]/i;
-const LEVEL = /^\s*\((NB|TH|VD|VDC|biết|hiểu|vận dụng(?: cao)?)\)/i;
+const QUESTION = /^\s*câu\s*(\d{1,3})\s*(?:[([]([^)\]]{1,20})[)\]]\s*)?[.:]/i;
+const LEVEL = /^\s*[([](NB|TH|VD|VDC|biết|hiểu|vận dụng(?: cao)?)[)\]]/i;
+/** "Vận dụng cao" counts as "vận dụng": the matrix has three levels. */
+const LEVELS: Record<string, Level> = {
+  nb: "nhan_biet",
+  biết: "nhan_biet",
+  th: "thong_hieu",
+  hiểu: "thong_hieu",
+  vd: "van_dung",
+  vdc: "van_dung",
+  "vận dụng": "van_dung",
+  "vận dụng cao": "van_dung",
+};
+/** "Chương 2: Hàm số", "Chủ đề: Tập hợp": a number or a colon, so that ordinary sentences do not match. */
+const CHAPTER = /^\s*(?:chương|chủ đề)(?:\s+(?:\d{1,2}|[ivx]{1,5})(?:\s*[.:\-–][^\n]{0,80})?|\s*:[^\n]{1,80})\s*$/iu;
 const OPTION = /(?<=^|[\t\n]) *([A-F]) *[.)]/g;
 /** A section heading on its own line, not a per-question "Đáp án: B". */
 const ANSWER_HEADING = /^\s*(bảng\s+)?đáp án(\s+(và|chi tiết|đề|phần)(?![\p{L}])[^:]{0,60})?\s*[:.]?\s*$/iu;
@@ -367,6 +380,7 @@ interface Draft {
   explanation: Slice[];
   tags: string[];
   topic: string;
+  chapter?: string;
   problems: [ParseWarning["code"], string][];
   /** The document marks this answer with a "Đáp án: B" line. */
   answerLine?: boolean;
@@ -433,6 +447,7 @@ function readQuestions(context: Context, blocks: Block[]) {
   let current: Draft | undefined;
   let answers = false;
   let topic = "";
+  let chapter: string | undefined;
   let autoNumbered: Block | undefined;
 
   for (const block of blocks) {
@@ -462,6 +477,13 @@ function readQuestions(context: Context, blocks: Block[]) {
       continue;
     }
 
+    // Only between questions: the same words inside a stem or an option are content.
+    if (CHAPTER.test(flat) && (!current || current.options.length >= 4)) {
+      chapter = flat.trim();
+      current = undefined;
+      continue;
+    }
+
     const match = QUESTION.exec(text);
     if (ANSWER_HEADING.test(flat) || END.test(flat) || UNSUPPORTED.test(flat) || (copy.stopped && REOPEN.test(flat))) {
       current = undefined;
@@ -486,7 +508,7 @@ function readQuestions(context: Context, blocks: Block[]) {
       if (target.stopped) continue;
       answers = false;
       const previous = target.drafts.at(-1)?.number;
-      current = { number, block, stem: [], options: [], explanation: [], tags: [], topic, problems: [] };
+      current = { number, block, stem: [], options: [], explanation: [], tags: [], topic, chapter, problems: [] };
       if (previous === undefined ? number !== 1 : number !== previous + 1) {
         context.warn("NUMBERING_GAP", block, `Số câu ${number} không liên tục.`);
       }
@@ -556,6 +578,11 @@ function contentHash(parts: string[]): string {
   return [rng.nextUint32(), rng.nextUint32()].map((n) => n.toString(16).padStart(8, "0")).join("");
 }
 
+function levelOf(tags: string[]): { level?: Level } {
+  const level = tags.map((tag) => LEVELS[tag.normalize("NFC").toLowerCase()]).find(Boolean);
+  return level ? { level } : {};
+}
+
 function build(context: Context, draft: Draft, answer: string | undefined, name: string, seen: Map<string, number>): Question | undefined {
   const skip = (code: ParseWarning["code"], message: string) => void context.warn(code, draft.block, `Câu ${draft.number}: ${message}`);
   const [problem] = draft.problems;
@@ -620,6 +647,8 @@ function build(context: Context, draft: Draft, answer: string | undefined, name:
     keep_option_order: options.some((o) => FIXED_ORDER.test(text(o.content))),
     topic: draft.topic,
     tags: draft.tags,
+    ...(draft.chapter ? { chapter: draft.chapter } : {}),
+    ...levelOf(draft.tags),
     source: { file: name, locator: `para ${draft.block.index}` },
     simhash: simhash(content),
     low_confidence_hash: isLowConfidence(content),
