@@ -35,6 +35,17 @@ test("mở ứng dụng và chạy luồng giáo viên cơ bản", async ({}, te
     await page.getByRole("button", { name: "Trộn đề thử" }).click();
     await expect(page.getByTestId("mix-result").getByText("Mã đề 101")).toBeVisible();
 
+    // Vỏ desktop không dùng service worker (tệp đã nằm trong gói): đăng ký của web phải bị bỏ qua êm.
+    expect(
+      await page.evaluate(() =>
+        navigator.serviceWorker.getRegistrations().then((list) => list.length, () => 0),
+      ),
+    ).toBe(0);
+
+    await page.getByRole("link", { name: "Chính sách quyền riêng tư" }).click();
+    await expect(page.getByRole("heading", { level: 1 })).toContainText("Chính sách quyền riêng tư");
+    expect(page.url()).toBe("app://vietexam/privacy.html");
+
     expect(errors).toEqual([]);
   } finally {
     await app.close();

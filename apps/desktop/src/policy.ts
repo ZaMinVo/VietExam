@@ -14,6 +14,7 @@ export const CONTENT_SECURITY_POLICY = [
   "img-src 'self' data: blob:",
   "font-src 'self' data:",
   "media-src 'self' blob:",
+  "manifest-src 'self'",
   "worker-src 'self'",
   "connect-src 'self' https:",
   "object-src 'none'",

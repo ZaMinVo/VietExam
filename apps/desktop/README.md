@@ -11,4 +11,8 @@ Vỏ bọc `apps/web/dist`, phục vụ qua `app://vietexam`. **Chưa có chứn
 
 Sau `npm ci --ignore-scripts` cần tải Electron một lần: `node node_modules/electron/install.js`.
 
+Vỏ desktop không dùng service worker: đăng ký của web bị từ chối trên `app://` và được bỏ qua êm, tệp đã nằm trong gói.
+
+Entitlements nằm trong `build/` (là mã nguồn). Bản `mas` xin thêm quyền in để in báo cáo.
+
 Relay phải dùng HTTPS và có `app://vietexam` trong `ALLOWED_ORIGINS`.

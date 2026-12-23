@@ -10,6 +10,13 @@ import {
 
 const root = join(sep, "app", "web");
 
+describe("CSP", () => {
+  it("cho trang nạp manifest của web, không nới default-src", () => {
+    expect(CONTENT_SECURITY_POLICY).toContain("manifest-src 'self'");
+    expect(CONTENT_SECURITY_POLICY).toContain("default-src 'none'");
+  });
+});
+
 describe("resolveAppFile", () => {
   it("phục vụ tệp và đưa route của ứng dụng về index.html", () => {
     expect(resolveAppFile(root, "app://vietexam/assets/a.js")).toBe(join(root, "assets", "a.js"));
