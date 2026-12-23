@@ -19,7 +19,9 @@ const NULL_TEXT: Record<NullReason, string> = {
 };
 
 const metric = (m: Metric): Cell =>
-  m.value === null ? (m.reason_if_null ? NULL_TEXT[m.reason_if_null] : "") : Number(m.value.toFixed(4));
+  m.value === null || !Number.isFinite(m.value)
+    ? (m.reason_if_null ? NULL_TEXT[m.reason_if_null] : "")
+    : Number(m.value.toFixed(4));
 
 function itemRows({ items }: AnalysisReport): Cell[][] {
   const options = [...new Set(items.flatMap((item) => Object.keys(item.option_counts)))].sort();

@@ -1,6 +1,17 @@
 import { describe, expect, it } from "vitest";
-import { findOldTeacherSessions, isSessionUnexpired, TEACHER_RETENTION_DAYS } from "../src/teacher/retention";
-import { shouldDeleteStudentAttempt, shouldPreserveOtherSession, STUDENT_PENDING_GRACE_HOURS, STUDENT_RETENTION_DAYS } from "../src/student/retention";
+import {
+  findOldTeacherSessions,
+  isSessionUnexpired,
+  resolveClearAllClassResult,
+  TEACHER_RETENTION_DAYS,
+} from "../src/teacher/retention";
+import {
+  planExpiredStudentCleanup,
+  shouldDeleteStudentAttempt,
+  shouldPreserveOtherSession,
+  STUDENT_PENDING_GRACE_HOURS,
+  STUDENT_RETENTION_DAYS,
+} from "../src/student/retention";
 import type { StoredLiveSession } from "../src/teacher/storage";
 import type { StudentAttemptRecord } from "../src/student/types";
 
@@ -108,5 +119,62 @@ describe("ADR 0005 student retention", () => {
       updated_at: new Date(NOW - HOUR_MS).toISOString(),
     });
     expect(shouldPreserveOtherSession(closedPending, NOW)).toBe(false);
+  });
+
+  it("plans deletion of expired attempts and orphan exam/reveal keys while preserving pending and active sessions", () => {
+    const expired = makeAttempt({
+      session_id: "expired",
+      updated_at: new Date(NOW - (STUDENT_RETENTION_DAYS + 1) * DAY_MS).toISOString(),
+    });
+    const fresh = makeAttempt({
+      session_id: "fresh",
+      updated_at: new Date(NOW - 2 * DAY_MS).toISOString(),
+    });
+    const pendingRecent = makeAttempt({
+      session_id: "pending",
+      pending_seq: 1,
+      pending_ciphertext: "ct",
+      session_closed: false,
+      updated_at: new Date(NOW - 2 * HOUR_MS).toISOString(),
+    });
+
+    const plan = planExpiredStudentCleanup({
+      attempts: [expired, fresh, pendingRecent],
+      examKeys: ["expired", "fresh", "pending", "orphan-exam", "active-no-attempt"],
+      revealKeys: ["expired", "fresh", "pending", "orphan-reveal", "active-no-attempt"],
+      nowMs: NOW,
+      keepSessionId: "active-no-attempt",
+    });
+
+    expect(plan.deleteAttemptIds).toEqual(["expired"]);
+    expect(plan.deleteExamKeys).toEqual(["expired", "orphan-exam"]);
+    expect(plan.deleteRevealKeys).toEqual(["expired", "orphan-reveal"]);
+    expect(plan.deletedIds.sort()).toEqual(["expired", "orphan-exam", "orphan-reveal"]);
+  });
+});
+
+describe("ADR 0005 clear all class data reconciliation", () => {
+  it("clears active session and shows success notice when every session is deleted", () => {
+    const res = resolveClearAllClassResult("s1", ["s1", "s2"], []);
+    expect(res.clearActiveSession).toBe(true);
+    expect(res.error).toBeNull();
+    expect(res.notice).toContain("kho đề được giữ nguyên");
+  });
+
+  it("clears active session on partial failure when the active session itself was deleted", () => {
+    const res = resolveClearAllClassResult("s1", ["s1"], [{ session_id: "s2", expires_at: "2026-12-24T12:00:00.000Z" }]);
+    expect(res.clearActiveSession).toBe(true);
+    expect(res.notice).toBeNull();
+    expect(res.error).toContain("1 phiên");
+    expect(res.error).toContain("đang giữ lại để thử lại");
+    expect(res.error).toContain("s2 (2026-12-24T12:00:00.000Z)");
+  });
+
+  it("keeps active session on screen when it failed to delete on relay", () => {
+    const res = resolveClearAllClassResult("s2", ["s1"], [{ session_id: "s2", expires_at: "2026-12-24T12:00:00.000Z" }]);
+    expect(res.clearActiveSession).toBe(false);
+    expect(res.notice).toBeNull();
+    expect(res.error).toContain("đang giữ lại để thử lại");
+    expect(res.error).toContain("s2");
   });
 });

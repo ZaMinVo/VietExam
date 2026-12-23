@@ -65,7 +65,7 @@ export function buildReportHtml(report: AnalysisReport, meta: ReportHtmlMeta): U
     .map((item) => {
       const dist = Object.entries(item.option_counts)
         .sort(([a], [b]) => a.localeCompare(b))
-        .map(([opt, count]) => `${escapeHtml(opt)}: ${count}`)
+        .map(([opt, count]) => `${opt}: ${count}`)
         .join(", ");
       const flags =
         item.flags.length === 0

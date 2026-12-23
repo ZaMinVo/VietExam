@@ -248,9 +248,9 @@ export function StudentApp() {
     let loadRetryTimer: number | null = null;
 
     async function hydrate() {
-      // Tự xóa dữ liệu các phiên quá 7 ngày (trừ bài còn chờ gửi < 24 giờ) ngay khi mở trang.
+      // Tự xóa dữ liệu các phiên quá 7 ngày (trừ bài còn chờ gửi < 24 giờ) và bản ghi mồ côi ngay khi mở trang.
       try {
-        await clearExpiredStudentSessions();
+        await clearExpiredStudentSessions(Date.now(), link?.sessionId);
       } catch {
         // Không chặn mở trang nếu IndexedDB không khả dụng.
       }

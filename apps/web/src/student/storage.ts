@@ -1,5 +1,5 @@
 import { openDB, type DBSchema, type IDBPDatabase } from "idb";
-import { shouldDeleteStudentAttempt, shouldPreserveOtherSession } from "./retention";
+import { planExpiredStudentCleanup, shouldPreserveOtherSession } from "./retention";
 import type { StudentAttemptRecord, StudentExamPayload, StudentRevealPayload } from "./types";
 
 const DB_NAME = "vietexam-student-db";
@@ -80,23 +80,40 @@ export async function clearSessionData(sessionId: string): Promise<void> {
   await tx.done;
 }
 
-export async function clearExpiredStudentSessions(nowMs = Date.now()): Promise<string[]> {
+export async function clearExpiredStudentSessions(
+  nowMs = Date.now(),
+  keepSessionId?: string,
+): Promise<string[]> {
   const db = await getDb();
   const tx = db.transaction(["attempts", "exams", "reveals"], "readwrite");
   const attemptsStore = tx.objectStore("attempts");
-  const allAttempts = await attemptsStore.getAll();
-  const deletedIds: string[] = [];
+  const examsStore = tx.objectStore("exams");
+  const revealsStore = tx.objectStore("reveals");
+  const [allAttempts, examKeys, revealKeys] = await Promise.all([
+    attemptsStore.getAll(),
+    examsStore.getAllKeys(),
+    revealsStore.getAllKeys(),
+  ]);
 
-  for (const record of allAttempts) {
-    if (shouldDeleteStudentAttempt(record, nowMs)) {
-      deletedIds.push(record.session_id);
-      await attemptsStore.delete(record.session_id);
-      await tx.objectStore("exams").delete(record.session_id);
-      await tx.objectStore("reveals").delete(record.session_id);
-    }
+  const plan = planExpiredStudentCleanup({
+    attempts: allAttempts,
+    examKeys,
+    revealKeys,
+    nowMs,
+    keepSessionId,
+  });
+
+  for (const id of plan.deleteAttemptIds) {
+    await attemptsStore.delete(id);
+  }
+  for (const key of plan.deleteExamKeys) {
+    await examsStore.delete(key);
+  }
+  for (const key of plan.deleteRevealKeys) {
+    await revealsStore.delete(key);
   }
   await tx.done;
-  return deletedIds;
+  return plan.deletedIds;
 }
 
 export async function clearOtherSessions(keepSessionId: string, nowMs = Date.now()): Promise<void> {

@@ -52,5 +52,13 @@ describe("analyze on fixtures/analysis", () => {
     }
     const rapid = reviewed.filter((a) => a.reasons.some((r) => r.code === "RAPID_ANSWERS"));
     expect(rapid.map((a) => a.student_code).sort()).toEqual(expected.rapid_students);
+
+    if (name === "class-36-paper") {
+      expect(questions).toHaveLength(12);
+      for (const a of report.attempts) {
+        expect(a.h_t).toEqual({ value: null, reason_if_null: "INSUFFICIENT_N" });
+        expect(a.reasons.map((r) => r.code)).not.toContain("LOW_HT");
+      }
+    }
   });
 });
