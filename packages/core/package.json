@@ -11,9 +11,12 @@
     "./schema": "./src/schema.ts",
     "./mix": "./src/mix/mix.ts",
     "./search": "./src/search/bm25.ts",
-    "./rng": "./src/rng.ts"
+    "./rng": "./src/rng.ts",
+    "./import/docx": "./src/import/docx.ts"
   },
   "dependencies": {
+    "@xmldom/xmldom": "0.9.12",
+    "fflate": "0.8.4",
     "papaparse": "5.7.2"
   }
 }
