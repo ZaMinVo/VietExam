@@ -7,5 +7,6 @@
     "apps/*/test/**/*",
     "tests/**/*",
     "vitest.config.ts"
-  ]
+  ],
+  "exclude": ["apps/desktop", "apps/mobile"]
 }

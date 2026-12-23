@@ -1,5 +1,5 @@
 import process from "node:process";
-import { startRelay } from "./server.ts";
+import { parseAllowedOrigins, startRelay } from "./server.ts";
 
 const { env } = process;
 const relay = await startRelay({
@@ -7,7 +7,7 @@ const relay = await startRelay({
   port: Number(env.PORT ?? 8787),
   host: env.HOST ?? "127.0.0.1",
   publicWebUrl: env.PUBLIC_WEB_URL,
-  allowedOrigins: env.ALLOWED_ORIGINS?.split(",").map((o) => o.trim()).filter(Boolean),
+  allowedOrigins: parseAllowedOrigins(env.ALLOWED_ORIGINS),
   trustProxy: env.TRUST_PROXY === "1",
 });
 for (const signal of ["SIGINT", "SIGTERM"] as const) {

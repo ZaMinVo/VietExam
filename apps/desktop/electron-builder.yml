@@ -1,0 +1,50 @@
+# Chưa có chứng chỉ: mọi bản dựng hiện tại đều KHÔNG ký.
+appId: vn.vietexam.app
+productName: VietExam
+electronVersion: 45.8.2
+asar: true
+compression: normal
+npmRebuild: false
+publish: null
+directories:
+  output: release
+  buildResources: build
+files:
+  - package.json
+  - dist/**/*
+  - from: ../web/dist
+    to: web
+    filter:
+      - "**/*"
+      - "!**/*.map"
+      - "!sw.js"
+electronLanguages:
+  - en
+  - vi
+electronFuses:
+  runAsNode: false
+  enableNodeOptionsEnvironmentVariable: false
+  enableNodeCliInspectArguments: false
+  onlyLoadAppFromAsar: true
+  enableEmbeddedAsarIntegrityValidation: true
+  grantFileProtocolExtraPrivileges: false
+  resetAdHocDarwinSignature: true
+afterPack: build/afterPack.mjs
+mac:
+  category: public.app-category.education
+  hardenedRuntime: true
+  gatekeeperAssess: false
+  entitlements: build/entitlements.mac.plist
+  entitlementsInherit: build/entitlements.mac.plist
+  extendInfo:
+    NSCameraUsageDescription: VietExam dùng camera để chụp và chấm phiếu trả lời.
+mas:
+  hardenedRuntime: false
+  entitlements: build/entitlements.mas.plist
+  entitlementsInherit: build/entitlements.mas.inherit.plist
+win:
+  target: nsis
+linux:
+  target: AppImage
+  category: Education
+  executableName: vietexam

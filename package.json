@@ -11,9 +11,11 @@
     "node": ">=24"
   },
   "scripts": {
-    "typecheck": "tsc -p tsconfig.json && tsc -p packages/core/tsconfig.json && tsc -p apps/web/tsconfig.json && tsc -p apps/web/tsconfig.e2e.json",
+    "typecheck": "tsc -p tsconfig.json && tsc -p packages/core/tsconfig.json && tsc -p apps/web/tsconfig.json && tsc -p apps/web/tsconfig.e2e.json && tsc -p apps/desktop/tsconfig.json && tsc -p apps/mobile/tsconfig.json",
     "test": "vitest run",
-    "lint": "eslint . --max-warnings 0"
+    "lint": "eslint . --max-warnings 0",
+    "build:desktop": "npm --workspace=apps/desktop run pack:mac",
+    "test:desktop": "npm --workspace=apps/desktop run test:e2e"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
