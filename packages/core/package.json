@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     "./schema": "./src/schema.ts",
+    "./mix": "./src/mix/mix.ts",
     "./rng": "./src/rng.ts"
   }
 }
