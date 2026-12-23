@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     "./import/csv": "./src/import/csv.ts",
+    "./analyze": "./src/analyze/analyze.ts",
     "./dedup": "./src/dedup/simhash.ts",
     "./export/csv": "./src/export/csv.ts",
     "./export/exam": "./src/export/exam.ts",

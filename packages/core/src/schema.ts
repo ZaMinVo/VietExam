@@ -141,9 +141,55 @@ export interface Metric {
   reason_if_null?: NullReason;
 }
 
-/** ADR 0002 names these arrays but not their element types (to be defined with `analyze`, plan 3.1). */
+export interface ItemFlag {
+  code: "LOW_P" | "NEGATIVE_RPB" | "DISTRACTOR_OVER_KEY";
+  /** Vietnamese sentence shown to the teacher. Element types of AnalysisReport: ADR 0002, plan 3.1. */
+  reason: string;
+}
+
+export interface ItemReport {
+  question_id: string;
+  /** Students who answered; blanks are in blank_count. */
+  n: number;
+  blank_count: number;
+  correct_count: number;
+  option_counts: Record<OptionId, number>;
+  p: Metric;
+  p_low: Metric;
+  p_high: Metric;
+  /** Item-rest point-biserial correlation. */
+  r_pb: Metric;
+  /** At least 8 right and 8 wrong. */
+  stable: boolean;
+  flags: ItemFlag[];
+}
+
+export interface ReviewReason {
+  code: "LOW_HT" | "RAPID_ANSWERS";
+  reason: string;
+}
+
+export interface AttemptReport {
+  attempt_id: string;
+  student_code: string;
+  variant_code: string;
+  score: number;
+  answered: number;
+  h_t: Metric;
+  rapid_share: Metric;
+  needs_review: boolean;
+  reasons: ReviewReason[];
+}
+
+export interface AnalysisWarning {
+  code: "ZERO_VARIANCE" | "UNKNOWN_QUESTION" | "UNKNOWN_VARIANT" | "DUPLICATE_ANSWER" | "INVALID_SELECTION";
+  question_id?: string;
+  attempt_id?: string;
+  message: string;
+}
+
 export interface AnalysisReport {
-  items: unknown[];
-  attempts: unknown[];
-  warnings: unknown[];
+  items: ItemReport[];
+  attempts: AttemptReport[];
+  warnings: AnalysisWarning[];
 }
