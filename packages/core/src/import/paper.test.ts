@@ -31,6 +31,8 @@ const { variants, answerKey } = mixExam(bank, {
   balance_topics: false,
 });
 
+// The core tsconfig has no DOM or Node types.
+declare const TextEncoder: new () => { encode: (s: string) => Uint8Array };
 const utf8 = (text: string) => new TextEncoder().encode(text);
 const read = (text: string) => importPaperAnswers(utf8(text), answerKey, variants);
 const HEADER = "student_code,variant_code,1,2,3,4";
