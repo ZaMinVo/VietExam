@@ -6,9 +6,10 @@ import { MAX_DOCX_BYTES } from "@vietexam/core/import/docx";
 
 export { MAX_CSV_BYTES, MAX_DOCX_BYTES };
 export { importCsv, type ImportResult } from "@vietexam/core/import/csv";
-export { importDocx } from "@vietexam/core/import/docx";
+export { importDocx, type DocxImportResult } from "@vietexam/core/import/docx";
 export { importDocxInWorker } from "./docxClient";
 export { escapeCsvCell } from "@vietexam/core/export/csv";
+export { exportAnswerKey } from "@vietexam/core/export/docx";
 export { exportExam } from "@vietexam/core/export/exam";
 export { mixExam, type MixResult } from "@vietexam/core/mix";
 export { findDuplicates, isLowConfidence, simhash } from "@vietexam/core/dedup";

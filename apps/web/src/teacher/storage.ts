@@ -1,8 +1,8 @@
 import { openDB, type DBSchema, type IDBPDatabase } from "idb";
-import type { MixConfig, ParseWarning, Question, QuestionId } from "@vietexam/core/schema";
+import type { DuplicatePair, MixConfig, ParseWarning, Question, QuestionId } from "@vietexam/core/schema";
 
 const DB_NAME = "vietexam-teacher-db";
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 
 export interface StoredWarning extends ParseWarning {
   id: string;
@@ -14,7 +14,11 @@ export interface LastImportMeta {
   questionCount: number;
   warningCount: number;
   rejected: boolean;
+  mode?: "merge" | "replace";
+  addedCount?: number;
 }
+
+export type DuplicateDecisionsMap = Record<string, DuplicatePair["decision"]>;
 
 interface TeacherDbSchema extends DBSchema {
   questions: {
@@ -29,6 +33,10 @@ interface TeacherDbSchema extends DBSchema {
   meta: {
     key: string;
     value: { key: string; value: unknown };
+  };
+  media: {
+    key: string;
+    value: Uint8Array;
   };
 }
 
@@ -48,6 +56,9 @@ function getDb(): Promise<IDBPDatabase<TeacherDbSchema>> {
         if (!db.objectStoreNames.contains("meta")) {
           db.createObjectStore("meta", { keyPath: "key" });
         }
+        if (!db.objectStoreNames.contains("media")) {
+          db.createObjectStore("media");
+        }
       },
     });
   }
@@ -63,6 +74,15 @@ export async function replaceQuestions(questions: Question[]): Promise<void> {
   const db = await getDb();
   const tx = db.transaction("questions", "readwrite");
   await tx.store.clear();
+  for (const q of questions) {
+    await tx.store.put(q);
+  }
+  await tx.done;
+}
+
+export async function saveQuestions(questions: Question[]): Promise<void> {
+  const db = await getDb();
+  const tx = db.transaction("questions", "readwrite");
   for (const q of questions) {
     await tx.store.put(q);
   }
@@ -99,6 +119,55 @@ export async function replaceWarnings(warnings: ParseWarning[], fileName: string
   return stored;
 }
 
+export async function loadAllMedia(): Promise<Record<string, Uint8Array>> {
+  const db = await getDb();
+  const tx = db.transaction("media", "readonly");
+  const keys = await tx.store.getAllKeys();
+  const values = await tx.store.getAll();
+  await tx.done;
+  const out: Record<string, Uint8Array> = {};
+  for (let i = 0; i < keys.length; i++) {
+    const key = keys[i];
+    const value = values[i];
+    if (key !== undefined && value !== undefined) {
+      out[key] = value;
+    }
+  }
+  return out;
+}
+
+export async function replaceMedia(media: Record<string, Uint8Array>): Promise<void> {
+  const db = await getDb();
+  const tx = db.transaction("media", "readwrite");
+  await tx.store.clear();
+  for (const [key, bytes] of Object.entries(media)) {
+    await tx.store.put(bytes, key);
+  }
+  await tx.done;
+}
+
+export async function mergeMedia(media: Record<string, Uint8Array>): Promise<void> {
+  const entries = Object.entries(media);
+  if (entries.length === 0) return;
+  const db = await getDb();
+  const tx = db.transaction("media", "readwrite");
+  for (const [key, bytes] of entries) {
+    await tx.store.put(bytes, key);
+  }
+  await tx.done;
+}
+
+export async function saveDuplicateDecisions(decisions: DuplicateDecisionsMap): Promise<void> {
+  const db = await getDb();
+  await db.put("meta", { key: "duplicateDecisions", value: decisions });
+}
+
+export async function loadDuplicateDecisions(): Promise<DuplicateDecisionsMap> {
+  const db = await getDb();
+  const row = await db.get("meta", "duplicateDecisions");
+  return (row?.value as DuplicateDecisionsMap | undefined) ?? {};
+}
+
 export async function saveLastImportMeta(meta: LastImportMeta): Promise<void> {
   const db = await getDb();
   await db.put("meta", { key: "lastImport", value: meta });
@@ -123,9 +192,10 @@ export async function loadMixConfig(): Promise<MixConfig | null> {
 
 export async function clearAllData(): Promise<void> {
   const db = await getDb();
-  const tx = db.transaction(["questions", "warnings", "meta"], "readwrite");
+  const tx = db.transaction(["questions", "warnings", "meta", "media"], "readwrite");
   await tx.objectStore("questions").clear();
   await tx.objectStore("warnings").clear();
   await tx.objectStore("meta").clear();
+  await tx.objectStore("media").clear();
   await tx.done;
 }
