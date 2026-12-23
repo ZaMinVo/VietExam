@@ -12,6 +12,7 @@
     "./mix": "./src/mix/mix.ts",
     "./search": "./src/search/bm25.ts",
     "./rng": "./src/rng.ts",
+    "./crypto": "./src/crypto.ts",
     "./import/docx": "./src/import/docx.ts"
   },
   "dependencies": {
