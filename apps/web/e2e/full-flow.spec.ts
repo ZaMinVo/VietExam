@@ -60,12 +60,12 @@ const parseCsv = (text: string): string[][] =>
 const nav = (page: Page, name: RegExp) => page.getByRole("navigation").getByRole("button", { name }).click();
 
 for (const [format, makeFile] of [["CSV", csvFile], [".docx", docxFile]] as const) {
-  test(`đủ luồng ${format} khi mất mạng: nhập → duyệt trùng → tìm → trộn → tải file`, async ({ page, context }) => {
+  test(`đủ luồng ${format} khi mất mạng: nhập → duyệt trùng → tìm → trộn → tải file`, async ({ page, context, baseURL }) => {
     const external: string[] = [];
     const errors: string[] = [];
     page.on("request", (r) => {
       const url = new URL(r.url());
-      if (url.protocol.startsWith("http") && url.origin !== "http://127.0.0.1:4173") external.push(r.url());
+      if (url.protocol.startsWith("http") && url.origin !== new URL(baseURL!).origin) external.push(r.url());
     });
     page.on("pageerror", (e) => errors.push(e.message));
 
