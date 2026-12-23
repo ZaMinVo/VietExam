@@ -1,0 +1,21 @@
+{
+	admin off
+	# No access log. Error logs would include the request (path with session and attempt ids), so drop it.
+	log default {
+		format filter {
+			wrap json
+			fields {
+				request delete
+			}
+		}
+	}
+}
+
+{$RELAY_DOMAIN} {
+	# The relay enforces tighter limits per route.
+	request_body {
+		max_size 3MB
+	}
+	header Strict-Transport-Security "max-age=31536000"
+	reverse_proxy relay:8787
+}

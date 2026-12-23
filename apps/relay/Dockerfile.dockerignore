@@ -1,0 +1,4 @@
+# Only these enter the build context, so .env files and databases cannot end up in the image.
+**
+!apps/relay/package.json
+!apps/relay/src
