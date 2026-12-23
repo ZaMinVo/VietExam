@@ -131,3 +131,7 @@ Giáo viên xác thực bằng `Authorization: Bearer <teacher_token>`. Giới h
 - Phương án kiểu "Cả A và B" tự đặt `keep_option_order`.
 - **Mở, chốt trước xuất `.docx` hoặc hiện hình:** kết quả nhập mới có tên tệp trong `media`, chưa có nội dung. Đề xuất thêm `media: Record<tên, bytes>`.
 - **Chưa kiểm:** file Word thật, MathType thật; so trùng chỉ xét phần chữ nên câu chỉ khác công thức có thể bị báo trùng. Tệp sát giới hạn có thể tốn tới ~1 GB bộ nhớ: web phải chạy `importDocx` trong Web Worker và đọc tối đa 20 MB + 1 byte.
+
+### 2026-12-23 11:15 — tăng tốc
+- **Chốt:** kết quả `importDocx` có thêm `media: Record<string, Uint8Array>` (tên tệp trong `word/media` → bytes, vẫn trong giới hạn giải nén). Dùng cho xuất `.docx` và hiện hình.
+- Bước 2.2 (`crypto`) chuyển từ Lin sang Kestrel; định dạng không đổi: `base64(iv || AES-GCM)`, IV 12 byte ngẫu nhiên, khóa trong `#k=`.
