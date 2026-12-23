@@ -114,4 +114,46 @@ describe("exportReport csv", () => {
     expect(read(empty, "items").rows).toEqual([]);
     expect(read(empty, "attempts").rows).toEqual([]);
   });
+
+  it("writes empty string instead of NaN or Infinity for non-finite metrics", () => {
+    const report: AnalysisReport = {
+      items: [
+        {
+          question_id: "q1",
+          n: 1,
+          blank_count: 0,
+          correct_count: 1,
+          option_counts: { A: 1 },
+          p: { value: Number.NaN },
+          p_low: { value: Number.POSITIVE_INFINITY },
+          p_high: { value: Number.NEGATIVE_INFINITY },
+          r_pb: { value: Number.NaN, reason_if_null: "ZERO_VARIANCE" },
+          stable: false,
+          flags: [],
+        },
+      ],
+      attempts: [
+        {
+          attempt_id: "a1",
+          student_code: "HS-01",
+          variant_code: "101",
+          score: 1,
+          answered: 1,
+          h_t: { value: Number.NaN },
+          rapid_share: { value: Number.POSITIVE_INFINITY },
+          needs_review: false,
+          reasons: [],
+        },
+      ],
+      warnings: [],
+    };
+    const items = read(report, "items");
+    expect(items.rows[0]![items.column("p")]).toBe("");
+    expect(items.rows[0]![items.column("p thấp")]).toBe("");
+    expect(items.rows[0]![items.column("p cao")]).toBe("");
+    expect(items.rows[0]![items.column("r_pb")]).toBe("không phân biệt được");
+    const attempts = read(report, "attempts");
+    expect(attempts.rows[0]![attempts.column("H^T")]).toBe("");
+    expect(attempts.rows[0]![attempts.column("Tỉ lệ trả lời quá nhanh")]).toBe("");
+  });
 });

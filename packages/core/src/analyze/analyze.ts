@@ -41,7 +41,7 @@ const DEFAULTS: Required<Omit<AnalyzeOptions, "variants">> = {
   // Only patterns that run against the class. A higher cut-off such as 0.22 marked a third of a
   // simulated class of 36; calibrate on real classes (ADR 0004).
   htThreshold: 0,
-  minItemsForHt: 10,
+  minItemsForHt: 15,
   rapidTimeRatio: 0.1,
   rapidShare: 0.3,
   lowPFactor: 1.25,

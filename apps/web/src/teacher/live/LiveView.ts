@@ -13,7 +13,12 @@ import {
   type StoredLiveAttempt,
   type StoredLiveSession,
 } from "../storage";
-import { findOldTeacherSessions, isSessionUnexpired, TEACHER_RETENTION_DAYS } from "../retention";
+import {
+  findOldTeacherSessions,
+  isSessionUnexpired,
+  resolveClearAllClassResult,
+  TEACHER_RETENTION_DAYS,
+} from "../retention";
 import {
   attemptContext,
   decryptBody,
@@ -537,14 +542,15 @@ export function LiveView(props: LiveViewProps) {
         await deleteLiveSessionRecord(id);
       }
 
-      // 3. Xóa trạng thái trong bộ nhớ (không đụng 4 store kho đề).
+      // 3. Xóa trạng thái trong bộ nhớ nhất quán (không đụng 4 store kho đề).
       setPulled([]);
       setConfirmClearClass(false);
       setConfirmDelete(false);
       setCorruptWarning(null);
       await refreshClassCounts();
 
-      if (failed.length === 0) {
+      const resolution = resolveClearAllClassResult(session?.sessionId ?? null, deletedIds, failed);
+      if (resolution.clearActiveSession) {
         unsubscribeRef.current?.();
         unsubscribeRef.current = null;
         setSession(null);
@@ -552,13 +558,9 @@ export function LiveView(props: LiveViewProps) {
         setCounts({ joined: 0, submitted: 0 });
         setSseStatus("idle");
         setProjectorMode(false);
-        setNotice("Đã xóa toàn bộ dữ liệu lớp (kho đề được giữ nguyên).");
-      } else {
-        const expiresSummary = failed.map((s) => `${s.session_id} (${s.expires_at})`).join(", ");
-        setError(
-          `Đã xóa bài trên máy nhưng chưa xóa được ${failed.length} phiên trên relay. Bản mã trên máy chủ tự xóa trước: ${expiresSummary}.`,
-        );
       }
+      if (resolution.notice) setNotice(resolution.notice);
+      if (resolution.error) setError(resolution.error);
     } finally {
       setBusy(false);
     }

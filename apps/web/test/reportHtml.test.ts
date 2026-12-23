@@ -105,4 +105,36 @@ describe("reportHtml helpers", () => {
     expect(html.toLowerCase()).toContain("cần xem lại");
     expect(html.toLowerCase()).toContain("không có dữ liệu thời gian");
   });
+
+  it("escapes option labels in distribution column exactly once", () => {
+    const report: AnalysisReport = {
+      items: [
+        {
+          question_id: "q1",
+          n: 2,
+          blank_count: 0,
+          correct_count: 2,
+          option_counts: { "A&<B>": 2 },
+          p: { value: 1 },
+          p_low: { value: 0.34 },
+          p_high: { value: 1 },
+          r_pb: { value: null, reason_if_null: "ZERO_VARIANCE" },
+          stable: false,
+          flags: [],
+        },
+      ],
+      attempts: [],
+      warnings: [],
+    };
+    const html = new TextDecoder().decode(
+      buildReportHtml(report, {
+        title: "Test",
+        sourceLabel: "CSV",
+        generatedAt: "2026-12-23T07:00:00.000Z",
+      }),
+    );
+    expect(html).toContain("<td>A&amp;&lt;B&gt;: 2</td>");
+    expect(html).not.toContain("&amp;amp;");
+    expect(html).not.toContain("&amp;lt;");
+  });
 });

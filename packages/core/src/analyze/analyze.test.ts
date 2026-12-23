@@ -47,9 +47,11 @@ const run = (rows: (string | null)[][], ms?: Parameters<typeof sit>[1], opts?: P
   return analyze(sit(rows, ms), keyFor(questions), questions, opts);
 };
 
-// Guttman pattern: 10 items from easiest to hardest, student s solves the first (s % 9) + 1.
-const guttman = (students: number) =>
-  Array.from({ length: students }, (_, s) => Array.from({ length: 10 }, (_, i) => (i <= s % 9 ? "A" : "B")));
+// Guttman pattern: `items` items from easiest to hardest, student s solves the first (s % (items - 1)) + 1.
+const guttman = (students: number, items = 10) =>
+  Array.from({ length: students }, (_, s) =>
+    Array.from({ length: items }, (_, i) => (i <= s % (items - 1) ? "A" : "B")),
+  );
 
 describe("hand-computed values", () => {
   it("p and Wilson 95% interval: 15 of 20 correct", () => {
@@ -74,8 +76,9 @@ describe("hand-computed values", () => {
   });
 
   it("H^T: 1 for a Guttman pattern, negative and flagged for a reversed student", () => {
-    const rows = [...guttman(27), ["B", "B", "B", "B", "B", "B", "B", "A", "A", "A"]];
-    const clean = run(guttman(27));
+    const reversedRow = Array.from({ length: 15 }, (_, i) => (i < 10 ? "B" : "A"));
+    const rows = [...guttman(27, 15), reversedRow];
+    const clean = run(guttman(27, 15));
     for (const a of clean.attempts) expect(a.h_t.value).toBeCloseTo(1, 10);
     expect(clean.attempts.some((a) => a.needs_review)).toBe(false);
 
@@ -83,6 +86,16 @@ describe("hand-computed values", () => {
     expect(reversed.h_t.value).toBeLessThan(0);
     expect(reversed.needs_review).toBe(true);
     expect(reversed.reasons.map((r) => r.code)).toEqual(["LOW_HT"]);
+  });
+
+  it("skips H^T and LOW_HT by default when an exam has fewer than 15 items (12 items)", () => {
+    const reversedRow = Array.from({ length: 12 }, (_, i) => (i < 9 ? "B" : "A"));
+    const rows = [...guttman(27, 12), reversedRow];
+    const report = run(rows);
+    for (const a of report.attempts) {
+      expect(a.h_t).toEqual({ value: null, reason_if_null: "INSUFFICIENT_N" });
+      expect(a.reasons.map((r) => r.code)).not.toContain("LOW_HT");
+    }
   });
 });
 
@@ -117,7 +130,7 @@ describe("small or missing data", () => {
     expect(report.items[0]!.r_pb).toEqual({ value: null, reason_if_null: "ZERO_VARIANCE" });
     expect(report.items[0]!.flags).toEqual([]);
     expect(report.warnings).toContainEqual(expect.objectContaining({ code: "ZERO_VARIANCE", question_id: "q01" }));
-    expect(report.attempts[0]!.h_t.reason_if_null).toBe("INSUFFICIENT_N"); // fewer than 10 items
+    expect(report.attempts[0]!.h_t.reason_if_null).toBe("INSUFFICIENT_N"); // fewer than 15 items
   });
 
   it("paper exam: NO_TIMING instead of a rapid share", () => {

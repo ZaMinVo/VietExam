@@ -209,6 +209,102 @@ test.describe("ADR 0005 — lưu giữ và xóa dữ liệu học sinh", () => {
     }
   });
 
+  test("giáo viên: khi xóa nhiều phiên mà relay lỗi một phần, gỡ phiên đang mở nếu đã xóa xong và báo rõ giữ phiên lỗi", async ({ page }) => {
+    const relay = await startRelay({
+      database: ":memory:",
+      port: 0,
+      host: "127.0.0.1",
+      publicWebUrl: WEB_ORIGIN,
+      allowedOrigins: [WEB_ORIGIN],
+    });
+
+    try {
+      const relayBase = `http://127.0.0.1:${relay.port}`;
+      await page.goto("/");
+      await page.getByRole("button", { name: "Nhập dữ liệu mẫu" }).click();
+      await expect(page.getByText(/Đã nhập 10 câu từ de-mau-vat-ly-12\.csv/)).toBeVisible();
+
+      await page.getByRole("navigation").getByRole("button", { name: "Trực tiếp" }).click();
+      await page.locator("#live-relay").fill(relayBase);
+      await page.getByRole("button", { name: "Tạo phiên trực tiếp" }).click();
+      const joinLink = (await page.getByTestId("live-join-link").innerText()).trim();
+      const activeSessionId = decodeURIComponent(new URL(joinLink).pathname.replace(/^\/s\//, ""));
+
+      const failingSessionId = "session-keep-on-error";
+      const failingExpiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
+      await page.evaluate(
+        async ({ sid, expiresAt, base }) => {
+          const req = indexedDB.open("vietexam-teacher-db", 3);
+          const db = await new Promise<IDBDatabase>((resolve, reject) => {
+            req.onsuccess = () => resolve(req.result);
+            req.onerror = () => reject(req.error);
+          });
+          const tx = db.transaction("sessions", "readwrite");
+          tx.objectStore("sessions").put({
+            session_id: sid,
+            teacher_token: "tok-fail",
+            key_string: "key-fail",
+            relay_base: base,
+            join_link: `${base}/s/${sid}#k=key-fail`,
+            title: "Phiên lỗi",
+            variant_code: "101",
+            ends_at: expiresAt,
+            expires_at: expiresAt,
+            created_at: new Date().toISOString(),
+            status: "open",
+            revealed: false,
+            question_count: 10,
+            reveal_payload: { answers: {} },
+            cursor: "0",
+          });
+          await new Promise<void>((resolve, reject) => {
+            tx.oncomplete = () => resolve();
+            tx.onerror = () => reject(tx.error);
+          });
+          db.close();
+        },
+        { sid: failingSessionId, expiresAt: failingExpiresAt, base: relayBase },
+      );
+
+      // Chặn DELETE chỉ cho phiên thứ hai; phiên đang mở xóa thành công.
+      await page.route(`**/v1/sessions/${failingSessionId}`, async (route) => {
+        if (route.request().method() === "DELETE") {
+          await route.fulfill({ status: 500, body: "server error" });
+          return;
+        }
+        await route.continue();
+      });
+
+      await page.getByRole("button", { name: "Xóa dữ liệu lớp" }).click();
+      await page.getByRole("button", { name: "Xác nhận xóa dữ liệu lớp" }).click();
+
+      const alert = page.getByRole("alert");
+      await expect(alert).toContainText("đang giữ lại để thử lại");
+      await expect(alert).toContainText(failingSessionId);
+      await expect(page.getByTestId("live-join-link")).toBeHidden();
+
+      const remainingIds = await page.evaluate(async () => {
+        const req = indexedDB.open("vietexam-teacher-db", 3);
+        const db = await new Promise<IDBDatabase>((resolve, reject) => {
+          req.onsuccess = () => resolve(req.result);
+          req.onerror = () => reject(req.error);
+        });
+        const keys = await new Promise<string[]>((resolve, reject) => {
+          const tx = db.transaction("sessions", "readonly");
+          const r = tx.objectStore("sessions").getAllKeys();
+          r.onsuccess = () => resolve(r.result.map(String));
+          r.onerror = () => reject(r.error);
+        });
+        db.close();
+        return keys;
+      });
+      expect(remainingIds).toEqual([failingSessionId]);
+      expect((await fetch(`${relayBase}/v1/sessions/${activeSessionId}`)).status).toBe(404);
+    } finally {
+      await relay.close();
+    }
+  });
+
   test("học sinh: tự xóa phiên quá 7 ngày nhưng giữ bài chờ gửi trong vòng 24 giờ", async ({ page }) => {
     await page.goto("/s/no-key");
     await expect(page.getByText("Không mở được bài thi")).toBeVisible();
@@ -262,6 +358,8 @@ test.describe("ADR 0005 — lưu giữ và xóa dữ liệu học sinh", () => {
         updated_at: new Date(now - 2 * 60 * 60 * 1000).toISOString(),
       });
       tx.objectStore("exams").put({ session_id: "pending-session", title: "Pending", variant_code: "101", questions: [] });
+      tx.objectStore("exams").put({ session_id: "orphan-exam", title: "Orphan", variant_code: "101", questions: [] });
+      tx.objectStore("reveals").put({ session_id: "orphan-reveal", answers: {} });
       await new Promise<void>((resolve, reject) => {
         tx.oncomplete = () => resolve();
         tx.onerror = () => reject(tx.error);
