@@ -1,0 +1,304 @@
+import { strToU8, zipSync } from "fflate";
+import { describe, expect, it } from "vitest";
+import { findDuplicates } from "../dedup/simhash";
+import { importCsv } from "./csv";
+import { importDocx, MAX_DOCX_BYTES } from "./docx";
+
+// Every document here is written by this file; no real exam content.
+const NS =
+  'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" ' +
+  'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" ' +
+  'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" ' +
+  'xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" ' +
+  'xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math" ' +
+  'xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office"';
+
+const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;");
+const run = (text: string, rPr = "") =>
+  `<w:r>${rPr ? `<w:rPr>${rPr}</w:rPr>` : ""}${text
+    .split("\t")
+    .map((t) => `<w:t xml:space="preserve">${esc(t)}</w:t>`)
+    .join("<w:tab/>")}</w:r>`;
+const U = '<w:u w:val="single"/>';
+const p = (...runs: string[]) => `<w:p>${runs.map((r) => (r.startsWith("<") ? r : run(r))).join("")}</w:p>`;
+/** Four options on one tab-separated paragraph; the `correct` letter is underlined. */
+const opts = (values: string[], correct?: string) =>
+  p(...values.flatMap((v, i) => {
+    const letter = "ABCD"[i] ?? "E";
+    return [run(i ? `\t${letter}` : letter, letter === correct ? U : ""), run(`. ${v}`)];
+  }));
+const question = (n: number, stem: string, correct?: string, values = ["một", "hai", "ba", "bốn"]) =>
+  p(`Câu ${n}. ${stem}`) + opts(values, correct);
+const table = (rows: string[][]) =>
+  `<w:tbl>${rows.map((r) => `<w:tr>${r.map((c) => `<w:tc>${p(c)}</w:tc>`).join("")}</w:tr>`).join("")}</w:tbl>`;
+
+const OLE = (rIdImage: string, rIdBin: string, progId = "Equation.DSMT4") =>
+  `<w:r><w:object><v:shape><v:imagedata r:id="${rIdImage}"/></v:shape><o:OLEObject ProgID="${progId}" r:id="${rIdBin}"/></w:object></w:r>`;
+const rel = (id: string, target: string, mode = "") =>
+  `<Relationship Id="${id}" Type="t" Target="${target}"${mode ? ` TargetMode="${mode}"` : ""}/>`;
+
+function docx(body: string, { rels = "", files = {} as Record<string, Uint8Array>, types = "" } = {}): Uint8Array {
+  return zipSync({
+    "[Content_Types].xml": strToU8(`<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">${types}</Types>`),
+    "word/document.xml": strToU8(`<?xml version="1.0" encoding="UTF-8"?><w:document ${NS}><w:body>${body}</w:body></w:document>`),
+    "word/_rels/document.xml.rels": strToU8(`<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${rels}</Relationships>`),
+    ...files,
+  });
+}
+const codes = (r: ReturnType<typeof importDocx>) => r.warnings.map((w) => w.code);
+const textOf = (blocks: { text: string }[]) => blocks.map((b) => b.text).join(" ");
+
+describe("importDocx: ordinary exam", () => {
+  const body =
+    p("ĐỀ KIỂM TRA THỬ") + p("Môn: Tin học") +
+    question(1, "Số nào sau đây là số chẵn nhỏ nhất lớn hơn không?", "B", ["1", "2", "3", "4"]) +
+    // split runs, one option per paragraph, explanation
+    p("Câ", "u ", "2", ": Thủ đô của nước ta là thành phố nào?") +
+    p(run("A", U), run(". Hà Nội")) + p("B. Huế") + p("C. Đà Nẵng") + p("D. Cần Thơ") +
+    p("Lời giải: xem bản đồ.");
+
+  it("reads stem, options, answer, explanation and metadata", () => {
+    const { questions, warnings } = importDocx(docx(body), "de.docx");
+    expect(warnings).toEqual([]);
+    expect(questions.map((q) => q.correct)).toEqual([["B"], ["A"]]);
+    const [first, second] = questions;
+    expect(textOf(first!.stem)).toBe("Số nào sau đây là số chẵn nhỏ nhất lớn hơn không?");
+    expect(first!.options.map((o) => textOf(o.content))).toEqual(["1", "2", "3", "4"]);
+    expect(first!.topic).toBe("Tin học");
+    expect(textOf(second!.stem)).toBe("Thủ đô của nước ta là thành phố nào?");
+    expect(textOf(second!.options[3]!.content)).toBe("Cần Thơ");
+    expect(textOf(second!.explanation!)).toBe("Lời giải: xem bản đồ.");
+    expect(second!.source).toEqual({ file: "de.docx", locator: "para 5" });
+    expect(first!.has_media || first!.has_ole_equation).toBe(false);
+    // Each block keeps only its own runs.
+    expect(first!.options[1]!.content[0]!.ooxml).toContain(">2<");
+    expect(first!.options[1]!.content[0]!.ooxml).not.toContain(">3<");
+  });
+
+  it("computes the same id and simhash as CSV import", () => {
+    const csv = importCsv(strToU8("question,A,B,C,D,answer\nSố nào sau đây là số chẵn nhỏ nhất lớn hơn không?,1,2,3,4,B\n"), "a.csv");
+    const [q] = importDocx(docx(body), "de.docx").questions;
+    expect(q!.simhash).toBe(csv.questions[0]!.simhash);
+    expect(q!.id).toBe(csv.questions[0]!.id);
+    expect(findDuplicates([q!, { ...csv.questions[0]!, id: "other" }])).toHaveLength(1);
+  });
+
+  it("uses the answer table and reports conflicts", () => {
+    const r = importDocx(docx(
+      question(1, "Câu thử một?") + question(2, "Câu thử hai?", "B") + p("BẢNG ĐÁP ÁN") +
+      table([["Câu", "1", "2", "9"], ["Đáp án", "C", "D", "A"]]),
+    ), "a.docx");
+    expect(r.questions.map((q) => q.correct)).toEqual([["C"]]);
+    expect(codes(r)).toEqual(["ANSWER_TABLE_MISMATCH", "ANSWER_TABLE_MISMATCH"]);
+  });
+
+  it("keeps option order when an option refers to the others", () => {
+    const [q] = importDocx(docx(question(1, "Chọn ý đúng?", "D", ["x", "y", "z", "Cả A và B"])), "a.docx").questions;
+    expect(q!.keep_option_order).toBe(true);
+  });
+
+  it("uses the underlined copy when the exam is repeated, and ignores part II", () => {
+    const r = importDocx(docx(
+      question(1, "Câu gốc?") + p("PHẦN II. Đúng sai") + p("Câu 1. Xét các ý sau") + p("-------- HẾT --------") +
+      p("HƯỚNG DẪN GIẢI") + question(1, "Câu gốc?", "C"),
+    ), "a.docx");
+    expect(r.questions.map((q) => q.correct)).toEqual([["C"]]);
+    expect(codes(r)).toEqual(expect.arrayContaining(["UNSUPPORTED_SECTION", "DUPLICATE_EXAM_COPY"]));
+  });
+});
+
+describe("importDocx: OLE equations and media", () => {
+  const rels = rel("rId1", "media/image1.wmf") + rel("rId2", "embeddings/oleObject1.bin") +
+    rel("rId3", "media/image2.wmf") + rel("rId4", "embeddings/oleObject2.bin");
+  const files = {
+    "word/media/image1.wmf": new Uint8Array([1, 2, 3]),
+    "word/embeddings/oleObject1.bin": new Uint8Array([4, 5]),
+    "word/media/image2.wmf": new Uint8Array([9, 9, 9]),
+    "word/embeddings/oleObject2.bin": new Uint8Array([8]),
+  };
+  const withOle = (a: string, b: string) =>
+    p("Câu 1. Tính giá trị của ", OLE(a, b)) +
+    p("A. ", OLE(a, b), "\tB. hai", run("\tC", U), ". ba\tD. bốn");
+
+  it("flags the question, warns OLE_OBJECT and keeps the parts by name", () => {
+    const r = importDocx(docx(withOle("rId1", "rId2"), { rels, files }), "a.docx");
+    const [q] = r.questions;
+    expect(q!.has_ole_equation).toBe(true);
+    expect(q!.has_media).toBe(true);
+    expect(r.warnings).toMatchObject([{ code: "OLE_OBJECT", severity: "info", locator: "para 1" }]);
+    const block = q!.options[0]!.content[0]!;
+    expect(block.media).toEqual(["word/media/image1.wmf", "word/embeddings/oleObject1.bin"]);
+    expect(block.ooxml).toContain('r:id="word/embeddings/oleObject1.bin"');
+    expect(q!.options[1]!.content[0]!.media).toBeUndefined();
+  });
+
+  it("gives different ids to questions that differ only in their formulas", () => {
+    const one = importDocx(docx(withOle("rId1", "rId2"), { rels, files }), "a.docx").questions[0]!;
+    const two = importDocx(docx(withOle("rId3", "rId4"), { rels, files }), "b.docx").questions[0]!;
+    expect(one.id).not.toBe(two.id);
+  });
+
+  it("never follows external targets and reports unreadable media", () => {
+    const external = rel("rId1", "https://example.invalid/x.png", "External") + rel("rId2", "embeddings/missing.bin");
+    const r = importDocx(docx(withOle("rId1", "rId2"), { rels: external }), "a.docx");
+    expect(codes(r)).toContain("UNREADABLE_MEDIA");
+    expect(JSON.stringify(r.questions)).not.toContain("example.invalid");
+  });
+
+  it("warns on floating pictures", () => {
+    const anchor = `<w:r><w:drawing><wp:anchor><a:blip r:embed="rId1"/></wp:anchor></w:drawing></w:r>`;
+    const r = importDocx(docx(p("Câu 1. Xem hình ", anchor) + opts(["a", "b", "c", "d"], "A"), { rels, files }), "a.docx");
+    expect(codes(r)).toEqual(["FLOATING_MEDIA"]);
+  });
+});
+
+describe("importDocx: missing answers and malformed questions", () => {
+  it("does not lose later questions after a per-question 'Đáp án: B' line", () => {
+    const r = importDocx(docx(question(1, "Một?") + p("Đáp án: B") + question(2, "Hai?", "C") + p("Chọn đáp án C")), "a.docx");
+    expect(r.questions.map((q) => q.correct)).toEqual([["C"]]);
+    expect(codes(r)).toEqual(["UNSUPPORTED_ANSWER_MARK"]);
+    expect(textOf(r.questions[0]!.options[3]!.content)).toBe("bốn");
+  });
+
+  it("skips only the question without an answer", () => {
+    const r = importDocx(docx(question(1, "Không có đáp án?") + question(2, "Có đáp án?", "D")), "a.docx");
+    expect(r.questions).toHaveLength(1);
+    expect(r.warnings).toMatchObject([{ code: "MISSING_ANSWER", severity: "warning", locator: "para 1" }]);
+  });
+
+  it("does not treat underline in the content as an answer", () => {
+    const r = importDocx(docx(p("Câu 1. Tìm lỗi") + p("A. ", run("sai", U), "\tB. b\tC. c\tD. d")), "a.docx");
+    expect(codes(r)).toEqual(["MISSING_ANSWER"]);
+  });
+
+  it("reports highlight, option count, gaps and automatic numbering", () => {
+    const hl = p("Câu 1. Đánh dấu khác") + p(run("A", '<w:highlight w:val="yellow"/>'), run(". a\tB. b\tC. c\tD. d"));
+    expect(codes(importDocx(docx(hl), "a.docx"))).toEqual(["UNSUPPORTED_ANSWER_MARK"]);
+    expect(codes(importDocx(docx(question(1, "Ba ý?", "A", ["a", "b", "c"])), "a.docx"))).toEqual(["OPTION_COUNT"]);
+    expect(codes(importDocx(docx(question(1, "a?", "A") + question(3, "b?", "A")), "a.docx"))).toEqual(["NUMBERING_GAP"]);
+    const auto = `<w:p><w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr></w:pPr>${run("Câu hỏi đánh số tự động")}</w:p>`;
+    const r = importDocx(docx(question(1, "a?", "A") + auto), "a.docx");
+    expect(codes(r)).toEqual(["AUTO_NUMBERING"]);
+    expect(textOf(r.questions[0]!.options[3]!.content)).toBe("bốn");
+  });
+});
+
+/** Overwrite the uncompressed size recorded for `name` in both zip headers. */
+function lie(zip: Uint8Array, name: string, size: number): Uint8Array {
+  const out = zip.slice();
+  const view = new DataView(out.buffer);
+  const is = (at: number) => [...name].every((c, i) => out[at + i] === c.charCodeAt(0));
+  for (let i = 0; i + 46 < out.length; i++) {
+    const sig = view.getUint32(i, true);
+    if (sig === 0x04034b50 && is(i + 30)) view.setUint32(i + 22, size, true);
+    if (sig === 0x02014b50 && is(i + 46)) view.setUint32(i + 24, size, true);
+  }
+  return out;
+}
+
+function rejected(bytes: Uint8Array, code: string) {
+  const r = importDocx(bytes, "a.docx");
+  expect(r.questions).toEqual([]);
+  expect(r.warnings).toMatchObject([{ code, severity: "error", locator: "a.docx" }]);
+}
+const good = question(1, "Câu hỏi an toàn?", "A");
+
+describe("importDocx: hostile files", () => {
+  it("rejects a small zip bomb", () => {
+    const bomb = docx(good, { files: { "word/media/big.bin": new Uint8Array(101 * 1024 * 1024) } });
+    expect(bomb.byteLength).toBeLessThan(1024 * 1024);
+    rejected(bomb, "ZIP_BOMB");
+  });
+
+  it("rejects a bomb that understates its size", () => {
+    const zip = docx(p("x".repeat(21 * 1024 * 1024)));
+    rejected(zip, "ZIP_BOMB"); // one XML part above the parser limit
+    rejected(lie(zip, "word/document.xml", 100), "ZIP_BOMB");
+  });
+
+  it("rejects too many entries", () => {
+    const files = Object.fromEntries(Array.from({ length: 2001 }, (_, i) => [`x/${i}`, new Uint8Array()]));
+    rejected(docx(good, { files }), "ZIP_BOMB");
+  });
+
+  it.each(["../evil.txt", "word/../../evil", "/abs", "word\\..\\evil", "C:/evil"])("rejects the path %s", (path) => {
+    rejected(docx(good, { files: { [path]: strToU8("x") } }), "UNKNOWN_FORMAT");
+  });
+
+  it("rejects a relationship that climbs out of the package", () => {
+    rejected(docx(good, { rels: rel("rId1", "../../etc/passwd") }), "UNKNOWN_FORMAT");
+  });
+
+  it("rejects macros, legacy .doc, DTDs, oversize and non-zip input", () => {
+    rejected(docx(good, { files: { "word/vbaProject.bin": strToU8("x") } }), "UNKNOWN_FORMAT");
+    rejected(docx(good, { types: '<Override PartName="/word/document.xml" ContentType="application/vnd.ms-word.document.macroEnabled.main+xml"/>' }), "UNKNOWN_FORMAT");
+    rejected(new Uint8Array([0xd0, 0xcf, 0x11, 0xe0, 0, 0]), "UNKNOWN_FORMAT");
+    rejected(strToU8("not a zip"), "UNKNOWN_FORMAT");
+    rejected(zipSync({ "word/document.xml": strToU8('<!DOCTYPE a [<!ENTITY x "y">]><a>&x;</a>') }), "UNKNOWN_FORMAT");
+    rejected(docx("<w:sdt><w:sdtContent>".repeat(300) + "</w:sdtContent></w:sdt>".repeat(300)), "UNKNOWN_FORMAT");
+    rejected(docx("<w:p>"), "UNKNOWN_FORMAT");
+    rejected(new Uint8Array(MAX_DOCX_BYTES + 1), "FILE_TOO_LARGE");
+    expect(codes(importDocx(docx(good), "a.docm"))).toEqual(["UNKNOWN_FORMAT"]);
+  });
+});
+
+/** A few kilobytes must not freeze or crash the browser tab. */
+describe("importDocx: hostile XML that is small on disk", () => {
+  const timed = (bytes: Uint8Array) => {
+    const start = Date.now();
+    const result = importDocx(bytes, "a.docx");
+    return { result, ms: Date.now() - start };
+  };
+  const spaces = " ".repeat(60_000);
+
+  it.each([
+    ["answer heading", p(`đáp án${spaces}x`)],
+    ["answer line", good + p(`đáp án${spaces}x`)],
+    ["subject line", p(`môn${spaces}x`)],
+    ["exam code", p(`mã đề${spaces}x`)],
+    ["line breaks in a table", p("Câu 1. a") + `<w:tbl><w:tr><w:tc><w:p><w:r>${"<w:br/>".repeat(100_000)}</w:r></w:p></w:tc></w:tr></w:tbl>` + opts(["a", "b", "c", "d"], "A")],
+  ])("stays fast on long whitespace: %s", (_, body) => {
+    expect(timed(docx(body)).ms).toBeLessThan(1500);
+  });
+
+  it("stays fast on thousands of option markers in one paragraph", () => {
+    const { result, ms } = timed(docx(p("Câu 1. a") + `<w:p>${"<w:r><w:t>A.</w:t><w:tab/></w:r>".repeat(20_000)}</w:p>`));
+    expect(ms).toBeLessThan(1500);
+    expect(codes(result)).toEqual(["OPTION_COUNT"]);
+  });
+
+  it("reads a paragraph with very many runs", () => {
+    const blanks = "<w:r><w:t> </w:t></w:r>".repeat(150_000);
+    const { result, ms } = timed(docx(`<w:p>${run("Câu 1. a")}${blanks}</w:p>` + opts(["a", "b", "c", "d"], "A")));
+    expect(result.questions).toHaveLength(1);
+    expect(ms).toBeLessThan(5000);
+  }, 30_000);
+
+  it("rejects XML with too many elements or attributes", () => {
+    rejected(docx("<w:p/>".repeat(600_001)), "ZIP_BOMB");
+    rejected(docx(`<w:p a="" b="" c="" d="" e=""/>`.repeat(100_001)), "ZIP_BOMB");
+  }, 30_000);
+
+  it("rejects a flood of namespace prefixes", () => {
+    const flood = Array.from({ length: 300 }, (_, i) => `<w:p xmlns:n${i}="u"/>`).join("");
+    rejected(docx(good + flood), "UNKNOWN_FORMAT");
+  });
+
+  it("rejects piles of combining marks, also when split over runs or written as references", () => {
+    rejected(docx(p("a" + "\u0301\u0316".repeat(20_000))), "UNKNOWN_FORMAT");
+    rejected(docx(`<w:p>${run("a")}${run("\u0301".repeat(20)).repeat(2)}</w:p>`), "UNKNOWN_FORMAT");
+    rejected(docx(`<w:p><w:r><w:t>a${"&#x301;".repeat(40)}</w:t></w:r></w:p>`), "UNKNOWN_FORMAT");
+    rejected(docx(good + table([["a" + "\u0301".repeat(40)]]) + p("ĐÁP ÁN") + table([["1", "a" + "\u0301".repeat(40)]])), "UNKNOWN_FORMAT");
+  });
+
+  it("does not carry field codes or remote addresses into the kept OOXML", () => {
+    const active =
+      '<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText>DDEAUTO cmd</w:instrText></w:r>' +
+      '<w:fldSimple w:instr="INCLUDEPICTURE http://example.invalid/f.png"><w:r><w:t>x</w:t></w:r></w:fldSimple>' +
+      '<w:r><w:pict><v:imagedata src="http://example.invalid/a.png" o:href="http://example.invalid/b.png"/></w:pict></w:r>';
+    const r = importDocx(docx(p("Câu 1. a") + `<w:tbl><w:tr><w:tc><w:p>${active}</w:p></w:tc></w:tr></w:tbl>` + opts(["a", "b", "c", "d"], "A")), "a.docx");
+    expect(r.questions).toHaveLength(1);
+    const kept = JSON.stringify(r.questions);
+    expect(kept).not.toMatch(/DDEAUTO|INCLUDEPICTURE|example\.invalid|fldChar/);
+  });
+});
