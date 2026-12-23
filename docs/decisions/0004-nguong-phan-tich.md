@@ -1,6 +1,6 @@
 # ADR 0004: Ngưỡng phân tích câu hỏi và bài làm
 
-- **Trạng thái:** Nháp, chờ Ada duyệt · Rigel soạn (23/12/2026)
+- **Trạng thái:** Đã duyệt tạm trên dữ liệu giả lập (Ada duyệt, 23/12/2026) · Rigel soạn · hiệu chỉnh lại khi có ≥ 3 lớp thật ẩn danh
 - **Phiên bản mã đã đo:** `VietExam` `main` tại `2cb6c9a` (`packages/core/src/analyze/analyze.ts`, `fixtures/analysis/**`)
 - **Liên quan:** ADR 0002 §4, kế hoạch bước 3.1 & 3.4, PR #23, PR #28
 
