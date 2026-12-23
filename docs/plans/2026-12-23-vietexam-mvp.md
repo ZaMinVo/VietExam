@@ -115,3 +115,4 @@ Mọi thay đổi là PR riêng, revert được; relay không có dữ liệu l
 6. PR #1 (schema + PRNG) đã duyệt và merge vào `main`. M0 xong.
 7. Giữ `eslint`, `@eslint/js`, `typescript-eslint` (công cụ lint, chỉ dùng khi phát triển); đã thêm vào danh sách ADR 0001.
 8. Duyệt trước `@vitest/browser-playwright` để CI chạy test `core` trên Chromium và WebKit (dự kiến ở M2).
+- **Merge (23/12/2026, 10:40):** ZaMin giao Ada tự merge mọi PR của dự án, thay cho Cổng 2 từng PR. Ada chỉ merge khi: CI xanh trên commit mới nhất; GitHub báo không xung đột; Ada đã tự kiểm tra (ghép thử lên `main`, chạy `npm ci`, typecheck, test, lint, và build + e2e nếu có `apps/web`); thư viện mới đã có trong ADR 0001. `docs/plans` và `docs/decisions` vẫn không lên `main`. Việc không hoàn tác được (xóa dữ liệu, deploy production, đổi secrets) vẫn phải hỏi ZaMin.
