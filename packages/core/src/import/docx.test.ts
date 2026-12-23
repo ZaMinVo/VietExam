@@ -5,6 +5,9 @@ import { importCsv } from "./csv";
 import { importDocx, MAX_DOCX_BYTES } from "./docx";
 
 // Every document here is written by this file; no real exam content.
+// The core tsconfig has no DOM or Node types.
+declare const performance: { now: () => number };
+
 const NS =
   'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" ' +
   'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" ' +
