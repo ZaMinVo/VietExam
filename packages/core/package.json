@@ -4,7 +4,13 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./import/csv": "./src/import/csv.ts",
+    "./export/csv": "./src/export/csv.ts",
+    "./export/exam": "./src/export/exam.ts",
     "./schema": "./src/schema.ts",
     "./rng": "./src/rng.ts"
+  },
+  "dependencies": {
+    "papaparse": "5.7.2"
   }
 }
