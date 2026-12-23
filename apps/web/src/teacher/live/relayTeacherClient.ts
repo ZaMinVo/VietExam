@@ -1,0 +1,216 @@
+import type { LiveCounts } from "./types";
+
+export interface CreateSessionResponse {
+  session_id: string;
+  teacher_token: string;
+  join_url_base: string;
+  expires_at: string;
+}
+
+export interface RelayAttemptItem {
+  attempt_id: string;
+  seq: number;
+  submitted: boolean;
+  ciphertext: string;
+}
+
+export interface ListAttemptsResponse {
+  items: RelayAttemptItem[];
+  cursor: string;
+}
+
+function buildUrl(relayBase: string, path: string): string {
+  return `${relayBase.replace(/\/+$/, "")}/v1${path}`;
+}
+
+function authHeaders(teacherToken: string, json = false): Record<string, string> {
+  const headers: Record<string, string> = {
+    Authorization: `Bearer ${teacherToken}`,
+  };
+  if (json) headers["Content-Type"] = "application/json";
+  return headers;
+}
+
+export async function createLiveSession(
+  relayBase: string,
+  body: { exam_ciphertext: string; ends_at: string },
+): Promise<CreateSessionResponse> {
+  const res = await fetch(buildUrl(relayBase, "/sessions"), {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+    cache: "no-store",
+    credentials: "omit",
+  });
+  if (!res.ok) {
+    throw new Error(`Không tạo được phiên trên relay (HTTP ${res.status}).`);
+  }
+  return (await res.json()) as CreateSessionResponse;
+}
+
+/**
+ * Mở luồng SSE `/v1/sessions/:id/live` bằng fetch() để gửi được header
+ * `Authorization: Bearer <teacher_token>` (EventSource gốc không hỗ trợ header tùy chỉnh).
+ */
+export function subscribeLiveCounts(
+  relayBase: string,
+  sessionId: string,
+  teacherToken: string,
+  onCounts: (counts: LiveCounts) => void,
+  onStatus: (status: "connected" | "reconnecting" | "closed") => void,
+): () => void {
+  const controller = new AbortController();
+  let stopped = false;
+
+  const connect = async () => {
+    try {
+      const res = await fetch(buildUrl(relayBase, `/sessions/${encodeURIComponent(sessionId)}/live`), {
+        method: "GET",
+        headers: authHeaders(teacherToken),
+        signal: controller.signal,
+        cache: "no-store",
+        credentials: "omit",
+      });
+      if (!res.ok || !res.body) {
+        throw new Error(`HTTP ${res.status}`);
+      }
+      onStatus("connected");
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder("utf-8");
+      let buffer = "";
+
+      while (!stopped) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        let boundary = buffer.indexOf("\n\n");
+        while (boundary !== -1) {
+          const chunk = buffer.slice(0, boundary);
+          buffer = buffer.slice(boundary + 2);
+          for (const line of chunk.split(/\r?\n/)) {
+            if (line.startsWith("data:")) {
+              const raw = line.slice(5).trim();
+              if (!raw) continue;
+              try {
+                const parsed = JSON.parse(raw) as Partial<LiveCounts>;
+                if (typeof parsed.joined === "number" && typeof parsed.submitted === "number") {
+                  onCounts({ joined: parsed.joined, submitted: parsed.submitted });
+                }
+              } catch {
+                // Bỏ qua sự kiện không hợp lệ.
+              }
+            }
+          }
+          boundary = buffer.indexOf("\n\n");
+        }
+      }
+      if (!stopped) onStatus("closed");
+    } catch {
+      if (stopped) return;
+      onStatus("reconnecting");
+      window.setTimeout(() => {
+        if (!stopped) void connect();
+      }, 1500);
+    }
+  };
+
+  void connect();
+
+  return () => {
+    stopped = true;
+    controller.abort();
+  };
+}
+
+export async function pullAttempts(
+  relayBase: string,
+  sessionId: string,
+  teacherToken: string,
+  afterCursor: string,
+): Promise<ListAttemptsResponse> {
+  const res = await fetch(
+    buildUrl(
+      relayBase,
+      `/sessions/${encodeURIComponent(sessionId)}/attempts?after=${encodeURIComponent(afterCursor)}`,
+    ),
+    {
+      method: "GET",
+      headers: authHeaders(teacherToken),
+      cache: "no-store",
+      credentials: "omit",
+    },
+  );
+  if (!res.ok) {
+    throw new Error(`Không kéo được bài làm (HTTP ${res.status}).`);
+  }
+  return (await res.json()) as ListAttemptsResponse;
+}
+
+export async function ackAttempts(
+  relayBase: string,
+  sessionId: string,
+  teacherToken: string,
+  attemptIds: { attempt_id: string; seq: number }[],
+): Promise<{ deleted: number }> {
+  const res = await fetch(buildUrl(relayBase, `/sessions/${encodeURIComponent(sessionId)}/ack`), {
+    method: "POST",
+    headers: authHeaders(teacherToken, true),
+    body: JSON.stringify({ attempt_ids: attemptIds }),
+    cache: "no-store",
+    credentials: "omit",
+  });
+  if (!res.ok) {
+    throw new Error(`Không gửi được ack (HTTP ${res.status}).`);
+  }
+  return (await res.json()) as { deleted: number };
+}
+
+export async function publishReveal(
+  relayBase: string,
+  sessionId: string,
+  teacherToken: string,
+  revealCiphertext: string,
+): Promise<void> {
+  const res = await fetch(buildUrl(relayBase, `/sessions/${encodeURIComponent(sessionId)}/reveal`), {
+    method: "POST",
+    headers: authHeaders(teacherToken, true),
+    body: JSON.stringify({ reveal_ciphertext: revealCiphertext }),
+    cache: "no-store",
+    credentials: "omit",
+  });
+  if (!res.ok) {
+    throw new Error(`Không công bố được đáp án (HTTP ${res.status}).`);
+  }
+}
+
+export async function closeLiveSession(
+  relayBase: string,
+  sessionId: string,
+  teacherToken: string,
+): Promise<void> {
+  const res = await fetch(buildUrl(relayBase, `/sessions/${encodeURIComponent(sessionId)}/close`), {
+    method: "POST",
+    headers: authHeaders(teacherToken),
+    cache: "no-store",
+    credentials: "omit",
+  });
+  if (!res.ok) {
+    throw new Error(`Không đóng được phiên (HTTP ${res.status}).`);
+  }
+}
+
+export async function deleteLiveSession(
+  relayBase: string,
+  sessionId: string,
+  teacherToken: string,
+): Promise<void> {
+  const res = await fetch(buildUrl(relayBase, `/sessions/${encodeURIComponent(sessionId)}`), {
+    method: "DELETE",
+    headers: authHeaders(teacherToken),
+    cache: "no-store",
+    credentials: "omit",
+  });
+  if (!res.ok && res.status !== 204) {
+    throw new Error(`Không xóa được phiên (HTTP ${res.status}).`);
+  }
+}
