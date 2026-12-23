@@ -5,9 +5,17 @@ declare const TextEncoder: new () => { encode: (s: string) => Uint8Array };
 /** A spreadsheet would run these as a formula (OWASP "CSV injection"). */
 const FORMULA_START = /^[=+\-@\t\r\n]/;
 
-/** Always quoted, so delimiters and line breaks stay inside the cell. */
+/**
+ * Excel with ";" as list separator splits this "," file inside a cell, at ";" and line breaks,
+ * so what follows one must not look like a formula either. A lone signed number before ")", "]",
+ * "}" or ";" is left alone, to keep maths such as "A(1; -2)" unchanged.
+ */
+const INNER_FORMULA = /([;\t\r\n])(?=[ "]*[=+\-@])(?![ ]*[+-]\s*\d+(?:[.,]\d+)?\s*[)\]};])/g;
+
+/** Always quoted, so delimiters and line breaks stay inside the cell for a "," reader. */
 export function escapeCsvCell(value: string): string {
-  const safe = FORMULA_START.test(value) ? `'${value}` : value;
+  const inner = value.replace(INNER_FORMULA, "$1'");
+  const safe = FORMULA_START.test(value) ? `'${inner}` : inner;
   return `"${safe.replace(/"/g, '""')}"`;
 }
 

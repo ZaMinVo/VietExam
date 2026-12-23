@@ -8,8 +8,13 @@ declare const TextDecoder: new (l: string, o?: { ignoreBOM: boolean }) => { deco
 const text = (b: Uint8Array) => new TextDecoder("utf-8", { ignoreBOM: true }).decode(b);
 
 describe("CSV export", () => {
-  it.each(["=1+1", "+1", "-5", "@SUM(A1)", "\t=1", "\r=1", "\n=1"])("neutralises a cell starting %j", (value) => {
+  it.each(["=1+1", "+1", "-5", "@SUM(A1)"])("neutralises a cell starting %j", (value) => {
     expect(escapeCsvCell(value)).toBe(`"'${value}"`);
+  });
+
+  // A tab or line break can end the field for some readers, so the "=" behind it is prefixed too.
+  it.each(["\t", "\r", "\n"])("neutralises a cell starting %j before a formula", (start) => {
+    expect(escapeCsvCell(`${start}=1`)).toBe(`"'${start}'=1"`);
   });
 
   it("quotes every cell and doubles quotes", () => {

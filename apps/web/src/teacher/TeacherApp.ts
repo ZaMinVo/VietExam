@@ -1,6 +1,6 @@
 import { createElement as h, useCallback, useEffect, useMemo, useState } from "react";
 import type { MixConfig, Question, QuestionId } from "@vietexam/core/schema";
-import { SAMPLE_CSV_NAME, SAMPLE_CSV_TEXT, importCsv, importDocx } from "./coreAdapter";
+import { SAMPLE_CSV_NAME, SAMPLE_CSV_TEXT, importCsv, importDocx, readImportBytes } from "./coreAdapter";
 import {
   clearAllData,
   deleteQuestion,
@@ -170,7 +170,7 @@ export function TeacherApp() {
     async (file: File) => {
       const lower = file.name.toLowerCase();
       const isDocx = lower.endsWith(".docx");
-      const bytes = new Uint8Array(await file.arrayBuffer());
+      const bytes = await readImportBytes(file, isDocx);
       await applyImportResult(file.name, bytes, isDocx);
     },
     [applyImportResult],
