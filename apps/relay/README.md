@@ -7,7 +7,7 @@ Máy chủ trung gian chỉ giữ bản mã (ADR 0002 §3). Chạy: `npm --works
 | `PORT`, `HOST` | `8787`, `127.0.0.1` | Địa chỉ nghe. TLS do reverse proxy lo. |
 | `RELAY_DB` | `relay.sqlite` | Tệp dữ liệu tạm; không sao lưu. |
 | `PUBLIC_WEB_URL` | `http://localhost:4173` | `join_url_base` = giá trị này + `/s`. Link QR: `<join_url_base>/<session_id>#k=<khóa>`. |
-| `ALLOWED_ORIGINS` | (trống) | Origin web được gọi chéo, ngăn bằng dấu phẩy. |
+| `ALLOWED_ORIGINS` | (trống) | Origin được gọi chéo, so khớp chính xác, ngăn bằng dấu phẩy. App desktop: `app://vietexam`; app iOS: `capacitor://localhost` (mọi app Capacitor iOS dùng chung origin này). `null` và `*` bị bỏ qua. |
 | `TRUST_PROXY` | (tắt) | `1` chỉ khi đứng sau đúng một reverse proxy có thêm `X-Forwarded-For`. |
 
 - Phiên đóng nhận bài khi giáo viên đóng hoặc tới `ends_at`; bị xóa cứng sau 24 giờ.

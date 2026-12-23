@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { startRelay, type Relay, type RelayOptions } from "../src/server.ts";
+import { parseAllowedOrigins, startRelay, type Relay, type RelayOptions } from "../src/server.ts";
 
 interface Reply {
   status: number;
@@ -298,6 +298,31 @@ describe("relay: security boundaries", () => {
     expect((await put(b.session_id, 1, 1)).status).toBe(200);
     expect((await put(b.session_id, 1, 2)).status).toBe(200);
     expect((await put(b.session_id, 1, 3)).status).toBe(429);
+  });
+
+  const allowOrigin = async (origin: string) =>
+    (await call("OPTIONS", "/sessions", undefined, undefined, { origin })).headers.get("access-control-allow-origin");
+  const APP_ORIGINS = ["app://vietexam", "capacitor://localhost"];
+
+  it("blocks the desktop and iOS app origins unless they are configured", async () => {
+    for (const origin of APP_ORIGINS) expect(await allowOrigin(origin)).toBeNull();
+  });
+
+  it("allows configured app origins and blocks look-alikes", async () => {
+    await relay.close();
+    await start({ allowedOrigins: parseAllowedOrigins(" app://vietexam, capacitor://localhost ,") });
+    for (const origin of APP_ORIGINS) expect(await allowOrigin(origin)).toBe(origin);
+    for (const origin of ["app://evil", "app://vietexam.evil", "capacitor://evil", "http://localhost", "null"]) {
+      expect(await allowOrigin(origin)).toBeNull();
+    }
+  });
+
+  it("never allows the opaque origin or a wildcard, even when configured", async () => {
+    await relay.close();
+    await start({ allowedOrigins: parseAllowedOrigins("null,*,https://web.example") });
+    expect(await allowOrigin("null")).toBeNull();
+    expect(await allowOrigin("*")).toBeNull();
+    expect(await allowOrigin("https://web.example")).toBe("https://web.example");
   });
 
   it("answers CORS only for allowed origins", async () => {
