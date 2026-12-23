@@ -1,8 +1,8 @@
-# Kế hoạch thiết kế lại giao diện VietExam bằng Ant Design (Cổng 1 — chờ duyệt)
+# Kế hoạch thiết kế lại giao diện VietExam bằng Ant Design (Cổng 1 — đã duyệt)
 
 - **Ngày:** 2026-12-23
 - **Người lập:** Pixel (Kỹ sư giao diện)
-- **Trạng thái:** **Chờ ZaMinVo duyệt (Cổng 1). Chưa sửa code, chưa cài gói.**
+- **Trạng thái:** **ĐÃ DUYỆT bởi ZaMinVo (2026-12-23 ~17:00), duyệt tất cả.** Quyết định: thêm `antd@6.7.4` (chưa thêm `@ant-design/icons`); giữ `createElement` (`.ts`), không chuyển JSX; màn học sinh không dùng `antd`; làm tuần tự 4 PR A → B → C → D. Lỗi Báo cáo của Lin đã merge (PR #45, `610b337`).
 - **Bản đối chiếu:** `VietExam` `main` ở `da685de` (đã merge PR 1 `#44` `ui/plain-copy-shell`).
 - **Tài liệu liên quan:**
   - ADR 0001 (`docs/decisions/0001-kien-truc-mvp.md`) — `antd` **chưa** có trong danh sách thư viện đã duyệt.

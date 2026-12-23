@@ -62,3 +62,4 @@ Bổ sung, ZaMin duyệt 2026-12-23: `eslint`, `@eslint/js`, `typescript-eslint`
 
 Bổ sung 23/12/2026: Kestrel đã thêm `eslint`, `@eslint/js`, `typescript-eslint` (chỉ devDependencies, phục vụ lint trong CI) ở bước 0.1 **trước khi hỏi**; ZaMin đã xác nhận giữ (xem dòng trên). TypeScript ghim 6.0.3 vì `typescript-eslint` chưa hỗ trợ 7.x. Đề xuất cho M2, ZaMin đã duyệt (xem dòng trên): `@vitest/browser-playwright` để chạy test core trên Chromium/WebKit trong CI.
 - **23/12/2026 (Ada):** ZaMin duyệt `@types/react` và `@types/react-dom` (chỉ dev) để thay khai báo kiểu tự viết trong `apps/web`.
+- **23/12/2026 (Ada):** ZaMin duyệt `antd@6.7.4` (dependency của `apps/web`, chỉ dùng cho phần giáo viên; màn học sinh không tải `antd`). `@ant-design/icons` **chưa** duyệt. Xem `docs/plans/2026-12-23-ant-design.md`.

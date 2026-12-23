@@ -2,7 +2,7 @@
 
 - **Ngày:** 2026-12-23
 - **Người lập:** Pixel (Kỹ sư giao diện)
-- **Trạng thái:** ĐÃ DUYỆT bởi ZaMinVo (2026-12-23 15:55). Làm tuần tự PR 1 → 2 → 3.
+- **Trạng thái:** ĐÃ DUYỆT bởi ZaMinVo (2026-12-23 15:55). Làm tuần tự PR 1 → 2 → 3. PR 1 đã merge (#44). **PR 2 và PR 3 được thay bằng `2026-12-23-ant-design.md`** (ZaMinVo duyệt 2026-12-23).
 - **Bản đối chiếu:** `VietExam` nhánh `main` (`5b394ef`), chạy tại `http://127.0.0.1:4173` (relay `http://127.0.0.1:8787`)
 - **Dữ liệu chụp ảnh:** bộ case test `VietExam-test-cases` (`de-toan-10-15-cau.csv`, `de-co-cau-trung.csv`, `de-co-dong-loi.csv`, `bai-giay-40-hs.csv`)
 - **Mục tiêu:** Giảm chữ thừa, bỏ hết thuật ngữ/mã kỹ thuật lộ ra cho giáo viên, sửa các lỗi hiển thị thực tế và sắp xếp lại bố cục để người không rành kỹ thuật dùng được ngay. Không thêm thư viện mới.
