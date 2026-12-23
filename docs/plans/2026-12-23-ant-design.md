@@ -9,6 +9,15 @@
   - Kế hoạch cũ `docs/plans/2026-12-23-giao-dien-gon.md` — phần PR 2 và PR 3 **chưa làm**, được **gộp thẳng** vào kế hoạch này để không làm hai lần.
   - **Không đụng logic tab Báo cáo:** Lin đang sửa riêng lỗi tab Báo cáo trên nhánh `fix/report-broken`.
 
+## 0. Hướng giao diện đã chọn: Hướng 3 "Giáo dục thân thiện" (ZaMinVo chọn 2026-12-23 ~17:15)
+
+- **Lý do:** ZaMin muốn giao diện "wow hơn"; Pixel làm 3 mockup (`ui-wow-options/README.md` trong thư mục làm việc của Ada), ZaMin chọn **Hướng 3**.
+- **Token `antd`:** `colorPrimary: "#0f766e"`, `colorBgLayout: "#faf6f0"`, `colorBorder: "#e7e0d6"`, nhấn phụ hổ phách `#b45309` / nền `#fef3c7`. Chữ chính `#1f2933`, chữ phụ `#52606d` (đều ≥ 4,5:1).
+- **Bố cục:** bỏ `Sider` của PR A, thay bằng **top bar + thanh `Steps` ngang** `Nhập đề → Trộn đề → Tổ chức thi → Xem báo cáo`; Cảnh báo, Kho câu hỏi, Trùng lặp là mục con của bước "Nhập đề". Điện thoại `< 768px`: `Steps` dạng gọn (`size="small"`, chỉ hiện bước hiện tại) + `Drawer` như PR A.
+- **Báo cáo:** thêm thẻ "Gợi ý chữa bài trên lớp" (câu sai nhiều nhất) — làm ở PR D, chỉ đọc số liệu có sẵn, không đổi logic báo cáo.
+- **Ràng buộc giữ nguyên:** không thêm gói; màn học sinh không tải `antd`; In PDF vẫn nền trắng.
+- **Thứ tự PR mới:** A (đã merge `e976785`) → **A2 `ui/theme-friendly`** → B → C → D. B–D áp cùng phong cách thẻ/khoảng cách của Hướng 3.
+
 ---
 
 ## 1. Gói cần thêm, kích thước bundle, offline/SW và locale `vi_VN`
@@ -136,6 +145,11 @@ Tổng cộng **4 PR nhỏ**, làm tuần tự để dễ review và rollback:
 - **Thay đổi:** thêm `antd` (và `@ant-design/icons` nếu ZaMin duyệt) vào `apps/web/package.json` + cập nhật ADR 0001 + `package-lock.json`; tách dynamic `import()` trong `main.ts` giữa `TeacherApp` và `StudentApp`; tạo `apps/web/src/teacher/theme.ts` (token màu VietExam) + `apps/web/src/teacher/labels.ts` (`Câu N`, định dạng số tránh `-0.00`); dựng vỏ `Layout` + `Menu` + `ConfigProvider locale={viVN}` trong `TeacherApp.ts`.
 - **Kiểm chứng:** đo và ghi lại kích thước bundle thực tế trước/sau; kiểm tra offline reload của SW vẫn precache đủ chunk mới.
 - **File:** `apps/web/package.json`, `package-lock.json`, `apps/web/src/main.ts`, `apps/web/src/teacher/TeacherApp.ts`, `apps/web/src/teacher/theme.ts` (mới), `apps/web/src/teacher/labels.ts` (mới), `apps/web/src/styles.css`.
+
+### PR A2 — `ui/theme-friendly`: Áp Hướng 3 cho vỏ ứng dụng
+- **Thay đổi:** token Hướng 3 trong `theme.ts`; đổi vỏ `TeacherApp.ts` từ `Sider` sang top bar + `Steps` (bấm bước để chuyển màn, `Badge` cảnh báo giữ nguyên); nền kem, thẻ bo góc; bản điện thoại không tràn ngang.
+- **File:** `apps/web/src/teacher/TeacherApp.ts`, `apps/web/src/teacher/theme.ts`, `apps/web/src/styles.css`, e2e điều hướng nếu bắt buộc (`apps/web/e2e/teacher-flow.spec.ts`).
+- **Nghiệm thu:** ảnh 1280px và 390px giống mockup Hướng 3; điều hướng bằng bàn phím (Tab/Enter); màn học sinh vẫn không tải `antd`; tăng ≤ 5 kB gzip ở chunk giáo viên; 6 kiểm tra bắt buộc đạt.
 
 ### PR B — `ui/antd-authoring`: Nhập tệp, Cảnh báo, Kho câu hỏi, Trùng lặp
 - **Thay đổi:** chuyển 4 màn soạn đề sang component `antd`, gộp toàn bộ mục PR 2 cũ cho `BankView`/`DuplicatesView`, đổi nhãn **`"Mức khác biệt cho phép"`**, đánh số `Câu N`.
