@@ -1,21 +1,20 @@
 # Cổng 2 — Hồ sơ đánh giá sẵn sàng phát hành web MVP (`VietExam`)
 
-- **Ngày lập:** 23/12/2026 · **Người tổng hợp:** Rigel (QA & Release)
-- **Trạng thái:** Nháp hồ sơ Cổng 2 — **chờ ghép báo cáo rà soát an toàn cuối của Kestrel** và **Ada kết luận**. **ZaMinVo quyết định phát hành.**
+- **Ngày lập:** 23/12/2026 · **Người tổng hợp:** Rigel (QA & Release), Kestrel (DevOps & Bảo mật) · **Kết luận Cổng 2:** Ada
+- **Trạng thái:** Hồ sơ Cổng 2 **đã ghép biên bản rà soát an toàn cuối của Kestrel** trên `d1348b0` — **chờ ZaMinVo duyệt phát hành**.
 - **Phiên bản đánh giá:** `VietExam` `main` tại `d1348b0` (`d1348b00b1aa214c5ad385be115e042f71b05e67`)
 - **CI run:** [51279953839](https://github.com/ZaMinVo/VietExam/actions/runs/51279953839) (push lên `main`, **xanh 3/3**: `check`, `detect-web`, `e2e`)
 - **Kế hoạch đối chiếu:** [2026-12-23-vietexam-mvp.md](2026-12-23-vietexam-mvp.md)
 
-## 1. Kết luận đề xuất
+## 1. Kết luận Cổng 2 (Ada)
 
-> **Đề xuất: `Ready with conditions` (Sẵn sàng có điều kiện)**
+> **Kết luận: `Ready with conditions` (Sẵn sàng có điều kiện)**
 
-- **Đạt kỹ thuật để đóng gói bản ứng viên phát hành (RC) / dùng thử nội bộ** (nhập–trộn đề offline, bài giấy CSV, luồng quiz E2EE trên relay local/CI, báo cáo phân tích, xóa dữ liệu lớp). Toàn bộ kiểm tra tự động trên `d1348b0` đều xanh.
-- **Chưa đủ điều kiện phát hành công khai cho lớp học thật** do còn các điều kiện mở ở mục 7, gồm 2 mục **bắt buộc trước release công khai**:
-  1. **Kestrel ký xác nhận rà soát an toàn cuối cùng** (tệp, secrets, cấu hình triển khai, các thay đổi mới nhất ở PR #41/#42).
-  2. **Môi trường relay production có HTTPS/TLS và tên miền** (đang tạm hoãn theo quyết định "chưa cần thiết" ngày 23/12/2026 của ZaMinVo — chỉ chặn phần quiz online trên Internet, không chặn dùng offline/bài giấy).
+- **Đạt kỹ thuật để đóng gói bản ứng viên phát hành (RC) / dùng thử nội bộ** (nhập–trộn đề offline, bài giấy CSV, luồng quiz E2EE trên relay local/CI, báo cáo phân tích, xóa dữ liệu lớp). Toàn bộ kiểm tra tự động trên `d1348b0` đều xanh; **Kestrel đã ký xác nhận rà soát an toàn và kiểm chứng SW ghép (`#38 + #39`) với 0 `blocker`**.
+- **Chưa đủ điều kiện phát hành công khai cho lớp học thật** do còn các điều kiện mở ở mục 7, gồm **1 điều kiện bắt buộc trước khi mở thi online công khai**:
+  1. **Môi trường relay production có HTTPS/TLS, tên miền và kiểm chứng deploy/rollback thật trên VPS** (đang tạm hoãn theo quyết định "chưa cần thiết" ngày 23/12/2026 của ZaMinVo — chỉ chặn phần quiz online trên Internet, không chặn dùng offline/bài giấy).
 
-Không đề xuất `Ready` (chưa có ký xác nhận Kestrel, chưa có dữ liệu lớp thật, chưa kiểm tra trực quan in PDF/điện thoại thật). Không đề xuất `Not ready` (CI xanh toàn phần, không còn lỗi chặn trong kiểm thử tự động, không có lỗ hổng `npm audit` hay từ ngữ cấm trong mã nguồn).
+Không kết luận `Ready` (chưa có VPS/TLS production, chưa có dữ liệu lớp thật, chưa kiểm tra trực quan in PDF/điện thoại thật). Không kết luận `Not ready` (CI xanh toàn phần, 0 `blocker` bảo mật, SW ghép `#38 + #39` hết hẳn treo/timeout).
 
 ---
 
@@ -26,8 +25,8 @@ Không đề xuất `Ready` (chưa có ký xác nhận Kestrel, chưa có dữ l
 | Bằng chứng chạy mới cho M1–M3 (CI, Playwright, bảng đo) | CI `51279953839` xanh 3/3; `npm test` 32/32 file (346 đạt, 1 bỏ qua có chủ ý); 13/13 e2e web + 2/2 e2e quiz trình duyệt đạt; ADR 0003 & ADR 0004 đã có bảng đo | **Đạt (trên dữ liệu giả lập)** |
 | Tất định: cùng kho, cấu hình, seed → cùng mã đề & đáp án (so byte) | `packages/core/src/mix/mix.test.ts` (20 test đạt trong `npm test`) và kiểm thử e2e `full-flow.spec.ts` (CSV & `.docx`) | **Đạt** |
 | Không có `NaN`, không có từ `"gian lận"` trong giao diện và báo cáo | Đã grep toàn bộ `apps/web/src` và `packages/core/src`: 0 kết quả `"gian lận"` (chỉ có trong test khẳng định phủ định `analyze.test.ts:149`); `teacher-report.spec.ts` và `analyze-fixtures.test.ts` khẳng định không có `NaN`/`Infinity` và không có `"gian lận"` | **Đạt** |
-| Relay không lưu được dữ liệu đọc được của học sinh; bài đã ack biến mất | AES-GCM 256-bit kèm AAD có `session_id`, `field`, `attempt_id`, `seq` (PR #15, #26, #29, #34); `apps/relay/src/store.ts` bật `PRAGMA secure_delete = ON`, `PRAGMA foreign_keys = ON`, `PRAGMA journal_mode = WAL` + `wal_checkpoint(TRUNCATE)`; `teacher-live.spec.ts` và `relay.test.ts` (15/15) xác nhận | **Đạt (cần Kestrel ký xác nhận cuối)** |
-| Kestrel ký rà soát an toàn tệp & secrets; Rigel kết luận Cổng 2; ZaMin duyệt release | PR #10 (1.9) đã xong trước đó, **chưa có biên bản ký cuối của Kestrel trên `d1348b0`** (sẽ ghép vào tài liệu này); ZaMinVo chưa duyệt phát hành | **Chờ hoàn tất** |
+| Relay không lưu được dữ liệu đọc được của học sinh; bài đã ack biến mất | AES-GCM 256-bit kèm AAD có `session_id`, `field`, `attempt_id`, `seq` (PR #15, #26, #29, #34); Kestrel kiểm chứng trực tiếp SQLite `WAL` + `wal_checkpoint(TRUNCATE)` + `secure_delete=ON`: sau `ack()`, `DELETE`, `sweep()` thì `-wal` về `0 B` và không còn bản mã trong DB/`-wal` | **Đạt (Kestrel đã xác nhận)** |
+| Kestrel ký rà soát an toàn tệp & secrets; Rigel kết luận Cổng 2; ZaMin duyệt release | Kestrel đã rà soát `d1348b0` (PR #40–#42, quét secrets, ghim SHA CI, ablation SW `#38 + #39`: **0 blocker**); Rigel & Ada kết luận `Ready with conditions`; **chờ ZaMinVo duyệt phát hành** | **Chờ ZaMinVo duyệt** |
 
 ---
 
@@ -126,15 +125,32 @@ Nguồn: log trực tiếp từ GitHub Actions run `51279953839` trên `ubuntu-2
 
 ## 6. Bảo mật, dữ liệu & những gì chưa kiểm tra thủ công
 
-- **Phụ thuộc & chuỗi cung ứng:** `npm ci --ignore-scripts` báo `0 vulnerabilities`; `apps/relay` không có phụ thuộc bên thứ ba; GitHub Actions trong `.github/workflows/ci.yml` đều ghim theo commit SHA đầy đủ, `permissions: contents: read`.
+- **Phụ thuộc & chuỗi cung ứng:** `npm ci --ignore-scripts` báo `0 vulnerabilities`; `apps/relay` không có phụ thuộc bên thứ ba; GitHub Actions trong `.github/workflows/ci.yml` đều ghim theo commit SHA đầy đủ (6/6 dòng `uses:`), `permissions: contents: read`.
 - **Dữ liệu & quyền riêng tư:** Không có fixture học sinh thật trong repo. Màn chiếu trực tiếp chỉ hiện `student_code`. Bảng CSV học sinh không xuất `attempt_id`.
+- **Biên bản rà soát an toàn & kiểm chứng SW ghép của Kestrel trên `main` `d1348b0` (0 `blocker`, 2 `condition` ngoài mã nguồn, 4 `note`):**
+  - **Ablation Service Worker (`#38 + #39`, Chromium, TCP blackhole):**
+    - Nguyên nhân A (`blackhole deploy=false`): trước `3/3 HANG/timeout` → sau ghép **`5/5 ok`** (`3.043–3.061 ms`, TB `3.053 ms`).
+    - Nguyên nhân B (`blackhole deploy=true`, `delay=0..14 ms`): trước `orig 2/20 HANG/timeout`, `no-claim 5/30 HANG/timeout` → sau ghép **`30/30 ok`** (`3.044–3.302 ms`, TB `3.069 ms`).
+  - **PR #40 (báo cáo CSV/HTML):** **Đạt** — `reportHtml.ts` thoát `& < > " '` trên mọi chuỗi, tự chứa, không `<script>`/tài nguyên ngoài; `report.ts` & `csv.ts` chặn formula injection ở đầu ô (`^[=+\-@\t\r\n]`) và sau `[;\t\r\n]`, luôn bọc ngoặc kép, có BOM UTF-8.
+  - **PR #41 (ADR 0005):** **Đạt** — `handleClearAllClassData` chỉ xóa `attempts`/`sessions`, giữ nguyên 4 store kho đề (`questions`, `warnings`, `meta`, `media`); `teacher_token` chỉ gửi qua header `Authorization: Bearer`; lỗi relay vẫn xóa `attempts` và giữ `sessions` kèm `expires_at`; phía học sinh tự xóa `updated_at >= 7 ngày`, giữ bài chờ gửi `< 24 giờ`.
+  - **PR #42 (relay SQLite WAL):** **Đạt** — kiểm chứng trực tiếp `relay-wal-audit.mjs` với `secure_delete = ON`, `foreign_keys = ON`, `journal_mode = WAL`:
+    - `ack()`: `-wal` `28.872 B` (`found: true`) → **`0 B` (`found: false`)**, DB `found: false`.
+    - `DELETE /v1/sessions/:id`: DB `found: true` → **`found: false`**, `-wal` **`0 B` (`found: false`)**.
+    - `sweep()` sau `INSERT OR REPLACE`: `-wal` `49.472 B` (`found: true`) → **`0 B` (`found: false`)**, DB `found: false`.
+    - `sweep()` phiên hết hạn: DB `found: true` → **`found: false`**, `-wal` **`0 B` (`found: false`)**.
+  - **Quét secrets:** `git ls-files` chỉ có `deploy/.env.example` (biến rỗng + ghi chú `chmod 600`); quét `AKIA`, `ghp_`, `gho_`, `github_pat_`, `sk-`, `xox*`, `PRIVATE KEY`, `AIza`, `glpat-` trả về **`NO_SECRET_PATTERNS_FOUND`**.
+  - **4 ghi chú nhỏ (không chặn release):**
+    1. `reportHtml.ts:67-78`: `dist` escape `opt` 2 lần (an toàn XSS, chỉ hiển thị xấu nếu mã phương án có ký tự đặc biệt).
+    2. `LiveView.ts:547-561`: xóa nhiều phiên mà relay lỗi một phần thì state `session` đang mở trên màn hình vẫn giữ tới khi tải lại (dù `pulled` đã xóa).
+    3. `student/storage.ts:84-98`: `clearExpiredStudentSessions` chỉ duyệt khóa trong `attempts` (bản ghi mồ côi nếu có ở `exams`/`reveals` do `clearOtherSessions` hoặc nút xóa tay dọn).
+    4. `packages/core/src/export/report.ts:21-22`: `metric()` chưa kiểm tra `Number.isFinite` khi `value !== null` (rủi ro rất thấp vì `analyze` chỉ trả số hữu hạn hoặc `null`).
 - **Chưa kiểm tra thủ công (chưa suy diễn là đạt):**
   - Chưa chụp ảnh màn hình / duyệt trực quan giao diện web: banner nhắc 180 ngày, hộp thoại "Xóa dữ liệu lớp", bảng báo cáo, màu cờ, và bản in PDF (`window.print()`).
   - Chưa thử trên trình duyệt/thiết bị thật ngoài Chromium headless trên Linux (chưa thử Safari/iOS WebKit, Firefox, Android Chrome thực tế).
   - Chưa thử với tệp `.docx` Word thật chứa MathType/OLE/ảnh thực tế và mở tệp xuất ra bằng Microsoft Word / Apple Pages.
   - Chưa đo tải mạng thật, TLS, reverse proxy Caddy, NAT trường học thật hay buổi thi kéo dài 45 phút (số đo loopback nén ~1,1 s).
+  - Chưa chạy thử rollback (revert) thực tế cho `#38–#42`.
   - `adr-0005.spec.ts` kiểm tra giữ nguyên 3 store `questions`, `warnings`, `meta` nhưng chưa gieo và đếm store `media` (kiểm mã `teacher/storage.ts:303` thấy `clearAllData()` tách biệt khỏi xóa phiên).
-  - **Chưa có kết quả rà soát an toàn cuối cùng từ Kestrel** cho `d1348b0` (PR #40–#42).
 
 ---
 
@@ -142,8 +158,8 @@ Nguồn: log trực tiếp từ GitHub Actions run `51279953839` trên `ubuntu-2
 
 | # | Điều kiện / Rủi ro | Mức | Khả năng × Tác động | Chủ sở hữu | Phân loại |
 | --- | --- | :---: | --- | --- | --- |
-| 1 | Chưa có biên bản ký rà soát an toàn cuối trên `d1348b0` (tệp, secrets, PR #40–#42) | Cao | Chưa biết × Cao | Kestrel | **Bắt buộc trước release công khai** |
-| 2 | Chưa dựng VPS, tên miền, HTTPS/TLS production cho relay (chỉ cần cho quiz online; quyết định ZaMinVo "chưa cần thiết") | Cao | Chắc chắn × Cao (với online) | ZaMinVo / Kestrel | **Bắt buộc trước khi cho lớp thi online** |
+| 1 | Rà soát an toàn cuối trên `d1348b0` (PR #40–#42, secrets, CI SHA, ablation SW `#38 + #39`) | — | — | Kestrel | **Đã xong (0 blocker)** |
+| 2 | Chưa dựng VPS, tên miền, HTTPS/TLS production và chưa kiểm chứng deploy/rollback thật (chỉ cần cho quiz online; quyết định ZaMinVo "chưa cần thiết") | Cao | Chắc chắn × Cao (với online) | ZaMinVo / Kestrel | **Bắt buộc trước khi cho lớp thi online** |
 | 3 | `minItemsForHt` còn ở `10` (mã `analyze.ts:44`), gây 4/36 (đến 10/36 nếu chấm đáp án thật) `LOW_HT` báo nhầm trên đề 12 câu | Trung bình | Cao × Trung bình | Lin (Ada giao) | Nên sửa trước lớp thật |
 | 4 | Ngưỡng ADR 0004 (và ADR 0003 sau PR #22) chưa hiệu chỉnh trên dữ liệu lớp thật ẩn danh / kho đề thật | Trung bình | Trung bình × Trung bình | Rigel + Ada | Theo dõi khi pilot có ≥ 3 lớp thật |
 | 5 | Chưa kiểm tra trực quan (banner 180 ngày, hộp thoại xóa, báo cáo, bản in PDF) và Safari/WebKit điện thoại thật | Trung bình | Trung bình × Trung bình | Pixel / Rigel | Nên làm trước release công khai |
@@ -181,6 +197,6 @@ Nguồn: log trực tiếp từ GitHub Actions run `51279953839` trên `ubuntu-2
 
 ## 9. Bước tiếp theo đề xuất
 
-1. **Ghép báo cáo rà soát an toàn cuối của Kestrel** (PR #40–#42, secrets, Dockerfile/Caddy) vào tài liệu này.
-2. **Nếu ZaMinVo muốn dùng RC nội bộ ngay (offline / bài giấy):** duyệt `Ready with conditions` và giao Lin sửa `minItemsForHt: 10 → 15` (mục #3) + Pixel/Rigel kiểm tra trực quan báo cáo/in PDF (mục #5).
+1. **Trình ZaMinVo duyệt kết luận Cổng 2 (`Ready with conditions`)** và chốt phạm vi bản phát hành (RC offline/bài giấy ngay, hay đợi thêm VPS cho quiz online).
+2. **Nếu dùng RC nội bộ ngay (offline / bài giấy):** giao Lin sửa `minItemsForHt: 10 → 15` (mục #3, kèm 4 `note` nhỏ nếu gom gọn) + Pixel/Rigel kiểm tra trực quan báo cáo/in PDF (mục #5) và đồng bộ ADR 0003/0005.
 3. **Trước khi mở thi online công khai:** ZaMinVo duyệt chi phí/môi trường VPS + tên miền (mục #2) và chốt hành vi `#k=` (mục #7).
