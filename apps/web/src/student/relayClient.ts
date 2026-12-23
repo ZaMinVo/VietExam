@@ -8,12 +8,15 @@ export interface ParsedStudentLink {
   relayBase: string;
 }
 
+// Địa chỉ relay cố định lúc build (nếu cấu hình); không nhận ?relay= từ URL để tránh gửi bài sang máy lạ.
+const BUILD_TIME_RELAY_URL = "";
+
 /**
  * Đọc link QR học sinh mà không bao giờ gửi phần `#k=` lên server.
  * Hỗ trợ hai dạng:
  * - `/s/<session_id>#k=<base64url>`
  * - `/student?session=<session_id>#k=<base64url>`
- * Tùy chọn `?relay=<origin>` nếu relay chạy khác origin.
+ * Bỏ qua mọi tham số `?relay=` trong URL; chỉ dùng `VITE_RELAY_URL` (lúc build) hoặc cùng origin.
  */
 export function parseStudentLink(href: string): ParsedStudentLink | null {
   let url: URL;
@@ -38,8 +41,7 @@ export function parseStudentLink(href: string): ParsedStudentLink | null {
   const key = hashParams.get("k")?.trim() ?? "";
   if (!key) return null;
 
-  const relayOverride = url.searchParams.get("relay")?.trim();
-  const relayBase = relayOverride ? relayOverride.replace(/\/+$/, "") : url.origin;
+  const relayBase = (BUILD_TIME_RELAY_URL || url.origin).replace(/\/+$/, "");
 
   return { sessionId, key, relayBase };
 }

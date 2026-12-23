@@ -78,3 +78,27 @@ export async function clearSessionData(sessionId: string): Promise<void> {
   await tx.objectStore("reveals").delete(sessionId);
   await tx.done;
 }
+
+export async function clearOtherSessions(keepSessionId: string): Promise<void> {
+  const db = await getDb();
+  const tx = db.transaction(["attempts", "exams", "reveals"], "readwrite");
+  for (const name of ["attempts", "exams", "reveals"] as const) {
+    const store = tx.objectStore(name);
+    const keys = await store.getAllKeys();
+    for (const key of keys) {
+      if (key !== keepSessionId) {
+        await store.delete(key);
+      }
+    }
+  }
+  await tx.done;
+}
+
+export async function clearAllStudentData(): Promise<void> {
+  const db = await getDb();
+  const tx = db.transaction(["attempts", "exams", "reveals"], "readwrite");
+  await tx.objectStore("attempts").clear();
+  await tx.objectStore("exams").clear();
+  await tx.objectStore("reveals").clear();
+  await tx.done;
+}

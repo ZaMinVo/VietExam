@@ -1,8 +1,11 @@
 import { createElement as h, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { AttemptEvent, AttemptSnapshot, OptionId, QuestionId, RichBlock } from "@vietexam/core/schema";
-import { createAesGcmCrypto, type ExamCrypto } from "./crypto";
-import { fetchSession, parseStudentLink, putAttemptSnapshot } from "./relayClient";
+import { createExamCrypto, type ExamCrypto } from "./crypto";
+import { fetchSession, parseStudentLink, putAttemptSnapshot, type ParsedStudentLink } from "./relayClient";
 import {
+  clearAllStudentData,
+  clearOtherSessions,
+  clearSessionData,
   loadAttempt,
   loadCachedExam,
   loadCachedReveal,
@@ -57,8 +60,47 @@ function createInitialEvents(
   }));
 }
 
+const SESSION_KEY_PREFIX = "vietexam-key:";
+
+function readInitialLink(): ParsedStudentLink | null {
+  const parsed = parseStudentLink(window.location.href);
+  if (parsed) {
+    // Lưu khóa theo tab để reload offline vẫn giải mã được, rồi xóa ngay #k= khỏi thanh địa chỉ.
+    try {
+      window.sessionStorage.setItem(`${SESSION_KEY_PREFIX}${parsed.sessionId}`, parsed.key);
+    } catch {
+      // Bỏ qua nếu trình duyệt chặn sessionStorage.
+    }
+    window.history.replaceState(null, "", `${window.location.pathname}${window.location.search}`);
+    return parsed;
+  }
+
+  // Fallback khi reload sau khi #k= đã bị xóa khỏi thanh địa chỉ.
+  const url = new URL(window.location.href);
+  const pathMatch = url.pathname.match(/^\/s\/([^/]+)\/?$/);
+  const sessionId = pathMatch?.[1]
+    ? decodeURIComponent(pathMatch[1])
+    : url.searchParams.get("session")?.trim() ?? "";
+  if (!sessionId) return null;
+  try {
+    const savedKey = window.sessionStorage.getItem(`${SESSION_KEY_PREFIX}${sessionId}`) ?? "";
+    if (!savedKey) return null;
+    return { sessionId, key: savedKey, relayBase: url.origin };
+  } catch {
+    return null;
+  }
+}
+
+function removeSavedSessionKey(sessionId: string): void {
+  try {
+    window.sessionStorage.removeItem(`${SESSION_KEY_PREFIX}${sessionId}`);
+  } catch {
+    // Bỏ qua nếu sessionStorage không khả dụng.
+  }
+}
+
 export function StudentApp() {
-  const link = useMemo(() => parseStudentLink(window.location.href), []);
+  const link = useMemo(() => readInitialLink(), []);
   const cryptoRef = useRef<ExamCrypto | null>(null);
   const attemptRef = useRef<StudentAttemptRecord | null>(null);
   const flushInFlightRef = useRef(false);
@@ -139,6 +181,12 @@ export function StudentApp() {
           void flushQueue();
           return;
         }
+
+        // Bài đã nộp và relay đã xác nhận bản mới nhất → xóa dữ liệu trên máy dùng chung.
+        if (updated.submitted) {
+          await clearSessionData(link.sessionId);
+          removeSavedSessionKey(link.sessionId);
+        }
       } else if (result.closed) {
         clearRetryTimer();
         setSessionStatus("closed");
@@ -203,9 +251,12 @@ export function StudentApp() {
       }
 
       try {
-        const cryptoImpl = await createAesGcmCrypto(link.key);
+        const cryptoImpl = await createExamCrypto(link.key);
         if (cancelled) return;
         cryptoRef.current = cryptoImpl;
+
+        // Mở link phiên khác → xóa sạch dữ liệu phiên cũ còn sót trên máy dùng chung.
+        await clearOtherSessions(link.sessionId);
 
         const [savedAttempt, cachedExam, cachedReveal] = await Promise.all([
           loadAttempt(link.sessionId),
@@ -227,15 +278,16 @@ export function StudentApp() {
           if (cancelled) return;
           setSessionStatus(remote.status);
 
-          const examJson = await cryptoImpl.decrypt(remote.exam_ciphertext);
-          const parsedExam = JSON.parse(examJson) as StudentExamPayload;
+          const parsedExam = (await cryptoImpl.decrypt(remote.exam_ciphertext, { field: "exam" })) as StudentExamPayload;
           if (cancelled) return;
           setExam(parsedExam);
           await saveCachedExam(link.sessionId, parsedExam);
 
           if (remote.reveal_ciphertext) {
-            const revealJson = await cryptoImpl.decrypt(remote.reveal_ciphertext);
-            const parsedReveal = JSON.parse(revealJson) as StudentRevealPayload;
+            const parsedReveal = (await cryptoImpl.decrypt(remote.reveal_ciphertext, {
+              field: "reveal",
+              sessionId: link.sessionId,
+            })) as StudentRevealPayload;
             if (!cancelled) {
               setReveal(parsedReveal);
               await saveCachedReveal(link.sessionId, parsedReveal);
@@ -308,7 +360,12 @@ export function StudentApp() {
         submitted,
         events: nextEvents,
       };
-      const ciphertext = await cryptoImpl.encrypt(JSON.stringify(snapshot));
+      const ciphertext = await cryptoImpl.encrypt(snapshot, {
+        field: "attempt",
+        sessionId: current.session_id,
+        attemptId: current.attempt_id,
+        seq: nextSeq,
+      });
 
       const updated: StudentAttemptRecord = {
         ...current,
@@ -425,16 +482,29 @@ export function StudentApp() {
         setRevealNotice("Giáo viên chưa công bố đáp án. Hãy thử kiểm tra lại sau.");
         return;
       }
-      const decrypted = await cryptoRef.current.decrypt(remote.reveal_ciphertext);
-      const parsed = JSON.parse(decrypted) as StudentRevealPayload;
+      const parsed = (await cryptoRef.current.decrypt(remote.reveal_ciphertext, {
+        field: "reveal",
+        sessionId: link.sessionId,
+      })) as StudentRevealPayload;
       setReveal(parsed);
-      await saveCachedReveal(link.sessionId, parsed);
       setRevealNotice("Đã cập nhật đáp án từ giáo viên.");
     } catch {
       setRevealNotice("Chưa kiểm tra được đáp án (đang ngoại tuyến hoặc lỗi kết nối).");
     } finally {
       setCheckingReveal(false);
     }
+  };
+
+  const handleClearDeviceData = async () => {
+    clearRetryTimer();
+    await clearAllStudentData();
+    if (link) removeSavedSessionKey(link.sessionId);
+    attemptRef.current = null;
+    setAttempt(null);
+    setReveal(null);
+    setStudentCodeInput("");
+    setCurrentIndex(0);
+    setRevealNotice("Đã xóa toàn bộ dữ liệu bài làm trên máy này.");
   };
 
   const answeredCount = useMemo(
@@ -608,6 +678,15 @@ export function StudentApp() {
                     onClick: () => void handleCheckReveal(),
                   },
                   checkingReveal ? "Đang kiểm tra…" : "Kiểm tra đáp án",
+                ),
+                h(
+                  "button",
+                  {
+                    type: "button",
+                    className: "btn btn-danger",
+                    onClick: () => void handleClearDeviceData(),
+                  },
+                  "Xóa dữ liệu trên máy này",
                 ),
               ),
 
