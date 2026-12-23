@@ -2,11 +2,12 @@
 // Runs analyze on the simulated classes in fixtures/analysis. `expected` is read by the test only.
 import { describe, expect, it } from "vitest";
 import { analyze } from "../src/analyze/analyze";
-import type { AnswerKey, AttemptEvent, Question } from "../src/schema";
+import type { AnswerKey, AttemptEvent, ExamVariant, Question } from "../src/schema";
 
 interface Fixture {
   name: string;
   questions: Question[];
+  variants: ExamVariant[];
   answerKey: AnswerKey;
   events: AttemptEvent[];
   expected: {
@@ -24,8 +25,8 @@ const fixtures = Object.values(
 describe("analyze on fixtures/analysis", () => {
   it("finds all three classes", () => expect(fixtures).toHaveLength(3));
 
-  it.each(fixtures)("$name", ({ name, questions, answerKey, events, expected }) => {
-    const report = analyze(events, answerKey, questions);
+  it.each(fixtures)("$name", ({ name, questions, variants, answerKey, events, expected }) => {
+    const report = analyze(events, answerKey, questions, { variants });
     const flagged = report.items.filter((i) => i.flags.length > 0);
     const reviewed = report.attempts.filter((a) => a.needs_review);
     console.log(
