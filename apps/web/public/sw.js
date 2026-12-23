@@ -1,5 +1,7 @@
-/* global self, caches, fetch, URL, Response */
-const CACHE_NAME = "vietexam-teacher-shell-v2";
+/* global self, caches, fetch, URL, Request, Response */
+// __BUILD_ID__ được vite.config.ts thay bằng mã băm của bản build.
+const CACHE_PREFIX = "vietexam-teacher-shell-";
+const CACHE_NAME = `${CACHE_PREFIX}__BUILD_ID__`;
 const PRECACHE_URLS = ["/", "/index.html"];
 
 function extractAssetUrls(html) {
@@ -17,7 +19,8 @@ self.addEventListener("install", (event) => {
     caches
       .open(CACHE_NAME)
       .then(async (cache) => {
-        await cache.addAll(PRECACHE_URLS);
+        // "reload": không lấy bản cũ từ HTTP cache của trình duyệt.
+        await cache.addAll(PRECACHE_URLS.map((path) => new Request(self.location.origin + path, { cache: "reload" })));
         const indexRes = await cache.match("/index.html", { ignoreVary: true });
         if (indexRes) {
           const html = await indexRes.text();
@@ -35,7 +38,7 @@ self.addEventListener("activate", (event) => {
   event.waitUntil(
     caches
       .keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => k.startsWith(CACHE_PREFIX) && k !== CACHE_NAME).map((k) => caches.delete(k))))
       .then(() => self.clients.claim()),
   );
 });
@@ -49,12 +52,15 @@ self.addEventListener("fetch", (event) => {
   if (url.origin !== self.location.origin) return;
 
   // Chỉ cache vỏ ứng dụng. URL khác (API, relay, có query) có thể chứa dữ liệu học sinh.
+  // Điều hướng lấy mạng trước để bản triển khai mới tới ngay; rớt mạng hoặc lỗi 5xx thì dùng bản đã lưu.
+  // Không ghi phản hồi vào cache: bản offline chỉ đổi khi worker mới precache đủ index và assets.
   if (request.mode === "navigate") {
+    const offline = () =>
+      caches.open(CACHE_NAME).then((cache) => cache.match("/index.html", { ignoreVary: true }));
     event.respondWith(
-      caches
-        .match(request, { ignoreVary: true })
-        .then((cached) => cached || fetch(request))
-        .catch(() => caches.match("/index.html", { ignoreVary: true })),
+      fetch(request, { cache: "no-cache" })
+        .then(async (response) => (response.status >= 500 ? (await offline()) || response : response))
+        .catch(offline),
     );
     return;
   }
