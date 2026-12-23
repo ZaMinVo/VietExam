@@ -109,3 +109,9 @@ Mọi thay đổi là PR riêng, revert được; relay không có dữ liệu l
 3. Duyệt danh sách thư viện mới trong ADR 0001. Thư viện ngoài danh sách vẫn phải hỏi.
 4. Thử với giáo viên dời ra sau, không chặn M2.
 5. Được dùng repo `ZaMinVo/VietExam`; file kế hoạch **không push lên `main`**. Kế hoạch và quyết định nằm ở nhánh `docs/mvp-plan`.
+
+### Quyết định bổ sung (2026-12-23, sau M0)
+
+6. PR #1 (schema + PRNG) đã duyệt và merge vào `main`. M0 xong.
+7. Giữ `eslint`, `@eslint/js`, `typescript-eslint` (công cụ lint, chỉ dùng khi phát triển); đã thêm vào danh sách ADR 0001.
+8. Duyệt trước `@vitest/browser-playwright` để CI chạy test `core` trên Chromium và WebKit (dự kiến ở M2).
