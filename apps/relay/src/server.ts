@@ -68,6 +68,17 @@ const sequence = (value: unknown): number => {
 };
 const hash = (token: string) => createHash("sha256").update(token).digest("hex");
 
+/**
+ * `ALLOWED_ORIGINS` as a list. "null" is what sandboxed frames and local files send, so allowing it
+ * would allow any page; "*" is never honoured.
+ */
+export function parseAllowedOrigins(value: string | undefined): string[] {
+  return (value ?? "")
+    .split(",")
+    .map((origin) => origin.trim())
+    .filter((origin) => origin && origin !== "null" && origin !== "*");
+}
+
 /** Reads a JSON object of at most `limit` bytes. */
 function readBody(req: IncomingMessage, limit: number): Promise<Record<string, unknown>> {
   return new Promise((resolve, reject) => {
