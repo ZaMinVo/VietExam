@@ -1,4 +1,5 @@
 import { openDB, type DBSchema, type IDBPDatabase } from "idb";
+import { shouldDeleteStudentAttempt, shouldPreserveOtherSession } from "./retention";
 import type { StudentAttemptRecord, StudentExamPayload, StudentRevealPayload } from "./types";
 
 const DB_NAME = "vietexam-student-db";
@@ -79,14 +80,43 @@ export async function clearSessionData(sessionId: string): Promise<void> {
   await tx.done;
 }
 
-export async function clearOtherSessions(keepSessionId: string): Promise<void> {
+export async function clearExpiredStudentSessions(nowMs = Date.now()): Promise<string[]> {
   const db = await getDb();
   const tx = db.transaction(["attempts", "exams", "reveals"], "readwrite");
+  const attemptsStore = tx.objectStore("attempts");
+  const allAttempts = await attemptsStore.getAll();
+  const deletedIds: string[] = [];
+
+  for (const record of allAttempts) {
+    if (shouldDeleteStudentAttempt(record, nowMs)) {
+      deletedIds.push(record.session_id);
+      await attemptsStore.delete(record.session_id);
+      await tx.objectStore("exams").delete(record.session_id);
+      await tx.objectStore("reveals").delete(record.session_id);
+    }
+  }
+  await tx.done;
+  return deletedIds;
+}
+
+export async function clearOtherSessions(keepSessionId: string, nowMs = Date.now()): Promise<void> {
+  const db = await getDb();
+  const tx = db.transaction(["attempts", "exams", "reveals"], "readwrite");
+  const attemptsStore = tx.objectStore("attempts");
+  const allAttempts = await attemptsStore.getAll();
+  const preservedIds = new Set<string>([keepSessionId]);
+
+  for (const record of allAttempts) {
+    if (shouldPreserveOtherSession(record, nowMs)) {
+      preservedIds.add(record.session_id);
+    }
+  }
+
   for (const name of ["attempts", "exams", "reveals"] as const) {
     const store = tx.objectStore(name);
     const keys = await store.getAllKeys();
     for (const key of keys) {
-      if (key !== keepSessionId) {
+      if (!preservedIds.has(key)) {
         await store.delete(key);
       }
     }

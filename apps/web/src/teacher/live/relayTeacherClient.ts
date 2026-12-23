@@ -210,7 +210,7 @@ export async function deleteLiveSession(
     cache: "no-store",
     credentials: "omit",
   });
-  if (!res.ok && res.status !== 204) {
+  if (!res.ok && res.status !== 204 && res.status !== 404) {
     throw new Error(`Không xóa được phiên (HTTP ${res.status}).`);
   }
 }

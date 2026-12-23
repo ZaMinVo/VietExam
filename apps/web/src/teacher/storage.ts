@@ -252,6 +252,16 @@ export async function loadAttemptsForSession(sessionId: string): Promise<StoredL
   return db.getAllFromIndex("attempts", "by-session", sessionId);
 }
 
+export async function loadAllAttempts(): Promise<StoredLiveAttempt[]> {
+  const db = await getDb();
+  return db.getAll("attempts");
+}
+
+export async function clearAllAttempts(): Promise<void> {
+  const db = await getDb();
+  await db.clear("attempts");
+}
+
 /** Ghi bài đã giải mã + cursor vào IndexedDB trong 1 transaction — chỉ được ack SAU KHI hàm này resolve. */
 export async function savePulledAttemptsAndCursor(
   sessionId: string,

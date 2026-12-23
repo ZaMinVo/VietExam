@@ -4,6 +4,7 @@ import { createExamCrypto, type ExamCrypto } from "./crypto";
 import { fetchSession, parseStudentLink, putAttemptSnapshot, type ParsedStudentLink } from "./relayClient";
 import {
   clearAllStudentData,
+  clearExpiredStudentSessions,
   clearOtherSessions,
   clearSessionData,
   loadAttempt,
@@ -120,6 +121,7 @@ export function StudentApp() {
   const [syncing, setSyncing] = useState(false);
   const [checkingReveal, setCheckingReveal] = useState(false);
   const [revealNotice, setRevealNotice] = useState<string | null>(null);
+  const [confirmClearPending, setConfirmClearPending] = useState(false);
   const [sessionStatus, setSessionStatus] = useState<"open" | "closed">("open");
   const [isOnline, setIsOnline] = useState<boolean>(() =>
     typeof navigator === "undefined" ? true : navigator.onLine,
@@ -246,6 +248,13 @@ export function StudentApp() {
     let loadRetryTimer: number | null = null;
 
     async function hydrate() {
+      // Tự xóa dữ liệu các phiên quá 7 ngày (trừ bài còn chờ gửi < 24 giờ) ngay khi mở trang.
+      try {
+        await clearExpiredStudentSessions();
+      } catch {
+        // Không chặn mở trang nếu IndexedDB không khả dụng.
+      }
+
       if (!link) {
         setLoadError("Đường dẫn bài làm không hợp lệ hoặc thiếu khóa giải mã (#k=). Vui lòng quét lại mã QR từ giáo viên.");
         setLoading(false);
@@ -504,7 +513,7 @@ export function StudentApp() {
     }
   };
 
-  const handleClearDeviceData = async () => {
+  const performClearDeviceData = async () => {
     clearRetryTimer();
     await clearAllStudentData();
     if (link) removeSavedSessionKey(link.sessionId);
@@ -513,7 +522,17 @@ export function StudentApp() {
     setReveal(null);
     setStudentCodeInput("");
     setCurrentIndex(0);
+    setConfirmClearPending(false);
     setRevealNotice("Đã xóa toàn bộ dữ liệu bài làm trên máy này.");
+  };
+
+  const handleClearDeviceData = async () => {
+    const current = attemptRef.current;
+    if (current && current.pending_seq !== null && !current.session_closed) {
+      setConfirmClearPending(true);
+      return;
+    }
+    await performClearDeviceData();
   };
 
   const answeredCount = useMemo(
@@ -713,6 +732,33 @@ export function StudentApp() {
                 ),
               ),
 
+              confirmClearPending
+                ? h(
+                    "div",
+                    {
+                      className: "banner banner-error",
+                      role: "alertdialog",
+                      "data-testid": "clear-pending-warning",
+                      style: { marginTop: "12px", flexDirection: "column", alignItems: "flex-start" },
+                    },
+                    h("span", null, "Cảnh báo: còn bản chờ gửi chưa lên máy chủ relay. Xóa ngay có thể làm mất câu trả lời chưa đồng bộ."),
+                    h(
+                      "div",
+                      { className: "btn-row", style: { marginTop: "8px" } },
+                      h(
+                        "button",
+                        { type: "button", className: "btn btn-danger btn-sm", onClick: () => void performClearDeviceData() },
+                        "Vẫn xóa",
+                      ),
+                      h(
+                        "button",
+                        { type: "button", className: "btn btn-sm", onClick: () => setConfirmClearPending(false) },
+                        "Hủy",
+                      ),
+                    ),
+                  )
+                : null,
+
               revealNotice
                 ? h("p", { className: "page-desc", role: "status", style: { marginTop: "10px" } }, revealNotice)
                 : null,
@@ -888,17 +934,60 @@ export function StudentApp() {
                           },
                           "Câu tiếp",
                         )
-                      : h(
-                          "button",
-                          {
-                            type: "button",
-                            className: "btn btn-primary",
-                            disabled: attempt.session_closed,
-                            onClick: () => void handleSubmit(),
-                          },
-                          "Nộp bài",
-                        ),
+                        : h(
+                            "button",
+                            {
+                              type: "button",
+                              className: "btn btn-primary",
+                              disabled: attempt.session_closed,
+                              onClick: () => void handleSubmit(),
+                            },
+                            "Nộp bài",
+                          ),
                   ),
+                ),
+                h(
+                  "div",
+                  { className: "card" },
+                  h(
+                    "div",
+                    { className: "btn-row" },
+                    h(
+                      "button",
+                      {
+                        type: "button",
+                        className: "btn btn-danger btn-sm",
+                        onClick: () => void handleClearDeviceData(),
+                      },
+                      "Xóa dữ liệu trên máy này",
+                    ),
+                  ),
+                  confirmClearPending
+                    ? h(
+                        "div",
+                        {
+                          className: "banner banner-error",
+                          role: "alertdialog",
+                          "data-testid": "clear-pending-warning",
+                          style: { marginTop: "10px", marginBottom: 0, flexDirection: "column", alignItems: "flex-start" },
+                        },
+                        h("span", null, "Cảnh báo: còn bản chờ gửi chưa lên máy chủ relay. Xóa ngay có thể làm mất câu trả lời chưa đồng bộ."),
+                        h(
+                          "div",
+                          { className: "btn-row", style: { marginTop: "8px" } },
+                          h(
+                            "button",
+                            { type: "button", className: "btn btn-danger btn-sm", onClick: () => void performClearDeviceData() },
+                            "Vẫn xóa",
+                          ),
+                          h(
+                            "button",
+                            { type: "button", className: "btn btn-sm", onClick: () => setConfirmClearPending(false) },
+                            "Hủy",
+                          ),
+                        ),
+                      )
+                    : null,
                 ),
               );
             })(),
