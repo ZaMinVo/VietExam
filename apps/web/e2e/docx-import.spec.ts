@@ -52,8 +52,11 @@ test("nhập tệp .docx qua Web Worker → hiện số câu, cảnh báo OLE_OB
   });
 
   await expect(page.getByText(/Đã nhập 2 câu từ de-mau-ole\.docx/)).toBeVisible();
-  await expect(page.getByRole("table", { name: "Cảnh báo từ lần nhập gần nhất" }).getByText("OLE_OBJECT")).toBeVisible();
-  await expect(page.getByRole("table", { name: "Cảnh báo từ lần nhập gần nhất" }).getByText("para 3")).toBeVisible();
+  const warningsTable = page.getByRole("table", { name: "Cảnh báo từ lần nhập gần nhất" });
+  const oleRow = warningsTable.locator('tbody tr[data-code="OLE_OBJECT"][data-locator="para 3"]');
+  await expect(oleRow).toBeVisible();
+  await expect(oleRow).toContainText("Công thức / đối tượng nhúng");
+  await expect(oleRow).toContainText("Đoạn 3");
 
   await page.getByRole("button", { name: /^Kho câu hỏi/ }).click();
   await expect(page.getByText("Hiển thị 2 / 2 câu")).toBeVisible();

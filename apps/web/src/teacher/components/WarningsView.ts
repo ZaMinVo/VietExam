@@ -1,6 +1,7 @@
 import { createElement as h, useMemo, useState } from "react";
 import type { ParseWarning } from "@vietexam/core/schema";
 import type { StoredWarning } from "../storage";
+import { formatLocator, warningCodeLabel, warningSeverityLabel } from "../labels";
 
 export interface WarningsViewProps {
   warnings: StoredWarning[];
@@ -8,17 +9,6 @@ export interface WarningsViewProps {
 }
 
 type SeverityFilter = "all" | ParseWarning["severity"];
-
-function severityLabel(severity: ParseWarning["severity"]): string {
-  switch (severity) {
-    case "error":
-      return "Nghiêm trọng";
-    case "warning":
-      return "Cảnh báo";
-    case "info":
-      return "Thông tin";
-  }
-}
 
 export function WarningsView(props: WarningsViewProps) {
   const [filter, setFilter] = useState<SeverityFilter>("all");
@@ -53,7 +43,7 @@ export function WarningsView(props: WarningsViewProps) {
         h(
           "p",
           { className: "page-desc" },
-          "Mọi cảnh báo từ quá trình nhập tệp theo chuẩn ParseWarning (severity, code, locator, message). Mức nghiêm trọng (error) sẽ từ chối toàn bộ tệp.",
+          "Các lưu ý phát sinh khi đọc tệp đề thi. Tệp có lỗi nghiêm trọng sẽ không được nhập.",
         ),
       ),
     ),
@@ -98,7 +88,7 @@ export function WarningsView(props: WarningsViewProps) {
                     },
                     key === "all"
                       ? `Tất cả (${counts.all})`
-                      : `${severityLabel(key)} (${counts[key]})`,
+                      : `${warningSeverityLabel(key)} (${counts[key]})`,
                   ),
                 ),
               ),
@@ -111,42 +101,63 @@ export function WarningsView(props: WarningsViewProps) {
                 )
               : h(
                   "div",
-                  { className: "table-wrap" },
+                  null,
                   h(
-                    "table",
-                    { className: "data-table" },
+                    "div",
+                    { className: "table-wrap" },
                     h(
-                      "thead",
-                      null,
+                      "table",
+                      { className: "data-table" },
                       h(
-                        "tr",
+                        "thead",
                         null,
-                        h("th", null, "Mức độ"),
-                        h("th", null, "Mã"),
-                        h("th", null, "Vị trí (locator)"),
-                        h("th", null, "Nội dung"),
-                      ),
-                    ),
-                    h(
-                      "tbody",
-                      null,
-                      filtered.map((item) =>
                         h(
                           "tr",
-                          { key: item.id, "data-severity": item.severity },
-                          h(
-                            "td",
-                            null,
-                            h(
-                              "span",
-                              { className: `badge badge-${item.severity}` },
-                              `${severityLabel(item.severity)} (${item.severity})`,
-                            ),
-                          ),
-                          h("td", { className: "mono" }, item.code),
-                          h("td", { className: "mono" }, item.locator),
-                          h("td", null, item.message),
+                          null,
+                          h("th", null, "Mức độ"),
+                          h("th", null, "Loại"),
+                          h("th", null, "Vị trí"),
+                          h("th", null, "Nội dung"),
                         ),
+                      ),
+                      h(
+                        "tbody",
+                        null,
+                        filtered.map((item) =>
+                          h(
+                            "tr",
+                            {
+                              key: item.id,
+                              "data-severity": item.severity,
+                              "data-code": item.code,
+                              "data-locator": item.locator,
+                            },
+                            h(
+                              "td",
+                              null,
+                              h(
+                                "span",
+                                { className: `badge badge-${item.severity}` },
+                                warningSeverityLabel(item.severity),
+                              ),
+                            ),
+                            h("td", { title: item.code }, warningCodeLabel(item.code)),
+                            h("td", { title: item.locator }, formatLocator(item.locator)),
+                            h("td", null, item.message),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  h(
+                    "details",
+                    { className: "tech-details" },
+                    h("summary", { className: "details-summary details-summary-sm" }, "Chi tiết kỹ thuật"),
+                    h(
+                      "ul",
+                      { className: "tech-list mono" },
+                      filtered.map((item) =>
+                        h("li", { key: item.id }, `${item.severity} · ${item.code} · ${item.locator}`),
                       ),
                     ),
                   ),

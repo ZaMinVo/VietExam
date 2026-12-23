@@ -84,7 +84,7 @@ for (const [format, makeFile] of [["CSV", csvFile], [".docx", docxFile]] as cons
     await nav(page, /^Trùng lặp/);
     const pair = page.getByTestId("duplicate-pair");
     await expect(pair).toHaveCount(1);
-    await expect(pair).toContainText("Khoảng cách Hamming: 0");
+    await expect(pair.locator('[data-distance="0"]')).toContainText("Giống hệt (0)");
     // Cặp được xếp theo id (băm nội dung) nên chọn bỏ đúng bản đảo phương án, dù nó nằm bên A hay B.
     const sideA = await pair.locator(".dup-side").first().locator("li").first().textContent();
     await pair.getByRole("button", { name: sideA?.startsWith("A. Ôm") ? "Bỏ câu A" : "Bỏ câu B" }).click();

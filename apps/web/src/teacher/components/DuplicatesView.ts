@@ -1,6 +1,7 @@
 import { createElement as h, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { DuplicatePair, Question, QuestionId } from "@vietexam/core/schema";
 import { findDuplicates } from "../coreAdapter";
+import { formatLocator, similarityLabel } from "../labels";
 import type { DuplicateDecisionsMap } from "../storage";
 
 export interface DuplicatesViewProps {
@@ -34,7 +35,6 @@ export function DuplicatesView(props: DuplicatesViewProps) {
   const [maxHamming, setMaxHamming] = useState(3);
   const [scanning, setScanning] = useState(false);
   const [scanError, setScanError] = useState<string | null>(null);
-  const [elapsedMs, setElapsedMs] = useState<number | null>(null);
   const [pairs, setPairs] = useState<DuplicatePair[]>([]);
   const [hasScanned, setHasScanned] = useState(false);
   const timerRef = useRef<number | null>(null);
@@ -53,7 +53,6 @@ export function DuplicatesView(props: DuplicatesViewProps) {
       }
       if (props.questions.length < 2) {
         setPairs([]);
-        setElapsedMs(0);
         setHasScanned(true);
         setScanning(false);
         setScanError(null);
@@ -65,11 +64,8 @@ export function DuplicatesView(props: DuplicatesViewProps) {
       timerRef.current = window.setTimeout(() => {
         timerRef.current = null;
         try {
-          const started = performance.now();
           const found = findDuplicates(props.questions, { maxHamming: threshold });
-          const duration = performance.now() - started;
           setPairs(found);
-          setElapsedMs(duration);
           setHasScanned(true);
         } catch (err) {
           setScanError(err instanceof Error ? err.message : "Không thể quét câu gần trùng.");
@@ -117,10 +113,11 @@ export function DuplicatesView(props: DuplicatesViewProps) {
           h("span", { className: "badge badge-neutral mono", title: id }, id),
           question ? h("span", { className: "badge badge-info" }, question.topic) : null,
           question
-            ? h("span", { className: "badge badge-neutral mono" }, `${question.source.file} · ${question.source.locator}`)
-            : null,
-          question?.low_confidence_hash
-            ? h("span", { className: "badge badge-warning" }, "low_confidence_hash")
+            ? h(
+                "span",
+                { className: "badge badge-neutral", title: question.source.locator },
+                `${question.source.file} · ${formatLocator(question.source.locator)}`,
+              )
             : null,
         ),
       ),
@@ -161,7 +158,7 @@ export function DuplicatesView(props: DuplicatesViewProps) {
         h(
           "p",
           { className: "page-desc" },
-          "Phát hiện bằng SimHash (@vietexam/core/dedup), bỏ qua khác biệt dấu câu, khoảng trắng, Unicode NFC/NFD và thứ tự phương án. Ngưỡng Hamming mặc định là 3.",
+          "Tự động phát hiện các câu gần giống nhau, kể cả khi khác dấu câu hoặc thứ tự đáp án.",
         ),
       ),
     ),
@@ -186,7 +183,15 @@ export function DuplicatesView(props: DuplicatesViewProps) {
               h(
                 "div",
                 { className: "btn-row" },
-                h("label", { htmlFor: "hamming-threshold", style: { fontSize: "13px", fontWeight: 600 } }, "Ngưỡng Hamming:"),
+                h(
+                  "label",
+                  {
+                    htmlFor: "hamming-threshold",
+                    style: { fontSize: "13px", fontWeight: 600 },
+                    title: "Số càng nhỏ thì chỉ bắt các câu càng sát nhau (mặc định 3).",
+                  },
+                  "Độ giống (0–16):",
+                ),
                 h("input", {
                   id: "hamming-threshold",
                   type: "number",
@@ -218,13 +223,13 @@ export function DuplicatesView(props: DuplicatesViewProps) {
                 scanning
                   ? `Đang quét ${props.questions.length} câu hỏi…`
                   : hasScanned
-                    ? `Tìm thấy ${pairs.length} cặp nghi trùng (ngưỡng ≤ ${maxHamming}${elapsedMs !== null ? `, ${elapsedMs.toFixed(1)} ms` : ""}).`
+                    ? `Tìm thấy ${pairs.length} cặp nghi trùng.`
                     : "Chưa quét.",
               ),
             ),
             scanError ? h("div", { className: "banner banner-error", role: "alert" }, h("span", null, scanError)) : null,
             scanning
-              ? h("p", { className: "page-desc", style: { padding: "16px 0" } }, "Đang so sánh SimHash giữa các câu hỏi trong kho…")
+              ? h("p", { className: "page-desc", style: { padding: "16px 0" } }, "Đang so sánh các câu hỏi trong kho…")
               : pairs.length === 0
                 ? h(
                     "div",
@@ -233,7 +238,7 @@ export function DuplicatesView(props: DuplicatesViewProps) {
                     h(
                       "p",
                       { className: "empty-state-desc" },
-                      `Không phát hiện cặp nào có khoảng cách Hamming ≤ ${maxHamming} trong ${props.questions.length} câu hiện có.`,
+                      `Không phát hiện cặp câu gần giống trong ${props.questions.length} câu hiện có.`,
                     ),
                   )
                 : h(
@@ -253,12 +258,20 @@ export function DuplicatesView(props: DuplicatesViewProps) {
                           h(
                             "div",
                             { className: "question-badges" },
-                            h("span", { className: "badge badge-info mono" }, `Khoảng cách Hamming: ${pair.distance}`),
+                            h(
+                              "span",
+                              {
+                                className: "badge badge-info",
+                                "data-distance": String(pair.distance),
+                                title: `Khoảng cách Hamming: ${pair.distance}`,
+                              },
+                              similarityLabel(pair.distance),
+                            ),
                             pair.low_confidence
                               ? h(
                                   "span",
                                   { className: "badge badge-warning" },
-                                  "Độ tin cậy thấp (phần dẫn < 8 từ)",
+                                  "Câu ngắn, dễ trùng nhầm",
                                 )
                               : null,
                             h(

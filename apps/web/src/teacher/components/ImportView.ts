@@ -1,7 +1,7 @@
 import { createElement as h, useRef, useState } from "react";
-import type { ParseWarning } from "@vietexam/core/schema";
 import type { LastImportMeta, StoredWarning } from "../storage";
 import { SAMPLE_CSV_NAME } from "../coreAdapter";
+import { formatLocator, warningCodeLabel, warningSeverityLabel } from "../labels";
 
 export interface ImportViewProps {
   importing: boolean;
@@ -15,17 +15,6 @@ export interface ImportViewProps {
   onImportFile: (file: File) => Promise<void>;
   onGoToWarnings: () => void;
   onGoToBank: () => void;
-}
-
-function severityLabel(severity: ParseWarning["severity"]): string {
-  switch (severity) {
-    case "error":
-      return "Nghiêm trọng";
-    case "warning":
-      return "Cảnh báo";
-    case "info":
-      return "Thông tin";
-  }
 }
 
 export function ImportView(props: ImportViewProps) {
@@ -63,7 +52,7 @@ export function ImportView(props: ImportViewProps) {
         h(
           "p",
           { className: "page-desc" },
-          "Mọi thao tác đọc tệp và lưu kho câu hỏi diễn ra ngay trên trình duyệt, không gửi dữ liệu ra ngoài.",
+          "Dữ liệu được đọc và lưu ngay trên trình duyệt của bạn.",
         ),
       ),
     ),
@@ -80,7 +69,7 @@ export function ImportView(props: ImportViewProps) {
       ? h(
           "div",
           { className: "banner banner-info", role: "status", "aria-live": "polite" },
-          h("span", null, "Đang đọc và phân tích tệp đề thi… Tệp .docx được xử lý trong nền (Web Worker) để giao diện không bị treo."),
+          h("span", null, "Đang đọc và phân tích tệp đề thi…"),
         )
       : null,
 
@@ -182,7 +171,7 @@ export function ImportView(props: ImportViewProps) {
         h(
           "p",
           { className: "dropzone-hint" },
-          "Giới hạn .csv ≤ 10 MB, .docx ≤ 20 MB (chạy trong Web Worker ngoài luồng chính, từ chối .doc/.docm và tệp có macro).",
+          "Hỗ trợ .csv (≤ 10 MB) và .docx (≤ 20 MB). Không nhận .doc/.docm hoặc tệp có macro.",
         ),
         h("input", {
           ref: inputRef,
@@ -221,7 +210,7 @@ export function ImportView(props: ImportViewProps) {
         h(
           "p",
           { className: "dropzone-hint" },
-          `Tệp mẫu: ${SAMPLE_CSV_NAME} (có câu hợp lệ, câu giữ thứ tự đáp án, cột ghi chú không nhận ra và dòng lỗi để kiểm tra cảnh báo).`,
+          `Tệp mẫu: ${SAMPLE_CSV_NAME}`,
         ),
       ),
 
@@ -276,8 +265,8 @@ export function ImportView(props: ImportViewProps) {
                     "tr",
                     null,
                     h("th", null, "Mức độ"),
-                    h("th", null, "Mã"),
-                    h("th", null, "Vị trí (locator)"),
+                    h("th", null, "Loại"),
+                    h("th", null, "Vị trí"),
                     h("th", null, "Nội dung"),
                   ),
                 ),
@@ -287,18 +276,23 @@ export function ImportView(props: ImportViewProps) {
                   props.lastWarnings.map((item) =>
                     h(
                       "tr",
-                      { key: item.id, "data-severity": item.severity },
+                      {
+                        key: item.id,
+                        "data-severity": item.severity,
+                        "data-code": item.code,
+                        "data-locator": item.locator,
+                      },
                       h(
                         "td",
                         null,
                         h(
                           "span",
                           { className: `badge badge-${item.severity}` },
-                          `${severityLabel(item.severity)} (${item.severity})`,
+                          warningSeverityLabel(item.severity),
                         ),
                       ),
-                      h("td", { className: "mono" }, item.code),
-                      h("td", { className: "mono" }, item.locator),
+                      h("td", { title: item.code }, warningCodeLabel(item.code)),
+                      h("td", { title: item.locator }, formatLocator(item.locator)),
                       h("td", null, item.message),
                     ),
                   ),
@@ -310,54 +304,58 @@ export function ImportView(props: ImportViewProps) {
     ),
 
     h(
-      "div",
-      { className: "card" },
-      h("h2", { className: "card-title" }, "Định dạng hỗ trợ (.csv và .docx)"),
-      h(
-        "p",
-        { className: "page-desc", style: { marginBottom: "10px" } },
-        "Dòng đầu là tiêu đề (không phân biệt hoa thường hay dấu tiếng Việt). Hỗ trợ dấu phẩy, chấm phẩy hoặc tab; mã hóa UTF-8.",
-      ),
+      "details",
+      { className: "card details-card" },
+      h("summary", { className: "details-summary" }, "Xem định dạng tệp hỗ trợ (.csv, .docx)"),
       h(
         "div",
-        { className: "table-wrap" },
+        { className: "details-body" },
         h(
-          "table",
-          { className: "data-table" },
+          "p",
+          { className: "page-desc", style: { marginBottom: "10px" } },
+          "Dòng đầu là tiêu đề. Hỗ trợ dấu phẩy, chấm phẩy hoặc tab (UTF-8).",
+        ),
+        h(
+          "div",
+          { className: "table-wrap" },
           h(
-            "thead",
-            null,
+            "table",
+            { className: "data-table" },
             h(
-              "tr",
+              "thead",
               null,
-              h("th", null, "Cột"),
-              h("th", null, "Bắt buộc"),
-              h("th", null, "Mô tả"),
-            ),
-          ),
-          h(
-            "tbody",
-            null,
-            h(
-              "tr",
-              null,
-              h("td", { className: "mono" }, "question, A, B, answer"),
-              h("td", null, "Có"),
-              h("td", null, "Nội dung câu hỏi, tối thiểu 2 phương án liên tục từ A và một đáp án đúng (A–F)."),
+              h(
+                "tr",
+                null,
+                h("th", null, "Cột"),
+                h("th", null, "Bắt buộc"),
+                h("th", null, "Mô tả"),
+              ),
             ),
             h(
-              "tr",
+              "tbody",
               null,
-              h("td", { className: "mono" }, "C, D, E, F"),
-              h("td", null, "Không"),
-              h("td", null, "Các phương án bổ sung theo thứ tự gốc."),
-            ),
-            h(
-              "tr",
-              null,
-              h("td", { className: "mono" }, "topic, tags, keep_order, explanation, type"),
-              h("td", null, "Không"),
-              h("td", null, "Chủ đề, nhãn (ngăn bằng ';' hoặc ','), giữ thứ tự (x/1/true/yes), lời giải, loại câu (chỉ nhận single)."),
+              h(
+                "tr",
+                null,
+                h("td", { className: "mono" }, "question, A, B, answer"),
+                h("td", null, "Có"),
+                h("td", null, "Nội dung câu hỏi, ít nhất 2 phương án liên tục từ A và một đáp án đúng (A–F)."),
+              ),
+              h(
+                "tr",
+                null,
+                h("td", { className: "mono" }, "C, D, E, F"),
+                h("td", null, "Không"),
+                h("td", null, "Các phương án bổ sung."),
+              ),
+              h(
+                "tr",
+                null,
+                h("td", { className: "mono" }, "topic, tags, keep_order, explanation, type"),
+                h("td", null, "Không"),
+                h("td", null, "Chủ đề, nhãn, giữ thứ tự đáp án, lời giải, loại câu (chỉ một đáp án đúng)."),
+              ),
             ),
           ),
         ),
