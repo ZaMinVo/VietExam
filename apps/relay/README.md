@@ -13,4 +13,4 @@ Máy chủ trung gian chỉ giữ bản mã (ADR 0002 §3). Chạy: `npm --works
 - Phiên đóng nhận bài khi giáo viên đóng hoặc tới `ends_at`; bị xóa cứng sau 24 giờ.
 - Ack xóa bản mã của bài đã nộp. Relay giữ `attempt_id`, `seq`, cờ nộp tới khi phiên bị xóa, để đếm đúng và để bài gửi lại muộn không sống lại.
 - `/live` là SSE cần header `Authorization`, nên phía web đọc bằng `fetch` (không dùng `EventSource`).
-- Giới hạn: đề và đáp án 2 MB, mỗi bài 64 KB, 200 bài mỗi phiên, 500 phiên; tần suất 1.200/phút mỗi IP, 3.000/phút mỗi phiên, 20 phiên mới/giờ mỗi IP.
+- Giới hạn: đề và đáp án 2 MB, mỗi bài 64 KB, 200 bài mỗi phiên, 500 phiên; tần suất 120 PUT/phút mỗi `(session_id, attempt_id)`, 6.000/phút mỗi phiên, 10.000/phút mỗi IP (giới hạn thô cho NAT trường), 20 phiên mới/giờ mỗi IP.
