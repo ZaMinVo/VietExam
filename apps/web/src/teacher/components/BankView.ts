@@ -10,7 +10,6 @@ export interface BankViewProps {
   onDeleteQuestion: (id: QuestionId) => Promise<void>;
   onClearBank: () => Promise<void>;
   onGoToImport: () => void;
-  onGoToDuplicates: () => void;
   onGoToMix: () => void;
 }
 
@@ -69,7 +68,6 @@ export function BankView(props: BankViewProps) {
         ? h(
             "div",
             { className: "btn-row" },
-            h("button", { type: "button", className: "btn", onClick: props.onGoToDuplicates }, "Câu bị trùng"),
             h("button", { type: "button", className: "btn btn-primary", onClick: props.onGoToMix }, "Trộn đề"),
             confirmClear
               ? h(

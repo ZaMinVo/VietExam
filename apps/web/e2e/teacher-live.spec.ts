@@ -210,7 +210,7 @@ test.describe("Màn giáo viên trực tiếp (bước 2.3)", () => {
       await studentPage.getByRole("button", { name: "Bắt đầu làm bài" }).click();
       await expect(studentPage.getByRole("heading", { name: "Câu 1" })).toBeVisible();
       await studentPage.getByRole("radio").first().click();
-      await expect(studentPage.getByTestId("sync-status")).toContainText("Đã đồng bộ (seq #1)");
+      await expect(studentPage.getByTestId("sync-status")).toContainText("Đã gửi cho thầy cô");
       await studentPage.getByRole("button", { name: "Nộp bài" }).first().click();
       await expect(studentPage.getByTestId("submitted-view")).toBeVisible();
 

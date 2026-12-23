@@ -379,7 +379,7 @@ export function TeacherApp() {
       content:
         questions.length > 0
           ? warnings.length > 0
-            ? `Đã kiểm tra ${questions.length} câu, còn ${warnings.length} câu cần xem`
+            ? `Đã nạp ${questions.length} câu, còn ${warnings.length} cảnh báo khi tải đề`
             : `Đã kiểm tra đủ ${questions.length} câu`
           : "Chưa tải đề lên",
       icon: "upload",
@@ -559,7 +559,7 @@ export function TeacherApp() {
                     onClick: () => handleSelectTab("warnings"),
                   },
                   h("span", { className: "ve-status-dot", "aria-hidden": "true" }),
-                  `Còn ${warnings.length} câu cần xem`,
+                  `Còn ${warnings.length} cảnh báo khi tải đề`,
                 )
               : null,
             h(
@@ -702,7 +702,6 @@ export function TeacherApp() {
               onDeleteQuestion: handleDeleteQuestion,
               onClearBank: handleClearBank,
               onGoToImport: () => handleSelectTab("import"),
-              onGoToDuplicates: () => handleSelectTab("duplicates"),
               onGoToMix: () => handleSelectTab("mix"),
             })
           : null,

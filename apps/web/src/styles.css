@@ -1916,6 +1916,28 @@ details[open] > .details-summary::before {
   color: var(--text-muted);
 }
 
+.ve-status-inline.is-muted {
+  color: var(--text-muted);
+  cursor: default;
+}
+
+.ve-status-inline.is-danger {
+  color: var(--danger);
+  cursor: default;
+}
+
+.ve-student-pending {
+  margin-top: 14px;
+  padding: 10px 12px;
+  border-left: 3px solid #d97706;
+  color: #92400e;
+  font-size: 13.5px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+
 .ve-student-saved {
   margin-top: 14px;
   padding: 10px 12px;
