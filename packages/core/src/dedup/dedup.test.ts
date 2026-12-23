@@ -84,3 +84,57 @@ describe("importCsv hashes", () => {
     expect(question!.low_confidence_hash).toBe(false);
   });
 });
+
+// Signs that change the question (found by Rigel).
+describe("math signs", () => {
+  const stem = (f: string) => `Trên khoảng nào sau đây thì hàm số ${f} nghịch biến, biết x là số thực?`;
+
+  it.each([
+    ["y = x²", "y = -x²"],
+    ["y = cos x", "y = -cos x"],
+    ["y = (x + 1)²", "y = -(x + 1)²"],
+    ["y = x-a", "y = x+a"],
+    ["y = a · b", "y = a b"],
+    ["y = a² : a³", "y = a² a³"],
+    ["y = 6:2", "y = 6 2"],
+    ["y = n!", "y = n"],
+    ["y' = 2x", "y = 2x"],
+    ["f''(x) = 0", "f'(x) = 0"],
+  ])("signs %s and %s differently", (a, b) => {
+    expect(same(q("1", stem(a)), q("2", stem(b)))).toBe(false);
+  });
+
+  it("does not report y = x² and y = -x² as duplicates", () => {
+    expect(findDuplicates([q("a", stem("y = x²")), q("b", stem("y = -x²"))])).toEqual([]);
+  });
+
+  it.each([
+    ["Chọn đáp án đúng nhất: thủ đô là gì?", "Chọn đáp án đúng nhất thủ đô là gì"],
+    ["Hãy chọn câu đúng!", "Hãy chọn câu đúng"],
+    ["Chữ 'a' đứng đầu bảng chữ cái", "Chữ a đứng đầu bảng chữ cái"],
+    ["Tỉnh Bà Rịa-Vũng Tàu ở đâu?", "Tỉnh Bà Rịa Vũng Tàu ở đâu"],
+    ["Tính giá trị −x khi x = 2", "Tính giá trị -x khi x = 2"],
+  ])("still ignores punctuation: %s", (a, b) => {
+    expect(same(q("1", a), q("2", b))).toBe(true);
+  });
+});
+
+describe("pairs that differ in math", () => {
+  const stem = (f: string) =>
+    `Một học sinh khảo sát đồ thị trên mặt phẳng tọa độ rồi ghi lại kết quả vào vở, hỏi hàm số ${f} nghịch biến trên khoảng nào sau đây, biết x là số thực bất kỳ?`;
+  const report = (a: string, b: string, maxHamming = 64) =>
+    findDuplicates([q("a", stem(a)), q("b", stem(b))], { maxHamming });
+
+  it.each([
+    ["y = x²", "y = -x²"],
+    ["y = 2x + 1", "y = 2x - 1"],
+    ["y = x²", "y = x³"],
+    ["y = A ∪ B", "y = A ∩ B"],
+  ])("never reports %s vs %s, however close the hashes are", (a, b) => {
+    expect(report(a, b)).toEqual([]);
+  });
+
+  it("is not triggered by a dash between words", () => {
+    expect(report("y = x² - SGK - trang đầu", "y = x² - SGK, trang đầu")).toHaveLength(1);
+  });
+});

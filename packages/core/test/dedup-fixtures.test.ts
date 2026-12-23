@@ -40,7 +40,8 @@ const results = files.flatMap((file) =>
     id: p.id,
     category: file.category,
     duplicate: p.label === "duplicate",
-    distance: findDuplicates([question("a", p.a), question("b", p.b)], { maxHamming: 64 })[0]!.distance,
+    // Infinity: never reported, because the numbers or math symbols differ.
+    distance: findDuplicates([question("a", p.a), question("b", p.b)], { maxHamming: 64 })[0]?.distance ?? Infinity,
   })),
 );
 

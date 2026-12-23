@@ -2,19 +2,40 @@
 //
 // The signature covers the stem and the options. It ignores Unicode form, case, punctuation,
 // spacing and option order, but keeps minus signs, decimal separators and math symbols,
-// because they change what is being asked.
+// because they change what is being asked. A SimHash of a long question barely moves when one sign
+// changes, so pairs whose numbers or math symbols differ are never reported.
 
 import type { DuplicatePair, Question } from "../schema";
 
 /** Stems with fewer words than this give an unreliable SimHash. */
 const MIN_STEM_WORDS = 8;
 
-// Signed or decimal numbers, words, math symbols, and a spaced hyphen used as minus.
-const TOKEN =
-  /(?<![\p{L}\p{M}\p{N}])[-−]\p{N}+(?:[.,]\p{N}+)*|\p{N}+(?:[.,]\p{N}+)*|[\p{L}\p{M}]+|[\p{S}*/%\\^]|(?<=\s)[-−](?=\s)/gu;
+// A variable is a letter that is not part of a word; `VALUE` is what a math operator can follow.
+const VARIABLE = String.raw`(?<![\p{L}\p{M}])\p{L}`;
+const VALUE = String.raw`(?:\p{N}|[)\]}|]|${VARIABLE})`;
+// What may follow a minus sign: a number, bracket, root, variable or function name.
+const OPERAND = String.raw`(?=\p{N}|[(\[{|√π]|(?:sin|cos|tan|cot|log|ln|lim|sqrt|\p{L})(?![\p{L}\p{M}]))`;
+
+// Punctuation is ignored unless its position shows that it is math.
+const TOKEN = new RegExp(
+  [
+    String.raw`(?<![\p{L}\p{M}\p{N}])-\p{N}+(?:[.,]\p{N}+)*`, // signed number
+    String.raw`\p{N}+(?:[.,]\p{N}+)*`,
+    String.raw`[\p{L}\p{M}]+`,
+    String.raw`[\p{S}*/%\\^·]`,
+    String.raw`(?<=${VALUE}\s+)-(?=\s)|(?<=\s)-(?=\s+[\p{N}(√])`, // spaced minus, but not a dash between words
+    String.raw`(?<![\p{L}\p{M}\p{N}])-${OPERAND}`, // -x, -(x + 1), -cos x
+    String.raw`(?<=${VALUE})-${OPERAND}`, // x-a, but not the hyphen between two words
+    String.raw`(?<=${VALUE}\s*):(?=\s*(?:\p{N}|\(|\p{L}(?![\p{L}\p{M}])))`, // division
+    String.raw`(?<=(?:\p{N}|\)|${VARIABLE}))!`, // factorial
+    String.raw`(?<=(?<![\p{L}\p{M}'‘])\p{L}'*)'`, // derivative y', f''
+  ].join("|"),
+  "gu",
+);
 
 const text = (blocks: Question["stem"]) => blocks.map((b) => b.text).join(" ");
-const tokens = (value: string): string[] => value.normalize("NFC").toLowerCase().match(TOKEN) ?? [];
+const tokens = (value: string): string[] =>
+  value.normalize("NFC").toLowerCase().replace(/−/g, "-").replace(/[′’]/g, "'").match(TOKEN) ?? [];
 
 export function isLowConfidence(question: Pick<Question, "stem">): boolean {
   return text(question.stem).trim().split(/\s+/).filter(Boolean).length < MIN_STEM_WORDS;
@@ -27,6 +48,12 @@ function hash32(value: string, seed: number): number {
   h = Math.imul(h ^ (h >>> 16), 0x85ebca6b);
   h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35);
   return (h ^ (h >>> 16)) >>> 0;
+}
+
+/** Numbers and math symbols of a question, ignoring order. Two questions that differ here ask different things. */
+function mathKey(question: Pick<Question, "stem" | "options">): string {
+  const all = [question.stem, ...question.options.map((o) => o.content)].flatMap((blocks) => tokens(text(blocks)));
+  return all.filter((t) => !/^[\p{L}\p{M}]+$/u.test(t)).sort().join(" ");
 }
 
 export function simhash(question: Pick<Question, "stem" | "options">): string {
@@ -58,7 +85,7 @@ function bits(n: number): number {
 const byId = (x: string, y: string) => (x < y ? -1 : x > y ? 1 : 0);
 
 /**
- * Pairs within `maxHamming` bits, sorted by (distance, a, b). Hashes are recomputed from the content:
+ * Pairs within `maxHamming` bits and with the same numbers and math symbols, sorted by (distance, a, b). Hashes are recomputed from the content:
  * banks saved before plan 1.2 store zeros. Compares every pair (O(n²)).
  */
 export function findDuplicates(questions: Question[], { maxHamming = 3 } = {}): DuplicatePair[] {
@@ -68,7 +95,7 @@ export function findDuplicates(questions: Question[], { maxHamming = 3 } = {}): 
   const signed = questions
     .map((q) => {
       const hex = simhash(q);
-      return { id: q.id, high: parseInt(hex.slice(0, 8), 16), low: parseInt(hex.slice(8), 16), weak: isLowConfidence(q) };
+      return { id: q.id, high: parseInt(hex.slice(0, 8), 16), low: parseInt(hex.slice(8), 16), weak: isLowConfidence(q), math: mathKey(q) };
     })
     .sort((x, y) => byId(x.id, y.id));
 
@@ -77,6 +104,7 @@ export function findDuplicates(questions: Question[], { maxHamming = 3 } = {}): 
     const x = signed[i]!;
     for (let j = i + 1; j < signed.length; j++) {
       const y = signed[j]!;
+      if (x.math !== y.math) continue;
       const distance = bits(x.high ^ y.high) + bits(x.low ^ y.low);
       if (distance > maxHamming) continue;
       pairs.push({
