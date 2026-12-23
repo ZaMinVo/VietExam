@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import type { AttemptSnapshot } from "@vietexam/core/schema";
-import { createAesGcmCrypto, generateBase64UrlKey } from "../src/student/crypto";
+import { createExamCrypto, generateKey } from "../src/student/crypto";
 import type { StudentExamPayload, StudentRevealPayload } from "../src/student/types";
 
 const SCREENSHOT_DIR = process.env.VIETEXAM_SCREENSHOT_DIR ?? "";
@@ -18,8 +18,8 @@ test.describe("Web học sinh — offline queue & E2EE", () => {
     context,
   }) => {
     const sessionId = "sess-e2e-24";
-    const key = generateBase64UrlKey();
-    const cryptoImpl = await createAesGcmCrypto(key);
+    const key = generateKey();
+    const cryptoImpl = await createExamCrypto(key);
 
     // Đề mã hóa trước khi relay cấp session_id nên KHÔNG chứa session_id bên trong.
     const examPayload: StudentExamPayload = {
@@ -70,12 +70,17 @@ test.describe("Web học sinh — offline queue & E2EE", () => {
       },
     };
 
-    const examCiphertext = await cryptoImpl.encrypt(JSON.stringify(examPayload));
+    const examCiphertext = await cryptoImpl.encrypt(examPayload, { field: "exam" });
     let revealCiphertext: string | null = null;
     let relayOffline = false;
     const storedAttempts = new Map<string, MockStoredAttempt>();
     const rawPutBodies: string[] = [];
     const seenRequestUrls: string[] = [];
+    const evilRelayHits: string[] = [];
+
+    page.on("request", (req) => {
+      if (new URL(req.url()).hostname === "khac.invalid") evilRelayHits.push(req.url());
+    });
 
     // Mock relay đúng hợp đồng ADR 0002 §3.
     await page.route("**/v1/sessions/**", async (route) => {
@@ -129,7 +134,10 @@ test.describe("Web học sinh — offline queue & E2EE", () => {
     });
 
     await page.setViewportSize({ width: 1280, height: 800 });
-    await page.goto(`/s/${sessionId}#k=${key}`);
+    await page.goto(`/s/${sessionId}?relay=http%3A%2F%2Fkhac.invalid#k=${key}`);
+
+    // Fragment #k= phải bị xóa khỏi thanh địa chỉ sau khi đọc.
+    await expect.poll(async () => page.evaluate(() => window.location.hash)).toBe("");
 
     // Chờ Service Worker kiểm soát trang để reload offline hoạt động.
     await page.evaluate(async () => {
@@ -204,8 +212,13 @@ test.describe("Web học sinh — offline queue & E2EE", () => {
       expect(body).not.toContain("student_code");
     }
 
-    // Giải mã snapshot trên relay để xác nhận đủ 3 đáp án và thời gian từng câu > 0
-    const decrypted = JSON.parse(await cryptoImpl.decrypt(saved?.ciphertext ?? "")) as AttemptSnapshot;
+    // Giải mã snapshot trên relay bằng đúng AAD (gồm seq) để xác nhận đủ 3 đáp án và thời gian từng câu > 0
+    const decrypted = (await cryptoImpl.decrypt(saved?.ciphertext ?? "", {
+      field: "attempt",
+      sessionId,
+      attemptId: saved?.attempt_id ?? "",
+      seq: saved?.seq ?? 0,
+    })) as AttemptSnapshot;
     expect(decrypted.submitted).toBe(true);
     expect(decrypted.events).toHaveLength(3);
     expect(decrypted.events.find((e) => e.question_id === "q1")?.selected).toBe("A");
@@ -217,10 +230,18 @@ test.describe("Web học sinh — offline queue & E2EE", () => {
     }
 
     // Giáo viên công bố đáp án → học sinh bấm Kiểm tra đáp án
-    revealCiphertext = await cryptoImpl.encrypt(JSON.stringify(revealPayload));
+    revealCiphertext = await cryptoImpl.encrypt(revealPayload, { field: "reveal", sessionId });
     await page.getByRole("button", { name: "Kiểm tra đáp án" }).click();
     await expect(page.getByTestId("reveal-section")).toBeVisible();
     await expect(page.getByText("Công thức chuẩn T = 2π/ω.")).toBeVisible();
+
+    // Không có request nào bị chuyển hướng sang ?relay=http://khac.invalid
+    expect(evilRelayHits).toEqual([]);
+
+    // Máy dùng chung mở lại link sau khi bài đã nộp và ack → không thấy mã/bài người trước
+    await page.goto(`/s/${sessionId}#k=${key}`);
+    await expect(page.getByRole("heading", { name: "Vào làm bài" })).toBeVisible();
+    await expect(page.getByLabel("Mã học sinh")).toHaveValue("");
 
     // Service Worker tuyệt đối không được cache bất kỳ phản hồi /v1/ nào
     const cachedUrls = await page.evaluate(async () => {
