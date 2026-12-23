@@ -6,10 +6,12 @@ import type { AttemptSnapshot, OptionId } from "@vietexam/core/schema";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import {
   createSession,
+  listenLive,
   liveCounts,
   sleep,
   startRelayProcess,
   teacherHeaders,
+  type Counts,
   type Pulled,
   type Reply,
   type Session,
@@ -34,11 +36,12 @@ afterAll(async () => {
 });
 
 const latencies: number[] = [];
+const putLatencies: number[] = [];
 const net = { sent: 0, requestLost: 0, responseLost: 0 };
 const statuses = new Map<number, number>();
 
 /** Một nửa số lần mất là request không tới relay, nửa còn lại relay đã xử lý nhưng phản hồi bị mất. */
-async function lossy(rng: ReturnType<typeof createRng>, url: string, init?: object): Promise<Reply | null> {
+async function lossy(rng: ReturnType<typeof createRng>, url: string, init?: { method?: string; headers?: object; body?: string }): Promise<Reply | null> {
   const roll = rng.nextInt(100);
   if (roll < LOSS_PERCENT / 2) {
     net.requestLost++;
@@ -47,7 +50,9 @@ async function lossy(rng: ReturnType<typeof createRng>, url: string, init?: obje
   const started = performance.now();
   const res = await fetch(url, init);
   net.sent++;
-  latencies.push(performance.now() - started);
+  const elapsed = performance.now() - started;
+  latencies.push(elapsed);
+  if (init?.method === "PUT") putLatencies.push(elapsed);
   statuses.set(res.status, (statuses.get(res.status) ?? 0) + 1);
   if (roll < LOSS_PERCENT) {
     net.responseLost++;
@@ -130,6 +135,11 @@ it("60 học sinh, mất mạng 20%: không mất bài, không trùng bản", { 
   const rssStart = relay.rssKiB();
   let rssPeak = rssStart;
   let done = false;
+  let diskPeak = relay.diskBytes();
+  // Giáo viên nghe SSE suốt buổi; thỉnh thoảng rớt mạng rồi nối lại.
+  const liveStreams: Counts[][] = [];
+  let live = await listenLive(relay.url, session);
+  liveStreams.push(live.events);
   const collected = new Map<string, Pulled>();
   const teacherRng = createRng("quiz-load-teacher");
   let cursor = "0";
@@ -153,10 +163,16 @@ it("60 học sinh, mất mạng 20%: không mất bài, không trùng bản", { 
     return page.items.length === 0;
   };
   const teacher = (async () => {
-    while (!done) {
+    for (let round = 1; !done; round++) {
       await pull();
+      if (round % 3 === 0) {
+        await live.close();
+        live = await listenLive(relay.url, session);
+        liveStreams.push(live.events);
+      }
+      diskPeak = Math.max(diskPeak, relay.diskBytes());
       rssPeak = Math.max(rssPeak, relay.rssKiB());
-      await sleep(250);
+      await sleep(100);
     }
   })();
 
@@ -173,6 +189,18 @@ it("60 học sinh, mất mạng 20%: không mất bài, không trùng bản", { 
   }
   const seconds = (performance.now() - started) / 1000;
   rssPeak = Math.max(rssPeak, relay.rssKiB());
+  diskPeak = Math.max(diskPeak, relay.diskBytes());
+  for (let i = 0; live.events.at(-1)?.submitted !== STUDENTS && i < 100; i++) await sleep(10);
+  await live.close();
+
+  // Luồng đang mở phải nhận được con số cuối; số đếm không bao giờ giảm hay vượt sĩ số.
+  expect(live.events.at(-1)).toEqual({ joined: STUDENTS, submitted: STUDENTS });
+  const seenCounts = liveStreams.flat();
+  for (const [i, c] of seenCounts.entries()) {
+    expect(c.joined).toBeGreaterThanOrEqual(seenCounts[i - 1]?.joined ?? 0);
+    expect(c.submitted).toBeGreaterThanOrEqual(seenCounts[i - 1]?.submitted ?? 0);
+    expect(c.joined).toBeLessThanOrEqual(STUDENTS);
+  }
 
   // Không mất, không trùng.
   expect(collected.size).toBe(STUDENTS);
@@ -203,7 +231,9 @@ it("60 học sinh, mất mạng 20%: không mất bài, không trùng bản", { 
   expect(((await after.json()) as { items: unknown[] }).items).toEqual([]);
 
   latencies.sort((a, b) => a - b);
-  const ms = (q: number) => Number(latencies[Math.min(latencies.length - 1, Math.floor(q * latencies.length))]!.toFixed(1));
+  putLatencies.sort((a, b) => a - b);
+  const pct = (values: number[], q: number) => Number(values[Math.min(values.length - 1, Math.floor(q * values.length))]!.toFixed(1));
+  const summary = (values: number[]) => ({ p50: pct(values, 0.5), p95: pct(values, 0.95), p99: pct(values, 0.99), max: pct(values, 1) });
   const mib = (kib: number) => Number((kib / 1024).toFixed(1));
   console.log(
     `QUIZ_LOAD ${JSON.stringify({
@@ -212,7 +242,11 @@ it("60 học sinh, mất mạng 20%: không mất bài, không trùng bản", { 
       requests: net.sent,
       requestLost: net.requestLost,
       responseLost: net.responseLost,
-      latencyMs: { p50: ms(0.5), p95: ms(0.95), p99: ms(0.99), max: ms(1) },
+      puts: putLatencies.length,
+      putLatencyMs: summary(putLatencies),
+      latencyMs: summary(latencies),
+      relayDiskKiB: { peak: Math.round(diskPeak / 1024), end: Math.round(relay.diskBytes() / 1024) },
+      sse: { connections: liveStreams.length, events: seenCounts.length },
       relayRssMiB: { start: mib(rssStart), peak: mib(rssPeak), end: mib(relay.rssKiB()) },
       finalBodyBytes: students[0]!.final.length,
     })}`,

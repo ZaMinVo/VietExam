@@ -9,6 +9,10 @@ declare module "node:child_process" {
   export function spawn(command: string, args: string[], options: { env: Record<string, string>; stdio: "inherit" }): ChildProcess;
   export function execFileSync(command: string, args: string[], options: { encoding: "utf8" }): string;
 }
+declare module "node:fs" {
+  export function readdirSync(path: string): string[];
+  export function statSync(path: string, options: { throwIfNoEntry: false }): { size: number } | undefined;
+}
 declare module "node:net" {
   export function createServer(): {
     listen(port: number, host: string, ready: () => void): void;
