@@ -55,9 +55,9 @@ export async function loadCachedExam(sessionId: string): Promise<StudentExamPayl
   return (await db.get("exams", sessionId)) ?? null;
 }
 
-export async function saveCachedExam(exam: StudentExamPayload): Promise<void> {
+export async function saveCachedExam(sessionId: string, exam: StudentExamPayload): Promise<void> {
   const db = await getDb();
-  await db.put("exams", exam);
+  await db.put("exams", { ...exam, session_id: sessionId });
 }
 
 export async function loadCachedReveal(sessionId: string): Promise<StudentRevealPayload | null> {
@@ -65,9 +65,9 @@ export async function loadCachedReveal(sessionId: string): Promise<StudentReveal
   return (await db.get("reveals", sessionId)) ?? null;
 }
 
-export async function saveCachedReveal(reveal: StudentRevealPayload): Promise<void> {
+export async function saveCachedReveal(sessionId: string, reveal: StudentRevealPayload): Promise<void> {
   const db = await getDb();
-  await db.put("reveals", reveal);
+  await db.put("reveals", { ...reveal, session_id: sessionId });
 }
 
 export async function clearSessionData(sessionId: string): Promise<void> {

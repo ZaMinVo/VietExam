@@ -8,7 +8,8 @@ export interface StudentExamQuestion {
 }
 
 export interface StudentExamPayload {
-  session_id: string;
+  /** Tùy chọn: giáo viên mã hóa đề trước khi relay cấp session_id; client luôn lấy từ link (#). */
+  session_id?: string;
   title: string;
   variant_code: string;
   ends_at?: string;
@@ -21,7 +22,7 @@ export interface StudentRevealItem {
 }
 
 export interface StudentRevealPayload {
-  session_id: string;
+  session_id?: string;
   answers: Record<QuestionId, StudentRevealItem>;
 }
 

@@ -37,11 +37,16 @@ function formatDuration(ms: number | null): string {
   return `${mins}p ${rem}g`;
 }
 
-function createInitialEvents(exam: StudentExamPayload, attemptId: string, studentCode: string): AttemptEvent[] {
+function createInitialEvents(
+  exam: StudentExamPayload,
+  sessionId: string,
+  attemptId: string,
+  studentCode: string,
+): AttemptEvent[] {
   const now = new Date().toISOString();
   return exam.questions.map((q) => ({
     attempt_id: attemptId,
-    session_id: exam.session_id,
+    session_id: sessionId,
     student_code: studentCode,
     variant_code: exam.variant_code,
     question_id: q.id,
@@ -226,14 +231,14 @@ export function StudentApp() {
           const parsedExam = JSON.parse(examJson) as StudentExamPayload;
           if (cancelled) return;
           setExam(parsedExam);
-          await saveCachedExam(parsedExam);
+          await saveCachedExam(link.sessionId, parsedExam);
 
           if (remote.reveal_ciphertext) {
             const revealJson = await cryptoImpl.decrypt(remote.reveal_ciphertext);
             const parsedReveal = JSON.parse(revealJson) as StudentRevealPayload;
             if (!cancelled) {
               setReveal(parsedReveal);
-              await saveCachedReveal(parsedReveal);
+              await saveCachedReveal(link.sessionId, parsedReveal);
             }
           }
         } catch (err) {
@@ -349,12 +354,12 @@ export function StudentApp() {
       setJoinError("Vui lòng nhập mã học sinh trước khi bắt đầu.");
       return;
     }
-    if (!exam) return;
+    if (!exam || !link) return;
 
     const attemptId = generateAttemptId();
-    const initialEvents = createInitialEvents(exam, attemptId, trimmed);
+    const initialEvents = createInitialEvents(exam, link.sessionId, attemptId, trimmed);
     const record: StudentAttemptRecord = {
-      session_id: exam.session_id,
+      session_id: link.sessionId,
       attempt_id: attemptId,
       student_code: trimmed,
       variant_code: exam.variant_code,
@@ -423,7 +428,7 @@ export function StudentApp() {
       const decrypted = await cryptoRef.current.decrypt(remote.reveal_ciphertext);
       const parsed = JSON.parse(decrypted) as StudentRevealPayload;
       setReveal(parsed);
-      await saveCachedReveal(parsed);
+      await saveCachedReveal(link.sessionId, parsed);
       setRevealNotice("Đã cập nhật đáp án từ giáo viên.");
     } catch {
       setRevealNotice("Chưa kiểm tra được đáp án (đang ngoại tuyến hoặc lỗi kết nối).");

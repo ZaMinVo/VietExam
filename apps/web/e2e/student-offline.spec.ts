@@ -21,8 +21,8 @@ test.describe("Web học sinh — offline queue & E2EE", () => {
     const key = generateBase64UrlKey();
     const cryptoImpl = await createAesGcmCrypto(key);
 
+    // Đề mã hóa trước khi relay cấp session_id nên KHÔNG chứa session_id bên trong.
     const examPayload: StudentExamPayload = {
-      session_id: sessionId,
       title: "Kiểm tra nhanh Vật lý 12",
       variant_code: "101",
       questions: [
@@ -63,7 +63,6 @@ test.describe("Web học sinh — offline queue & E2EE", () => {
     };
 
     const revealPayload: StudentRevealPayload = {
-      session_id: sessionId,
       answers: {
         q1: { correct: ["A"], explanation: [{ kind: "text", text: "Công thức chuẩn T = 2π/ω." }] },
         q2: { correct: ["B"] },
@@ -213,6 +212,7 @@ test.describe("Web học sinh — offline queue & E2EE", () => {
     expect(decrypted.events.find((e) => e.question_id === "q2")?.selected).toBe("B");
     expect(decrypted.events.find((e) => e.question_id === "q3")?.selected).toBe("D");
     for (const ev of decrypted.events) {
+      expect(ev.session_id).toBe(sessionId);
       expect(ev.time_spent_ms ?? 0).toBeGreaterThan(0);
     }
 
