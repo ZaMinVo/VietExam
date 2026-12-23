@@ -5,18 +5,19 @@ import { decryptBody, encryptBody, importKey, keyFromJoinUrl } from "../../../pa
 import type { AttemptSnapshot } from "../../../packages/core/src/schema";
 
 const SCREENSHOT_DIR = process.env.VIETEXAM_SCREENSHOT_DIR ?? "";
+const E2E_PORT = process.env.E2E_PORT || "4173";
+const WEB_ORIGIN = `http://127.0.0.1:${E2E_PORT}`;
 
 test.describe("Màn giáo viên trực tiếp (bước 2.3)", () => {
   test("tạo phiên trên relay thật → QR chứa #k= → 30 học sinh giả nộp bài → SSE khớp → màn chiếu chỉ hiện student_code → kéo & ack xóa bản mã → hiện đáp án → đóng phiên", async ({
     page,
   }) => {
-    const port = process.env.E2E_PORT || "4173";
     const relay = await startRelay({
       database: ":memory:",
       port: 0,
       host: "127.0.0.1",
-      publicWebUrl: `http://127.0.0.1:${port}`,
-      allowedOrigins: [`http://127.0.0.1:${port}`, "http://127.0.0.1:4173"],
+      publicWebUrl: WEB_ORIGIN,
+      allowedOrigins: [WEB_ORIGIN],
     });
 
     try {
@@ -161,8 +162,8 @@ test.describe("Màn giáo viên trực tiếp (bước 2.3)", () => {
       database: ":memory:",
       port: 0,
       host: "127.0.0.1",
-      publicWebUrl: "http://127.0.0.1:4173",
-      allowedOrigins: ["http://127.0.0.1:4173", "http://127.0.0.1:4183", "http://127.0.0.1:4193"],
+      publicWebUrl: WEB_ORIGIN,
+      allowedOrigins: [WEB_ORIGIN],
     });
 
     const teacherPage = await context.newPage();

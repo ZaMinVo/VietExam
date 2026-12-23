@@ -33,9 +33,14 @@ self.addEventListener("install", (event) => {
         if (assetUrls.size > 0) {
           await cache.addAll(Array.from(assetUrls));
         }
-      })
-      .then(() => self.skipWaiting()),
+      }),
   );
+});
+
+self.addEventListener("message", (event) => {
+  if (event.data && event.data.type === "SKIP_WAITING") {
+    self.skipWaiting();
+  }
 });
 
 self.addEventListener("activate", (event) => {
