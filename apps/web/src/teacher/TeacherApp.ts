@@ -38,7 +38,7 @@ import { ImportView } from "./components/ImportView";
 import { MixView } from "./components/MixView";
 import { WarningsView } from "./components/WarningsView";
 import { LiveView } from "./live/LiveView";
-import { ReportView } from "./report/ReportView";
+import { ReportView, type PaperImport } from "./report/ReportView";
 
 type TabId = "import" | "warnings" | "bank" | "duplicates" | "mix" | "live" | "report";
 
@@ -63,6 +63,7 @@ export function TeacherApp() {
   const [mixResult, setMixResult] = useState<MixResult | null>(null);
   const [lastImport, setLastImport] = useState<LastImportMeta | null>(null);
   const [mixConfig, setMixConfig] = useState<MixConfig>(DEFAULT_MIX_CONFIG);
+  const [paperImport, setPaperImport] = useState<PaperImport | null>(null);
   const [globalError, setGlobalError] = useState<string | null>(null);
   const [oldSessionCount, setOldSessionCount] = useState(0);
   const [isOnline, setIsOnline] = useState<boolean>(() =>
@@ -298,6 +299,7 @@ export function TeacherApp() {
     setDuplicateDecisions({});
     setMixResult(null);
     setLastImport(null);
+    setPaperImport(null);
     setMixConfig(DEFAULT_MIX_CONFIG);
   }, []);
 
@@ -464,6 +466,8 @@ export function TeacherApp() {
         ? h(ReportView, {
             questions,
             mixResult,
+            paperImport,
+            onPaperImportChange: setPaperImport,
             onGoToImport: () => setActiveTab("import"),
           })
         : null,

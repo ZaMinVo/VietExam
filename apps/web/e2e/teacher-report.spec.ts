@@ -95,3 +95,48 @@ test("màn báo cáo: nhập CSV bài giấy (dữ liệu ít), không cờ/NaN/
   const hasPageOverflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
   expect(hasPageOverflow).toBe(false);
 });
+
+const paperCsv = (name: string, rows: string[]) => ({
+  name,
+  mimeType: "text/csv",
+  buffer: Buffer.from(rows.join("\n"), "utf8"),
+});
+
+test("báo cáo: tệp bài giấy bị từ chối phải nói rõ là không tạo được, không bảo chọn tệp lần nữa", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Nhập dữ liệu mẫu" }).click();
+  await expect(page.getByText(/Đã nhập \d+ câu/)).toBeVisible();
+  await page.getByRole("button", { name: "Báo cáo" }).click();
+  await page.locator("#paper-csv-input").setInputFiles(paperCsv("thieu-cot.csv", ["student_code,variant_code,1,2", "HS-01,101,A,A"]));
+
+  await expect(page.getByTestId("paper-warnings-card")).toContainText("Dòng đầu phải có các cột");
+  const empty = page.getByTestId("report-empty");
+  await expect(empty).toContainText("Không tạo được báo cáo từ thieu-cot.csv");
+  await expect(empty).not.toContainText("Hãy chọn tệp CSV");
+});
+
+test("báo cáo bài giấy còn nguyên sau khi đổi tab, và bị bỏ khi kho đề đổi", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Nhập dữ liệu mẫu" }).click();
+  await expect(page.getByText(/Đã nhập \d+ câu/)).toBeVisible();
+  await page.getByRole("button", { name: "Báo cáo" }).click();
+  const count = Number((await page.locator(".filter-note").first().innerText()).match(/(\d+)\s+câu/)![1]);
+  const cols = Array.from({ length: count }, (_, i) => String(i + 1));
+  await page.locator("#paper-csv-input").setInputFiles(
+    paperCsv("lop.csv", [["student_code", "variant_code", ...cols].join(","), ["HS-01", "101", ...cols.map(() => "A")].join(",")]),
+  );
+  await expect(page.getByTestId("report-output")).toBeVisible();
+
+  await page.getByRole("button", { name: /^Kho câu hỏi/ }).click();
+  await page.getByRole("button", { name: "Báo cáo" }).click();
+  await expect(page.getByTestId("report-attempts-table")).toContainText("HS-01");
+  await expect(page.getByTestId("paper-warnings-card")).toBeVisible();
+
+  // Trộn đề đổi thứ tự câu: kết quả chấm cũ không còn đúng nên phải nhập lại tệp.
+  await page.getByRole("button", { name: "Cấu hình trộn đề" }).click();
+  await page.getByRole("button", { name: "Trộn đề thử" }).click();
+  await expect(page.getByTestId("mix-result")).toBeVisible();
+  await page.getByRole("button", { name: "Báo cáo" }).click();
+  await expect(page.getByRole("button", { name: "Nhập CSV bài giấy" })).toBeVisible();
+  await expect(page.getByTestId("report-output")).toHaveCount(0);
+});
