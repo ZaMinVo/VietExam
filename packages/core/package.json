@@ -8,6 +8,7 @@
     "./dedup": "./src/dedup/simhash.ts",
     "./export/csv": "./src/export/csv.ts",
     "./export/exam": "./src/export/exam.ts",
+    "./export/docx": "./src/export/docx.ts",
     "./schema": "./src/schema.ts",
     "./mix": "./src/mix/mix.ts",
     "./search": "./src/search/bm25.ts",

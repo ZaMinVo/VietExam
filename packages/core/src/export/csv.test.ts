@@ -59,7 +59,6 @@ describe("CSV export", () => {
 
   it("rejects what it cannot export", () => {
     expect(() => exportExam(variant, [], "csv")).toThrow(RangeError);
-    expect(() => exportExam(variant, [q], "docx")).toThrow(/docx/);
     const bad = { ...variant, items: [{ position: 1, question_id: "q1", option_order: ["Z"] }] };
     expect(() => exportExam(bad, [q], "csv")).toThrow(RangeError);
   });

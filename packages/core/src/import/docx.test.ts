@@ -127,8 +127,11 @@ describe("importDocx: OLE equations and media", () => {
     expect(q!.has_media).toBe(true);
     expect(r.warnings).toMatchObject([{ code: "OLE_OBJECT", severity: "info", locator: "para 1" }]);
     const block = q!.options[0]!.content[0]!;
-    expect(block.media).toEqual(["word/media/image1.wmf", "word/embeddings/oleObject1.bin"]);
-    expect(block.ooxml).toContain('r:id="word/embeddings/oleObject1.bin"');
+    // Parts are named after their content, so banks from several files can be merged.
+    const [image, bin] = block.media!;
+    expect(image).toMatch(/^word\/media\/3-[0-9a-f]{16}\.wmf$/);
+    expect(bin).toMatch(/^word\/embeddings\/2-[0-9a-f]{16}\.bin$/);
+    expect(block.ooxml).toContain(`r:id="${bin}"`);
     expect(q!.options[1]!.content[0]!.media).toBeUndefined();
   });
 

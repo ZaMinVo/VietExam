@@ -1,12 +1,21 @@
 import type { ExamVariant, Question, RichBlock } from "../schema";
 import { encodeCsv } from "./csv";
+import { writeExamDocx } from "./docx";
 
 const LABELS = ["A", "B", "C", "D", "E", "F"];
 const plain = (blocks: readonly RichBlock[]) => blocks.map((b) => b.text).join("\n");
 
-/** The student-facing exam: options in the variant's order, no answers. */
-export function exportExam(variant: ExamVariant, bank: readonly Question[], format: "docx" | "csv"): Uint8Array {
-  if (format !== "csv") throw new Error(`export format "${format}" is not supported yet (plan 1.5)`);
+/**
+ * The student-facing exam: options in the variant's order, no answers.
+ * `media` is what `importDocx` returned; it is needed for "docx" when questions hold pictures or formulas.
+ */
+export function exportExam(
+  variant: ExamVariant,
+  bank: readonly Question[],
+  format: "docx" | "csv",
+  { media = {} }: { media?: Readonly<Record<string, Uint8Array>> } = {},
+): Uint8Array {
+  if (format !== "csv" && format !== "docx") throw new Error(`export format "${String(format)}" is not supported`);
   const byId = new Map(bank.map((q) => [q.id, q]));
 
   const items = [...variant.items]
@@ -17,10 +26,11 @@ export function exportExam(variant: ExamVariant, bank: readonly Question[], form
       const options = item.option_order.map((id) => {
         const option = question.options.find((o) => o.id === id);
         if (!option) throw new RangeError(`question ${question.id} has no option ${id}`);
-        return plain(option.content);
+        return option.content;
       });
-      return { position: item.position, stem: plain(question.stem), options };
+      return { position: item.position, question, options };
     });
+  if (format === "docx") return writeExamDocx(variant.variant_code, items, media);
 
   const width = Math.max(0, ...items.map((i) => i.options.length));
   return encodeCsv([
@@ -28,8 +38,8 @@ export function exportExam(variant: ExamVariant, bank: readonly Question[], form
     ...items.map((i) => [
       variant.variant_code,
       String(i.position),
-      i.stem,
-      ...Array.from({ length: width }, (_, k) => i.options[k] ?? ""),
+      plain(i.question.stem),
+      ...Array.from({ length: width }, (_, k) => plain(i.options[k] ?? [])),
     ]),
   ]);
 }
