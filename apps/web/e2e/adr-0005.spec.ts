@@ -69,7 +69,7 @@ test.describe("ADR 0005 — lưu giữ và xóa dữ liệu học sinh", () => {
 
       // 4. Giả lập phiên cũ hơn 180 ngày để kiểm tra nhắc nhẹ.
       await page.evaluate(async (sid) => {
-        const req = indexedDB.open("vietexam-teacher-db", 3);
+        const req = indexedDB.open("vietexam-teacher-db");
         const db = await new Promise<IDBDatabase>((resolve, reject) => {
           req.onsuccess = () => resolve(req.result);
           req.onerror = () => reject(req.error);
@@ -109,7 +109,7 @@ test.describe("ADR 0005 — lưu giữ và xóa dữ liệu học sinh", () => {
       await expect(page.getByText(/Đã xóa toàn bộ dữ liệu lớp/)).toBeVisible();
 
       const counts = await page.evaluate(async () => {
-        const req = indexedDB.open("vietexam-teacher-db", 3);
+        const req = indexedDB.open("vietexam-teacher-db");
         const db = await new Promise<IDBDatabase>((resolve, reject) => {
           req.onsuccess = () => resolve(req.result);
           req.onerror = () => reject(req.error);
@@ -124,7 +124,7 @@ test.describe("ADR 0005 — lưu giữ và xóa dữ liệu học sinh", () => {
         const out = {
           sessions: await countStore("sessions"),
           attempts: await countStore("attempts"),
-          questions: await countStore("questions"),
+          questions: await countStore("bank_questions"),
           warnings: await countStore("warnings"),
           meta: await countStore("meta"),
         };
@@ -180,7 +180,7 @@ test.describe("ADR 0005 — lưu giữ và xóa dữ liệu học sinh", () => {
       await expect(page.getByRole("alert")).toContainText("Bản mã trên máy chủ tự xóa trước");
 
       const counts = await page.evaluate(async () => {
-        const req = indexedDB.open("vietexam-teacher-db", 3);
+        const req = indexedDB.open("vietexam-teacher-db");
         const db = await new Promise<IDBDatabase>((resolve, reject) => {
           req.onsuccess = () => resolve(req.result);
           req.onerror = () => reject(req.error);
@@ -195,7 +195,7 @@ test.describe("ADR 0005 — lưu giữ và xóa dữ liệu học sinh", () => {
         const out = {
           sessions: await countStore("sessions"),
           attempts: await countStore("attempts"),
-          questions: await countStore("questions"),
+          questions: await countStore("bank_questions"),
         };
         db.close();
         return out;
@@ -234,7 +234,7 @@ test.describe("ADR 0005 — lưu giữ và xóa dữ liệu học sinh", () => {
       const failingExpiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
       await page.evaluate(
         async ({ sid, expiresAt, base }) => {
-          const req = indexedDB.open("vietexam-teacher-db", 3);
+          const req = indexedDB.open("vietexam-teacher-db");
           const db = await new Promise<IDBDatabase>((resolve, reject) => {
             req.onsuccess = () => resolve(req.result);
             req.onerror = () => reject(req.error);
@@ -284,7 +284,7 @@ test.describe("ADR 0005 — lưu giữ và xóa dữ liệu học sinh", () => {
       await expect(page.getByTestId("live-join-link")).toBeHidden();
 
       const remainingIds = await page.evaluate(async () => {
-        const req = indexedDB.open("vietexam-teacher-db", 3);
+        const req = indexedDB.open("vietexam-teacher-db");
         const db = await new Promise<IDBDatabase>((resolve, reject) => {
           req.onsuccess = () => resolve(req.result);
           req.onerror = () => reject(req.error);
