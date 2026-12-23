@@ -21,9 +21,20 @@ import {
   isPaperReport,
 } from "./reportHtml";
 
+/** Bài giấy đã nhập. Giữ ở TeacherApp để đổi tab không mất; chỉ dùng khi kho đề và bộ mã đề chưa đổi. */
+export interface PaperImport {
+  fileName: string;
+  events: AttemptEvent[];
+  warnings: ParseWarning[];
+  questions: Question[];
+  mixResult: MixResult | null;
+}
+
 export interface ReportViewProps {
   questions: Question[];
   mixResult: MixResult | null;
+  paperImport: PaperImport | null;
+  onPaperImportChange: (next: PaperImport | null) => void;
   onGoToImport: () => void;
 }
 
@@ -62,6 +73,14 @@ function buildDefaultVariantAndKey(questions: Question[], variantCode = "101"): 
     variant: { variant_code: variantCode, seed: "default", items },
     answerKey: { exam_id: `bank-${variantCode}`, variants: { [variantCode]: labels } },
   };
+}
+
+function analyzePaper(events: AttemptEvent[], questions: Question[], mixResult: MixResult | null): AnalysisReport {
+  const mixed = mixResult && mixResult.variants.length > 0 ? mixResult : null;
+  const fallback = mixed ? null : buildDefaultVariantAndKey(questions);
+  const variants = mixed ? mixed.variants : [fallback!.variant];
+  const answerKey = mixed ? mixed.answerKey : fallback!.answerKey;
+  return analyze(events, answerKey, questions, { variants });
 }
 
 function buildLiveVariantAndKey(
@@ -122,7 +141,16 @@ function buildLiveVariantAndKey(
 }
 
 export function ReportView(props: ReportViewProps) {
-  const [source, setSource] = useState<SourceKind>("live");
+  const paperImport =
+    props.paperImport &&
+    props.paperImport.questions === props.questions &&
+    props.paperImport.mixResult === props.mixResult
+      ? props.paperImport
+      : null;
+  const paperEvents = paperImport?.events ?? [];
+  const paperWarnings = paperImport?.warnings ?? [];
+  const paperFileName = paperImport?.fileName ?? null;
+  const [source, setSource] = useState<SourceKind>(paperImport ? "paper" : "live");
   const [sessions, setSessions] = useState<StoredLiveSession[]>([]);
   const [selectedSessionId, setSelectedSessionId] = useState<string>("");
   const [loadingSessions, setLoadingSessions] = useState(true);
@@ -130,11 +158,12 @@ export function ReportView(props: ReportViewProps) {
   const [error, setError] = useState<string | null>(null);
   const [exportNotice, setExportNotice] = useState<string | null>(null);
 
-  const [paperWarnings, setPaperWarnings] = useState<ParseWarning[]>([]);
-  const [paperFileName, setPaperFileName] = useState<string | null>(null);
-  const [paperEvents, setPaperEvents] = useState<AttemptEvent[]>([]);
   const [liveEvents, setLiveEvents] = useState<AttemptEvent[]>([]);
-  const [report, setReport] = useState<AnalysisReport | null>(null);
+  const [report, setReport] = useState<AnalysisReport | null>(() =>
+    paperImport && paperImport.events.length > 0
+      ? analyzePaper(paperImport.events, props.questions, props.mixResult)
+      : null,
+  );
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   // Nạp danh sách phiên trực tiếp đã lưu trong IndexedDB.
@@ -207,8 +236,8 @@ export function ReportView(props: ReportViewProps) {
     if (!file) return;
     setError(null);
     setExportNotice(null);
-    setPaperWarnings([]);
-    setPaperFileName(file.name);
+    setReport(null);
+    props.onPaperImportChange(null);
 
     if (props.questions.length === 0 && !props.mixResult) {
       setError("Kho câu hỏi đang trống. Vui lòng nhập đề trước khi nhập CSV bài giấy.");
@@ -218,24 +247,24 @@ export function ReportView(props: ReportViewProps) {
     setLoadingReport(true);
     try {
       const bytes = await readImportBytes(file, false);
-      const useMix = props.mixResult && props.mixResult.variants.length > 0;
-      const fallback = useMix ? null : buildDefaultVariantAndKey(props.questions);
-      const variants = useMix ? props.mixResult!.variants : [fallback!.variant];
-      const answerKey = useMix ? props.mixResult!.answerKey : fallback!.answerKey;
+      const mixed = props.mixResult && props.mixResult.variants.length > 0 ? props.mixResult : null;
+      const fallback = mixed ? null : buildDefaultVariantAndKey(props.questions);
+      const variants = mixed ? mixed.variants : [fallback!.variant];
+      const answerKey = mixed ? mixed.answerKey : fallback!.answerKey;
 
       const parsed = importPaperAnswers(bytes, answerKey, variants, {
         answered_at: new Date().toISOString(),
       });
-      setPaperWarnings(parsed.warnings);
-      setPaperEvents(parsed.events);
+      props.onPaperImportChange({
+        fileName: file.name,
+        events: parsed.events,
+        warnings: parsed.warnings,
+        questions: props.questions,
+        mixResult: props.mixResult,
+      });
+      if (parsed.events.length === 0) return;
 
-      if (parsed.events.length === 0) {
-        setReport(null);
-        return;
-      }
-
-      const nextReport = analyze(parsed.events, answerKey, props.questions, { variants });
-      setReport(nextReport);
+      setReport(analyzePaper(parsed.events, props.questions, props.mixResult));
     } catch (err) {
       setReport(null);
       setError(err instanceof Error ? `Không đọc được CSV bài giấy: ${err.message}` : "Không đọc được CSV bài giấy.");
@@ -250,15 +279,7 @@ export function ReportView(props: ReportViewProps) {
     setError(null);
     setExportNotice(null);
     if (next === "paper") {
-      if (paperEvents.length > 0 && props.questions.length > 0) {
-        const useMix = props.mixResult && props.mixResult.variants.length > 0;
-        const fallback = useMix ? null : buildDefaultVariantAndKey(props.questions);
-        const variants = useMix ? props.mixResult!.variants : [fallback!.variant];
-        const answerKey = useMix ? props.mixResult!.answerKey : fallback!.answerKey;
-        setReport(analyze(paperEvents, answerKey, props.questions, { variants }));
-      } else {
-        setReport(null);
-      }
+      setReport(paperEvents.length > 0 ? analyzePaper(paperEvents, props.questions, props.mixResult) : null);
     }
   };
 
@@ -473,8 +494,14 @@ export function ReportView(props: ReportViewProps) {
             { className: "card" },
             h(
               "div",
-              { className: "empty-state" },
-              h("p", { className: "empty-state-title" }, "Chưa có dữ liệu báo cáo"),
+              { className: "empty-state", "data-testid": "report-empty" },
+              h(
+                "p",
+                { className: "empty-state-title" },
+                source === "paper" && paperFileName
+                  ? `Không tạo được báo cáo từ ${paperFileName}`
+                  : "Chưa có dữ liệu báo cáo",
+              ),
               h(
                 "p",
                 { className: "empty-state-desc" },
@@ -482,7 +509,9 @@ export function ReportView(props: ReportViewProps) {
                   ? liveEvents.length === 0
                     ? "Phiên đã chọn chưa có bài nào được kéo về máy. Hãy vào tab Trực tiếp → Kéo bài & ack."
                     : "Không có dữ liệu hợp lệ để phân tích."
-                  : "Hãy chọn tệp CSV bài giấy để tạo báo cáo phân tích.",
+                  : paperFileName
+                    ? "Không có dòng bài làm nào đọc được. Xem cảnh báo ở trên; số cột câu trong tệp phải khớp số câu của đề đang đối chiếu."
+                    : "Hãy chọn tệp CSV bài giấy để tạo báo cáo phân tích.",
               ),
             ),
           )
