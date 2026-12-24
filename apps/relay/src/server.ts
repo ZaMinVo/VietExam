@@ -22,6 +22,8 @@ const DEFAULT_LIMITS = {
   attemptsPerSession: 200,
   sessions: 500,
   liveStreamsPerSession: 5,
+  /** Ciphertext bytes held for all sessions together, so the disk cannot be filled (1 GiB). */
+  storedBytes: 1024 ** 3,
 };
 
 export interface RelayOptions {
@@ -55,6 +57,7 @@ class HttpError extends Error {
 const invalid = () => new HttpError(400, "invalid_request");
 const notFound = () => new HttpError(404, "not_found");
 const tooMany = () => new HttpError(429, "rate_limited");
+const storageFull = () => new HttpError(507, "storage_full");
 
 const SESSION_ID = /^[A-Za-z0-9_-]{22}$/;
 const ATTEMPT_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -79,6 +82,16 @@ export function parseAllowedOrigins(value: string | undefined): string[] {
     .split(",")
     .map((origin) => origin.trim())
     .filter((origin) => origin && origin !== "null" && origin !== "*");
+}
+
+/** `RELAY_MAX_STORED_BYTES` as a number; unset keeps the default, anything unclear stops the start. */
+export function parseStoredBytes(value: string | undefined): number | undefined {
+  if (!value) return undefined;
+  const bytes = Number(value);
+  if (!/^[1-9]\d*$/.test(value) || !Number.isSafeInteger(bytes)) {
+    throw new Error("RELAY_MAX_STORED_BYTES must be a whole number of bytes above zero");
+  }
+  return bytes;
 }
 
 /** Reads a JSON object of at most `limit` bytes. */
@@ -158,6 +171,12 @@ export async function startRelay(options: RelayOptions): Promise<Relay> {
     }
   };
 
+  /** Refuses a write that would take the relay over its storage limit. */
+  const needRoom = (added: number) => {
+    if (added > 0 && store.used() + added > limits.storedBytes) throw storageFull();
+  };
+  let quietUntil = 0;
+
   const send = (res: ServerResponse, status: number, body?: unknown) => {
     res.writeHead(status, body === undefined ? {} : { "content-type": "application/json" });
     res.end(body === undefined ? undefined : JSON.stringify(body));
@@ -202,6 +221,7 @@ export async function startRelay(options: RelayOptions): Promise<Relay> {
       if (store.sessionCount() >= limits.sessions) throw new HttpError(503, "relay_full");
       const session_id = randomBytes(16).toString("base64url");
       const teacher_token = randomBytes(32).toString("base64url");
+      needRoom(exam.length);
       store.create({ id: session_id, teacher_hash: hash(teacher_token), exam, ends_at, expires_at, kind });
       return send(res, 200, {
         session_id,
@@ -231,6 +251,8 @@ export async function startRelay(options: RelayOptions): Promise<Relay> {
       if (stored && seq <= stored.seq) return send(res, 200, { stored_seq: stored.seq });
       if (isClosed(session)) throw new HttpError(409, "session_closed");
       if (!stored && store.counts(session.id).joined >= limits.attemptsPerSession) throw tooMany();
+      needRoom(data.length - store.attemptBytes(session.id, attemptId));
+      // Anyone with the link can send, so the teacher's machine must drop what it cannot decrypt.
       store.put(session.id, { attempt_id: attemptId, seq, submitted: body.submitted, ciphertext: data });
       publish(session.id);
       return send(res, 200, { stored_seq: seq });
@@ -280,7 +302,9 @@ export async function startRelay(options: RelayOptions): Promise<Relay> {
       }
       case "POST reveal": {
         const body = await readBody(req, MAX_EXAM_BYTES);
-        store.reveal(session.id, ciphertext(body.reveal_ciphertext));
+        const reveal = ciphertext(body.reveal_ciphertext);
+        needRoom(reveal.length - store.revealBytes(session.id));
+        store.reveal(session.id, reveal);
         return send(res, 200, {});
       }
       case "POST close":
@@ -306,6 +330,11 @@ export async function startRelay(options: RelayOptions): Promise<Relay> {
     route(req, res).catch((error: unknown) => {
       // Nothing from the request goes into the log.
       if (!(error instanceof HttpError)) console_error(error instanceof Error ? error.name : "unknown");
+      // The operator has to hear of a full relay, once a minute is enough.
+      else if (error.status === 507 && quietUntil <= now()) {
+        quietUntil = now() + 60_000;
+        console_error(error.message);
+      }
       if (res.headersSent) return res.destroy();
       const known = error instanceof HttpError ? error : new HttpError(500, "internal");
       send(res, known.status, { error: known.message });

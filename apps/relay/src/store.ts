@@ -65,7 +65,25 @@ export function openStore(path: string) {
     closeSession: db.prepare("UPDATE sessions SET closed = 1 WHERE id = ?"),
     remove: db.prepare("DELETE FROM sessions WHERE id = ?"),
     expired: db.prepare("SELECT id FROM sessions WHERE expires_at <= ?"),
+    ids: db.prepare("SELECT id FROM sessions"),
+    // octet_length reads the size from the record header, not the ciphertext itself.
+    bytes: db.prepare(`SELECT octet_length(exam) + coalesce(octet_length(reveal), 0)
+      + coalesce((SELECT sum(octet_length(ciphertext)) FROM attempts WHERE session_id = sessions.id), 0) AS n
+      FROM sessions WHERE id = ?`),
+    attemptBytes: db.prepare("SELECT octet_length(ciphertext) AS n FROM attempts WHERE session_id = ? AND attempt_id = ?"),
+    revealBytes: db.prepare("SELECT coalesce(octet_length(reveal), 0) AS n FROM sessions WHERE id = ?"),
   };
+  const bytes = (row: unknown) => (row as { n: number } | undefined)?.n ?? 0;
+  // Ciphertext bytes held per session, measured again after each change so it cannot drift.
+  const held = new Map<string, number>();
+  let used = 0;
+  const measure = (id: string) => {
+    const size = bytes(stmts.bytes.get(id));
+    used += size - (held.get(id) ?? 0);
+    if (size) held.set(id, size);
+    else held.delete(id);
+  };
+  for (const { id } of stmts.ids.all() as { id: string }[]) measure(id);
   const transaction = <T>(work: () => T): T => {
     db.exec("BEGIN IMMEDIATE");
     try {
@@ -82,7 +100,12 @@ export function openStore(path: string) {
   return {
     create(s: Pick<Session, "id" | "teacher_hash" | "exam" | "ends_at" | "expires_at" | "kind">) {
       stmts.insertSession.run(s.id, s.teacher_hash, s.exam, s.ends_at, s.expires_at, s.kind);
+      measure(s.id);
     },
+    /** Ciphertext bytes held now: exams, published answers and attempts. */
+    used: () => used,
+    attemptBytes: (session: string, attempt: string) => bytes(stmts.attemptBytes.get(session, attempt)),
+    revealBytes: (session: string) => bytes(stmts.revealBytes.get(session)),
     session: (id: string) => stmts.session.get(id) as Session | undefined,
     sessionCount: () => (stmts.sessionCount.get() as { n: number }).n,
     seen: (session: string, attempt: string) => stmts.seen.get(session, attempt) as { seq: number } | undefined,
@@ -94,6 +117,7 @@ export function openStore(path: string) {
         stmts.putAttempt.run(session, a.attempt_id, a.seq, Number(a.submitted), a.ciphertext, rev);
         stmts.putSeen.run(session, a.attempt_id, a.seq, Number(a.submitted));
       });
+      measure(session);
     },
     list(session: string, after: number): { items: Attempt[]; cursor: number } {
       const rows = stmts.list.all(session, after) as (Omit<Attempt, "submitted"> & { submitted: number; rev: number })[];
@@ -106,12 +130,21 @@ export function openStore(path: string) {
       const deleted = transaction(() =>
         acked.reduce((sum, a) => sum + Number(stmts.ack.run(session, a.attempt_id, a.seq).changes), 0),
       );
-      if (deleted > 0) checkpoint();
+      if (deleted > 0) {
+        measure(session);
+        checkpoint();
+      }
       return deleted;
     },
-    reveal: (session: string, reveal: string) => void stmts.reveal.run(reveal, session),
+    reveal(session: string, reveal: string) {
+      stmts.reveal.run(reveal, session);
+      measure(session);
+    },
     closeSession: (session: string) => void stmts.closeSession.run(session),
-    remove: (session: string) => void stmts.remove.run(session),
+    remove(session: string) {
+      stmts.remove.run(session);
+      measure(session);
+    },
     expired: (now: number) => (stmts.expired.all(now) as { id: string }[]).map((r) => r.id),
     checkpoint,
     close() {
