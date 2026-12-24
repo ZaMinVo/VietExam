@@ -25,6 +25,24 @@ const FULL_FROM = 0.45;
 /** Share of a bubble's inside that must be dark: a cross or half fill is not a full mark. */
 const FULL_COVERAGE = 0.8;
 
+/** Ink too light or too small to count as a mark: this dark, on this many samples inside a bubble. */
+const INK_FROM = 0.16;
+const INK_SAMPLES = 5;
+/** The clear paper between a bubble and its neighbours, mm beyond the printed radius. */
+const AROUND = [0.6, 0.75, 0.9, 1.05];
+/** From this gap on, look sideways only: above and below, the next bubble is this close. */
+const SIDEWAYS_FROM = 0.85;
+/** Where a filled bubble must be clean: a neat fill never reaches this far. */
+const SPILL_AT = 0.55;
+/** Directions (of 32) with ink there before an unfilled bubble counts as marked around. */
+const AROUND_MARKED = 3;
+/** Directions with solid dark there before a filled bubble is a stain or something lying on it. */
+const SPILLED = 14;
+/** An outline this much heavier than its neighbours' is what is left of a mark washed out by glare. */
+const HEAVY_OUTLINE = 1.2;
+/** An inside this much darker than its neighbours' holds a thin line, even one no single sample shows. */
+const INSIDE_INK = 0.03;
+
 /** A bend that moves a check mark further than this cannot be followed safely. */
 const MAX_BEND_MM = 6.5;
 
@@ -33,6 +51,7 @@ const MESSAGES: Record<ReadErrorCode, string> = {
   MARKERS_NOT_FOUND:
     "Không thấy đủ 4 ô vuông đen ở góc phiếu VietExam. Chụp lại sao cho cả tờ nằm phẳng trong ảnh, đủ sáng và không bị che.",
   SHEET_NOT_FLAT: "Phiếu bị cong, nhàu hoặc có chỗ bị che. Vuốt phẳng tờ phiếu, bỏ vật che rồi chụp lại.",
+  MULTIPLE_SHEETS: "Ảnh có nhiều hơn một phiếu. Mỗi lần chụp đúng một phiếu.",
 };
 const fail = (code: ReadErrorCode): ReadResult => ({ ok: false, error: { code, message: MESSAGES[code] } });
 
@@ -208,9 +227,10 @@ function candidateQuads(blobs: readonly Blob[]): Blob[][] {
   return quads.sort((p, q) => q.area - p.area).map((q) => q.points);
 }
 
-function locate(gray: Gray): Frame | "bent" | undefined {
+/** The first of these quads that reads as a VietExam sheet. */
+function frameOf(gray: Gray, quads: readonly Blob[][]): (Frame & { quad: Blob[]; flat: boolean }) | undefined {
   const { markers, checkMarks } = sheetLayout(1);
-  for (const quad of candidateQuads(findSquares(gray, 16))) {
+  for (const quad of quads) {
     // Four ways up: the layout code only reads in the right one.
     for (let turn = 0; turn < 4; turn++) {
       const corners = markers.map((_, i) => quad[(i + turn) % 4]!);
@@ -221,10 +241,27 @@ function locate(gray: Gray): Frame | "bent" | undefined {
       const { sample, flat } = unbend(plane, black, checkMarks);
       const count = readLayoutCode(sample, black);
       if (count === undefined) continue;
-      return flat ? { sample, black, layout: sheetLayout(count), corners } : "bent";
+      return { sample, black, layout: sheetLayout(count), corners, quad, flat };
     }
   }
   return undefined;
+}
+
+function inside(quad: readonly Point[], p: Point): boolean {
+  return quad.every((a, i) => {
+    const b = quad[(i + 1) % 4]!;
+    return (b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x) >= 0;
+  });
+}
+
+function locate(gray: Gray): Frame | "bent" | "several" | undefined {
+  // Room for the markers of two sheets and their smaller squares.
+  const blobs = findSquares(gray, 32);
+  const found = frameOf(gray, candidateQuads(blobs.slice(0, 16)));
+  if (!found) return undefined;
+  const elsewhere = blobs.filter((b) => !found.quad.includes(b) && !inside(found.quad, b));
+  if (frameOf(gray, candidateQuads(elsewhere.slice(0, 16)))) return "several";
+  return found.flat ? found : "bent";
 }
 
 const RING = Array.from({ length: 16 }, (_, i) => [Math.cos((i * Math.PI) / 8), Math.sin((i * Math.PI) / 8)] as const);
@@ -234,14 +271,28 @@ const RING = Array.from({ length: 16 }, (_, i) => [Math.cos((i * Math.PI) / 8), 
  * 1.2 mm, well under half the distance between rows so a group cannot settle on its neighbour.
  */
 function register({ sample, black, layout }: Frame, group: readonly Point[], paper: readonly number[]): Point {
+  // Coarse to find the circles, then fine: the clear paper around them is only about 0.8 mm wide.
+  const coarse = search({ sample, black, layout }, group, paper, { x: 0, y: 0 }, 0.4, 0.01);
+  return search({ sample, black, layout }, group, paper, coarse, 0.1, 0.01);
+}
+
+/** The offset within three steps of `from` that puts the most ink on the printed circles. */
+function search(
+  { sample, black, layout }: Pick<Frame, "sample" | "black" | "layout">,
+  group: readonly Point[],
+  paper: readonly number[],
+  from: Point,
+  step: number,
+  cost: number,
+): Point {
   const r = layout.bubbleRadius;
-  let best = { x: 0, y: 0 };
+  let best = from;
   let bestScore = -Infinity;
   for (let iy = -3; iy <= 3; iy++) {
     for (let ix = -3; ix <= 3; ix++) {
-      const x = ix * 0.4;
-      const y = iy * 0.4;
-      let score = -0.01 * Math.hypot(x, y);
+      const x = from.x + ix * step;
+      const y = from.y + iy * step;
+      let score = -cost * Math.hypot(x - from.x, y - from.y);
       group.forEach((c, k) => {
         let sum = 0;
         for (const [cos, sin] of RING) sum += darkness(sample(c.x + x + r * cos, c.y + y + r * sin), paper[k]!, black);
@@ -259,13 +310,47 @@ function register({ sample, black, layout }: Frame, group: readonly Point[], pap
 interface Bubble {
   fill: number;
   state: "empty" | "partial" | "full" | "lost";
+  /** Darkness summed across the printed outline, so blur does not change it. */
+  outline: number;
 }
 
-function measure({ sample, black, layout }: Frame, c: Point, paper: number): Bubble {
+const AROUND_ANGLES = Array.from(
+  { length: 32 },
+  (_, i) => [Math.cos((i * Math.PI) / 16), Math.sin((i * Math.PI) / 16)] as const,
+);
+
+/** Darkness in 32 directions, on a circle this far outside the printed radius. */
+function ringOutside({ sample, black, layout }: Frame, c: Point, paper: number, gap: number): number[] {
+  const d = layout.bubbleRadius + gap;
+  return AROUND_ANGLES.map(([cos, sin]) =>
+    gap >= SIDEWAYS_FROM && Math.abs(sin) > 0.6 ? 0 : darkness(sample(c.x + d * cos, c.y + d * sin), paper, black),
+  );
+}
+
+const lowerMedian = (values: readonly number[]) => [...values].sort((a, b) => a - b)[Math.floor((values.length - 1) / 2)]!;
+
+function outlineWeight({ sample, black, layout }: Frame, c: Point, paper: number): number {
+  const r = layout.bubbleRadius;
+  let sum = 0;
+  for (const [cos, sin] of AROUND_ANGLES) {
+    for (let d = r - 0.6; d <= r + 0.45; d += 0.1) sum += darkness(sample(c.x + d * cos, c.y + d * sin), paper, black);
+  }
+  return sum / AROUND_ANGLES.length;
+}
+
+interface Measured extends Bubble {
+  at: Point;
+  /** Per radius of AROUND, the darkness outside this bubble in each direction. */
+  around: number[][];
+}
+
+function measure(frame: Frame, c: Point, paper: number): Measured {
+  const { sample, black, layout } = frame;
   const r = layout.bubbleRadius;
   const inner = r * 0.68;
   let sum = 0;
   let dark = 0;
+  let ink = 0;
   let total = 0;
   for (let dy = -inner; dy <= inner; dy += inner / 5) {
     for (let dx = -inner; dx <= inner; dx += inner / 5) {
@@ -273,28 +358,63 @@ function measure({ sample, black, layout }: Frame, c: Point, paper: number): Bub
       const g = sample(c.x + dx, c.y + dy);
       sum += g;
       total++;
-      if (darkness(g, paper, black) > 0.3) dark++;
+      const d = darkness(g, paper, black);
+      if (d > 0.3) dark++;
+      if (d >= INK_FROM) ink++;
     }
   }
   const fill = darkness(sum / total, paper, black);
-  if (fill >= FULL_FROM && dark / total >= FULL_COVERAGE) return { fill, state: "full" };
+  const outline = outlineWeight(frame, c, paper);
+  const around = AROUND.map((gap) => ringOutside(frame, c, paper, gap));
+  if (fill >= FULL_FROM && dark / total >= FULL_COVERAGE) {
+    // Dark well beyond the outline too: nothing says this is the student's mark.
+    const spilled = ringOutside(frame, c, paper, SPILL_AT).filter((d) => d >= FULL_FROM).length;
+    return { at: c, fill, outline, around, state: spilled >= SPILLED ? "lost" : "full" };
+  }
   // The printed outline must be there; otherwise we may be looking at the wrong spot.
-  let outline = 0;
+  let printed = 0;
   for (const [cos, sin] of RING) {
     let peak = 0;
     for (let d = r - 0.5; d <= r + 0.5; d += 0.25) {
       peak = Math.max(peak, darkness(sample(c.x + d * cos, c.y + d * sin), paper, black));
     }
-    if (peak >= 0.14) outline++;
+    if (peak >= 0.14) printed++;
   }
-  if (outline < 12) return { fill, state: "lost" };
-  return { fill, state: fill < EMPTY_BELOW ? "empty" : "partial" };
+  if (printed < 12) return { at: c, fill, outline, around, state: "lost" };
+  return { at: c, fill, outline, around, state: fill < EMPTY_BELOW && ink < INK_SAMPLES ? "empty" : "partial" };
 }
 
 function readGroup(frame: Frame, centres: readonly Point[]): Bubble[] {
   const paper = centres.map((c) => paperAround(frame.sample, c));
   const shift = register(frame, centres, paper);
-  return centres.map((c, i) => measure(frame, { x: c.x + shift.x, y: c.y + shift.y }, paper[i]!));
+  const bubbles = centres.map((c, i) => {
+    // The paper may still stretch along a group: let each circle settle by a hair on its own.
+    const own = search(frame, [{ x: c.x + shift.x, y: c.y + shift.y }], [paper[i]!], { x: 0, y: 0 }, 0.1, 0.05);
+    return measure(frame, { x: c.x + shift.x + own.x, y: c.y + shift.y + own.y }, paper[i]!);
+  });
+  // What blur and print alone give, from the group itself; the lower middle, so that one odd
+  // bubble cannot raise what it is compared with.
+  const others = bubbles.filter((b) => b.state !== "full");
+  if (others.length === 0) return bubbles;
+  const usual = lowerMedian(others.map((b) => b.outline));
+  const inside = lowerMedian(others.map((b) => b.fill));
+  // Direction by direction: what every bubble of the group has on one side is a neighbour's edge.
+  const blur = AROUND.map((_, i) => AROUND_ANGLES.map((_, angle) => lowerMedian(others.map((b) => b.around[i]![angle]!))));
+  const r = frame.layout.bubbleRadius;
+  // A filled neighbour's own edge can blur into the clear paper; do not look right next to one.
+  const byNeighbour = (x: number, y: number) =>
+    bubbles.some((b) => b.state === "full" && Math.hypot(x - b.at.x, y - b.at.y) < r + 0.8);
+  return bubbles.map((b): Bubble => {
+    if (b.state !== "empty") return b;
+    const marked = AROUND_ANGLES.filter(([cos, sin], angle) =>
+      AROUND.some((gap, i) => {
+        if (b.around[i]![angle]! - blur[i]![angle]! < INK_FROM) return false;
+        return !byNeighbour(b.at.x + (r + gap) * cos, b.at.y + (r + gap) * sin);
+      }),
+    );
+    const odd = marked.length >= AROUND_MARKED || b.outline > usual * HEAVY_OUTLINE || b.fill > inside + INSIDE_INK;
+    return odd ? { ...b, state: "partial" } : b;
+  });
 }
 
 /** Which bubble of a group is marked, and whether that is certain. */
@@ -337,6 +457,7 @@ export function readSheet(image: ImageLike): ReadResult {
   const frame = locate(gray);
   if (!frame) return fail("MARKERS_NOT_FOUND");
   if (frame === "bent") return fail("SHEET_NOT_FLAT");
+  if (frame === "several") return fail("MULTIPLE_SHEETS");
 
   const studentCode = readCode(frame, frame.layout.studentCode);
   const variantCode = readCode(frame, frame.layout.variantCode);

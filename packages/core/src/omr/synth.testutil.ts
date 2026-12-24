@@ -4,7 +4,7 @@ import { solveHomography } from "./homography";
 import { sheetLayout } from "./layout";
 import type { AnswerLabel, ImageLike, Point } from "./types";
 
-const PX_PER_MM = 8;
+export const PX_PER_MM = 8;
 export const PAPER = 235;
 export const INK = 20;
 
@@ -45,6 +45,8 @@ export interface Shot {
   /** Grey boxes over the sheet, in mm: a finger, a shadow of a pen. */
   cover?: { x: number; y: number; width: number; height: number; gray: number }[];
   seed?: string;
+  /** Draws on the printed page before it is photographed: grey levels, 8 px per mm. */
+  edit?: (page: Float32Array, width: number) => void;
 }
 
 function print(marks: SheetMarks): { data: Float32Array; width: number; height: number } {
@@ -117,6 +119,8 @@ export function photograph(marks: SheetMarks, shot: Shot = {}): ImageLike {
       for (let x = Math.round(c.x * PX_PER_MM); x < (c.x + c.width) * PX_PER_MM; x++) paper.data[y * paper.width + x] = c.gray;
     }
   }
+
+  shot.edit?.(paper.data, paper.width);
 
   const rad = (d: number) => (d * Math.PI) / 180;
   const project = (x: number, y: number): Point => {
@@ -199,4 +203,35 @@ export function filledSheet(seed: string, questionCount = 50): SheetMarks {
   const answers: SheetMarks["answers"] = {};
   for (let q = 1; q <= questionCount; q++) answers[q] = { [(["A", "B", "C", "D"] as const)[rng.nextUint32() % 4]!]: { gray: 40 } };
   return { questionCount, studentCode: digits(6), variantCode: digits(3), answers };
+}
+
+type Edit = NonNullable<Shot["edit"]>;
+
+/** Paints every page pixel within `reach` mm of a point where `inside` holds (mm from that point). */
+function paintNear(c: Point, reach: number, inside: (dx: number, dy: number) => boolean, gray: number): Edit {
+  return (page, width) => {
+    for (let y = Math.floor((c.y - reach) * PX_PER_MM); y <= (c.y + reach) * PX_PER_MM; y++) {
+      for (let x = Math.floor((c.x - reach) * PX_PER_MM); x <= (c.x + reach) * PX_PER_MM; x++) {
+        if (inside((x + 0.5) / PX_PER_MM - c.x, (y + 0.5) / PX_PER_MM - c.y)) page[y * width + x] = gray;
+      }
+    }
+  };
+}
+
+export const disk = (c: Point, radius: number, gray: number): Edit =>
+  paintNear(c, radius, (dx, dy) => Math.hypot(dx, dy) <= radius, gray);
+
+/** A circle drawn around a point: radius to the middle of the line. */
+export const circle = (c: Point, radius: number, line: number, gray: number): Edit =>
+  paintNear(c, radius + line, (dx, dy) => Math.abs(Math.hypot(dx, dy) - radius) <= line / 2, gray);
+
+/** A straight pen stroke; ends are given in mm from `c`. */
+export function stroke(c: Point, from: Point, to: Point, line: number, gray: number): Edit {
+  const vx = to.x - from.x;
+  const vy = to.y - from.y;
+  const reach = Math.max(Math.abs(from.x), Math.abs(from.y), Math.abs(to.x), Math.abs(to.y)) + line;
+  return paintNear(c, reach, (dx, dy) => {
+    const t = Math.min(1, Math.max(0, ((dx - from.x) * vx + (dy - from.y) * vy) / (vx * vx + vy * vy)));
+    return Math.hypot(dx - from.x - t * vx, dy - from.y - t * vy) <= line / 2;
+  }, gray);
 }
