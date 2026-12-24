@@ -12,10 +12,37 @@
 }
 
 {$RELAY_DOMAIN} {
-	# The relay enforces tighter limits per route.
-	request_body {
-		max_size 3MB
+	# One origin for the web app and the relay, so students need no build-time relay address.
+	header {
+		Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "no-referrer"
+		Permissions-Policy "camera=(self), microphone=(), geolocation=()"
 	}
-	header Strict-Transport-Security "max-age=31536000"
-	reverse_proxy relay:8787
+
+	handle /v1/* {
+		# The relay enforces tighter limits per route.
+		request_body {
+			max_size 3MB
+		}
+		reverse_proxy relay:8787
+	}
+
+	handle {
+		root * /srv/web
+		# Built files carry a hash in their name; everything else must be revalidated to pick up a new release.
+		@mutable not path /assets/*
+		header @mutable Cache-Control "no-cache"
+		# Application routes (/s/<id>) are served by the single page.
+		try_files {path} /index.html
+		file_server
+	}
+}
+
+# Healthcheck only, not published: the web files are in the image and readable.
+http://127.0.0.1:8080 {
+	bind 127.0.0.1
+	root * /srv/web
+	file_server
 }

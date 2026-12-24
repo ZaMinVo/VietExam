@@ -2,6 +2,8 @@ import { join, sep } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   CONTENT_SECURITY_POLICY,
+  DEBUG_SWITCHES,
+  refusesToStart,
   isAppUrl,
   isExternalUrl,
   isPermissionAllowed,
@@ -67,5 +69,22 @@ describe("quyền", () => {
   it("CSP không cho script ngoài hay eval", () => {
     expect(CONTENT_SECURITY_POLICY).toContain("script-src 'self';");
     expect(CONTENT_SECURITY_POLICY).not.toContain("unsafe-eval");
+  });
+});
+
+describe("cờ gỡ lỗi", () => {
+  const only = (flag: string) => (name: string) => name === flag;
+
+  it("bản đóng gói từ chối chạy với mọi cờ mở cổng gỡ lỗi", () => {
+    expect(DEBUG_SWITCHES).toContain("remote-debugging-port");
+    expect(DEBUG_SWITCHES).toContain("remote-debugging-pipe");
+    expect(DEBUG_SWITCHES).toContain("inspect");
+    for (const flag of DEBUG_SWITCHES) expect(refusesToStart(true, only(flag)), flag).toBe(true);
+  });
+
+  it("không chặn bản dev, e2e hay cờ khác", () => {
+    expect(refusesToStart(false, () => true)).toBe(false);
+    expect(refusesToStart(true, only("user-data-dir"))).toBe(false);
+    expect(refusesToStart(true, () => false)).toBe(false);
   });
 });

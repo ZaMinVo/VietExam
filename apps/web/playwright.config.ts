@@ -15,11 +15,13 @@ export default defineConfig({
     trace: "retain-on-failure",
   },
   webServer: {
-    command: `npm run preview -- --port ${port}`,
+    // Dựng lại với CSP cho phép relay tại máy (bản build thường chặn http://127.0.0.1).
+    command: `npm run build && npm run preview -- --port ${port}`,
+    env: { VIETEXAM_LOCAL_RELAY: "1" },
     // Chờ chính tiến trình này báo đã nghe cổng, không dò URL: dò URL thì server của worktree khác
     // cũng trả lời được, test chạy nhầm bản build (sw-update.spec.ts còn ghi đè dist) và đỏ ngẫu nhiên.
     // Cổng đang bận thì preview thoát (strictPort) và cả lượt dừng ngay.
-    wait: { stdout: /Local/ },
-    timeout: 30_000,
+    wait: { stdout: /Local:/ },
+    timeout: 120_000,
   },
 });

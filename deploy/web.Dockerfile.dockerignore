@@ -1,0 +1,13 @@
+# Only sources of the web app enter the build context.
+**
+!package.json
+!package-lock.json
+!tsconfig.base.json
+!apps/*/package.json
+!packages/core
+!apps/web
+!deploy/Caddyfile
+**/node_modules
+**/dist
+**/test-results
+**/.env*

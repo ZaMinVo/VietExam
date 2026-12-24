@@ -8,6 +8,7 @@ import {
   isAppUrl,
   isExternalUrl,
   isPermissionAllowed,
+  refusesToStart,
   resolveAppFile,
 } from "./policy.js";
 
@@ -82,7 +83,9 @@ function createWindow(): void {
   void window.loadURL(`${APP_ORIGIN}/`);
 }
 
-if (!app.requestSingleInstanceLock()) {
+if (refusesToStart(app.isPackaged, (name) => app.commandLine.hasSwitch(name))) {
+  app.exit(1);
+} else if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
   app.on("second-instance", () => {
