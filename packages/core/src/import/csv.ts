@@ -1,7 +1,8 @@
 // CSV question bank import (plan 1.1). The input is untrusted.
 //
 // Row 1 is the header (case and Vietnamese accents are ignored). Required: question, A, B, answer.
-// Optional: C–F, topic, tags (split by ";" or ","), keep_order (x/1/true/yes), explanation, type.
+// Optional: C–F, topic, tags (split by ";" or ","), keep_order (x/1/true/yes), explanation, type,
+// chapter, level (NB/TH/VD, VDC, or written out).
 // Delimiter: comma, semicolon or tab, taken from the header. Encoding: UTF-8, with or without BOM.
 
 // The reference keeps the declaration visible to apps that only include their own sources.
@@ -10,7 +11,7 @@
 import Papa from "papaparse";
 import { isLowConfidence, simhash } from "../dedup/simhash";
 import { createRng } from "../rng";
-import type { ParseWarning, Question } from "../schema";
+import type { Level, ParseWarning, Question } from "../schema";
 
 declare const TextDecoder: new (label: string, options: { fatal: boolean }) => { decode: (b: Uint8Array) => string };
 
@@ -45,6 +46,24 @@ const COLUMNS: Record<string, string> = {
   "loi giai": "explanation",
   type: "type",
   loai: "type",
+  chapter: "chapter",
+  chuong: "chapter",
+  level: "level",
+  "muc do": "level",
+};
+
+/** Keys are folded, "_" read as a space. "Vận dụng cao" counts as "vận dụng", as in the .docx importer. */
+const LEVELS: Record<string, Level> = {
+  nb: "nhan_biet",
+  biet: "nhan_biet",
+  "nhan biet": "nhan_biet",
+  th: "thong_hieu",
+  hieu: "thong_hieu",
+  "thong hieu": "thong_hieu",
+  vd: "van_dung",
+  vdc: "van_dung",
+  "van dung": "van_dung",
+  "van dung cao": "van_dung",
 };
 
 const YES = ["x", "1", "true", "yes", "co"];
@@ -170,6 +189,17 @@ export function importCsv(bytes: Uint8Array, name: string): ImportResult {
     seen.set(hash, nth);
 
     const explanation = cell("explanation");
+    const chapter = cell("chapter");
+    const levelKey = fold(cell("level").replaceAll("_", " "));
+    const level = Object.hasOwn(LEVELS, levelKey) ? LEVELS[levelKey] : undefined;
+    if (levelKey !== "" && level === undefined) {
+      warnings.push({
+        code: "UNKNOWN_FORMAT",
+        severity: "info",
+        locator,
+        message: `Không nhận ra mức độ “${cell("level").slice(0, 40)}”; câu vẫn được nhập, chưa gán mức độ.`,
+      });
+    }
     const content = {
       stem: block(stem),
       options: options.map((value, i) => ({ id: OPTION_IDS[i]!, content: block(value) })),
@@ -191,6 +221,8 @@ export function importCsv(bytes: Uint8Array, name: string): ImportResult {
       has_media: false,
       has_ole_equation: false,
       ...(explanation ? { explanation: block(explanation) } : {}),
+      ...(chapter ? { chapter } : {}),
+      ...(level ? { level } : {}),
     });
   }
 

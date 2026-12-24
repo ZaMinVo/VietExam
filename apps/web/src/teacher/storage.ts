@@ -493,6 +493,24 @@ export async function deleteLiveSessionRecord(sessionId: string): Promise<void> 
   await db.delete("sessions", sessionId);
 }
 
+/** Empties one bank: its questions, warnings and import state. The bank, its exams and the shared media stay. */
+export async function clearBank(bankId: string): Promise<void> {
+  const db = await getDb();
+  const tx = db.transaction(["bank_questions", "warnings", "meta"], "readwrite");
+  const qStore = tx.objectStore("bank_questions");
+  for (const key of await qStore.index("by-bank").getAllKeys(bankId)) {
+    await qStore.delete(key);
+  }
+  const wStore = tx.objectStore("warnings");
+  for (const w of await wStore.getAll()) {
+    if (w.bank_id === bankId) await wStore.delete(w.id);
+  }
+  for (const name of ["lastImport", "duplicateDecisions", "mixConfig"] as BankMetaName[]) {
+    await tx.objectStore("meta").delete(metaKey(bankId, name));
+  }
+  await tx.done;
+}
+
 /** Removes every bank, its questions and exams; live sessions and their results are cleared separately. */
 export async function clearAllData(): Promise<void> {
   const db = await getDb();
