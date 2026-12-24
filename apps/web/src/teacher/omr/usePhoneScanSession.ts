@@ -62,6 +62,8 @@ export interface PhoneScanController {
   pullNow: () => Promise<void>;
   closeSession: () => Promise<void>;
   deleteSession: () => Promise<void>;
+  closeLocalOnly: () => Promise<StoredPhoneScanSession | null>;
+  closeRemoteInBackground: (target: StoredPhoneScanSession) => void;
   closeAndClearLocal: () => Promise<void>;
 }
 
@@ -221,6 +223,7 @@ export function usePhoneScanSession(opts: UsePhoneScanSessionOptions): PhoneScan
       let addedNow = 0;
       let rejectedNow = 0;
       let readFailedNow = 0;
+      let hasUnsavedItem = false;
 
       for (const item of res.items) {
         if (getOmrEpoch() !== startEpoch || sessionRef.current?.sessionId !== active.sessionId) {
@@ -231,7 +234,10 @@ export function usePhoneScanSession(opts: UsePhoneScanSessionOptions): PhoneScan
           toAckValid.push({ attempt_id: item.attempt_id, seq: item.seq });
           continue;
         }
-        if (isBankDeleted(active.bankId)) break;
+        if (isBankDeleted(active.bankId)) {
+          hasUnsavedItem = true;
+          break;
+        }
 
         // 1. Giải mã & kiểm tra định dạng — CHỈ lỗi bước này mới tính "không giải mã được".
         let decodedPayload: unknown;
@@ -242,14 +248,12 @@ export function usePhoneScanSession(opts: UsePhoneScanSessionOptions): PhoneScan
             attemptContext(active.sessionId, item.attempt_id, item.seq),
           );
         } catch {
-          seenSeqRef.current.set(item.attempt_id, item.seq);
           rejectedNow += 1;
           toAckRejected.push({ attempt_id: item.attempt_id, seq: item.seq });
           continue;
         }
 
         if (!isValidPhonePayload(decodedPayload)) {
-          seenSeqRef.current.set(item.attempt_id, item.seq);
           rejectedNow += 1;
           toAckRejected.push({ attempt_id: item.attempt_id, seq: item.seq });
           continue;
@@ -282,7 +286,6 @@ export function usePhoneScanSession(opts: UsePhoneScanSessionOptions): PhoneScan
             );
           }
           if (getOmrEpoch() !== startEpoch) return;
-          seenSeqRef.current.set(item.attempt_id, item.seq);
           addedNow += 1;
           toAckValid.push({ attempt_id: item.attempt_id, seq: item.seq });
         } catch (readErr) {
@@ -299,9 +302,10 @@ export function usePhoneScanSession(opts: UsePhoneScanSessionOptions): PhoneScan
             startEpoch,
           );
           if (savedQueued) {
-            seenSeqRef.current.set(item.attempt_id, item.seq);
             readFailedNow += 1;
             toAckValid.push({ attempt_id: item.attempt_id, seq: item.seq });
+          } else {
+            hasUnsavedItem = true;
           }
         }
       }
@@ -310,18 +314,28 @@ export function usePhoneScanSession(opts: UsePhoneScanSessionOptions): PhoneScan
         return;
       }
 
-      // Chỉ ack các phiếu (cả đọc được và phiếu lưu dạng lỗi) SAU KHI IndexedDB đã lưu xong.
+      // Chỉ ack & tiến cursor cho các phiếu (cả đọc được và phiếu lưu dạng lỗi)
+      // SAU KHI IndexedDB đã lưu xong.
       const ackList: Array<{ attempt_id: string; seq: number }> = [...toAckRejected];
+      let savedValidOk = true;
       if (toAckValid.length > 0) {
-        const savedOk = await onWaitForSave(active.bankId);
+        savedValidOk = await onWaitForSave(active.bankId);
         if (getOmrEpoch() !== startEpoch || sessionRef.current?.sessionId !== active.sessionId) {
           return;
         }
-        if (savedOk) {
+        if (savedValidOk) {
           ackList.push(...toAckValid);
+          for (const entry of toAckValid) {
+            seenSeqRef.current.set(entry.attempt_id, entry.seq);
+          }
         } else {
+          hasUnsavedItem = true;
           setError("Chưa lưu được ảnh phiếu vào máy tính nên chưa xác nhận xóa bản mã trên máy chủ.");
         }
+      }
+
+      for (const entry of toAckRejected) {
+        seenSeqRef.current.set(entry.attempt_id, entry.seq);
       }
 
       if (ackList.length > 0) {
@@ -332,12 +346,15 @@ export function usePhoneScanSession(opts: UsePhoneScanSessionOptions): PhoneScan
         return;
       }
 
-      cursorRef.current = res.cursor;
-      const nextReceived = active.receivedCount + addedNow;
+      const nextCursor = hasUnsavedItem ? cursorRef.current : res.cursor;
+      cursorRef.current = nextCursor;
+      const committedAdded = savedValidOk ? addedNow : 0;
+      const committedReadFailed = savedValidOk ? readFailedNow : 0;
+      const nextReceived = active.receivedCount + committedAdded;
       const nextRejected = active.rejectedCount + rejectedNow;
       const updatedSession: StoredPhoneScanSession = {
         ...active,
-        cursor: res.cursor,
+        cursor: nextCursor,
         receivedCount: nextReceived,
         rejectedCount: nextRejected,
       };
@@ -345,12 +362,12 @@ export function usePhoneScanSession(opts: UsePhoneScanSessionOptions): PhoneScan
       setSession(updatedSession);
       void persistSession(updatedSession);
 
-      if (addedNow > 0) {
+      if (committedAdded > 0) {
         setReceivedCount(nextReceived);
-        setNotice(`Đã nhận và đọc ${addedNow} phiếu từ điện thoại.`);
+        setNotice(`Đã nhận và đọc ${committedAdded} phiếu từ điện thoại.`);
       }
-      if (readFailedNow > 0) {
-        setError(`Có ${readFailedNow} ảnh từ điện thoại bị lỗi khi đọc trên máy — đã lưu vào danh sách phiếu lỗi.`);
+      if (committedReadFailed > 0) {
+        setError(`Có ${committedReadFailed} ảnh từ điện thoại bị lỗi khi đọc trên máy — đã lưu vào danh sách phiếu lỗi.`);
       }
       if (rejectedNow > 0) {
         setRejectedCount(nextRejected);
@@ -484,7 +501,7 @@ export function usePhoneScanSession(opts: UsePhoneScanSessionOptions): PhoneScan
     [relayUrl, persistSession],
   );
 
-  const closeAndClearLocal = useCallback(async () => {
+  const closeLocalOnly = useCallback(async (): Promise<StoredPhoneScanSession | null> => {
     const active = sessionRef.current;
     stopStreamRef.current?.();
     stopStreamRef.current = null;
@@ -500,10 +517,23 @@ export function usePhoneScanSession(opts: UsePhoneScanSessionOptions): PhoneScan
     setNotice(null);
     setError(null);
     await persistSession(null);
-    if (active && active.status === "open") {
-      await closeLiveSession(active.relayBase, active.sessionId, active.teacherToken).catch(() => {});
-    }
+    return active && active.status === "open" ? active : null;
   }, [persistSession]);
+
+  const closeRemoteInBackground = useCallback((target: StoredPhoneScanSession) => {
+    void closeLiveSession(target.relayBase, target.sessionId, target.teacherToken, {
+      timeoutMs: 4_000,
+    }).catch(() => {
+      // Lỗi mạng/quá giờ không chặn xóa dữ liệu trên máy; phiên trên máy chủ sẽ tự hết hạn.
+    });
+  }, []);
+
+  const closeAndClearLocal = useCallback(async () => {
+    const active = await closeLocalOnly();
+    if (active) {
+      closeRemoteInBackground(active);
+    }
+  }, [closeLocalOnly, closeRemoteInBackground]);
 
   const closeSession = useCallback(async () => {
     const active = sessionRef.current;
@@ -572,6 +602,8 @@ export function usePhoneScanSession(opts: UsePhoneScanSessionOptions): PhoneScan
     pullNow: pullAndProcess,
     closeSession,
     deleteSession,
+    closeLocalOnly,
+    closeRemoteInBackground,
     closeAndClearLocal,
   };
 }

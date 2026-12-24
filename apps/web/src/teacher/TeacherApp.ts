@@ -317,6 +317,10 @@ export function TeacherApp() {
   );
 
   const handleRestored = useCallback(async () => {
+    const pendingWrites = Array.from(omrQueueRef.current.values());
+    if (pendingWrites.length > 0) {
+      await Promise.allSettled(pendingWrites);
+    }
     omrCacheRef.current.clear();
     omrQueueRef.current.clear();
     const [loadedBanks, loadedMedia] = await Promise.all([listBanks(), loadAllMedia()]);
@@ -364,15 +368,20 @@ export function TeacherApp() {
       if (deletedBanksRef.current.has(targetBankId)) return false;
       if (expectedEpoch !== undefined && expectedEpoch !== omrEpochRef.current) return false;
       const writeEpoch = omrEpochRef.current;
-      const current = omrCacheRef.current.get(targetBankId) ?? [];
-      const next = typeof updater === "function" ? updater(current) : updater;
-      if (next.length > 0) {
-        setOmrClassNotice(null);
-        setOmrClassError(null);
-      }
-      omrCacheRef.current.set(targetBankId, next);
-      if (targetBankId === activeBankIdRef.current) {
-        setOmrItems(next);
+      const hadCache = omrCacheRef.current.has(targetBankId);
+      const prevCached = hadCache ? (omrCacheRef.current.get(targetBankId) ?? []) : null;
+      let optimisticNext: ScannedItem[] | null = null;
+      if (hadCache) {
+        const next = typeof updater === "function" ? updater(prevCached!) : updater;
+        optimisticNext = next;
+        if (next.length > 0) {
+          setOmrClassNotice(null);
+          setOmrClassError(null);
+        }
+        omrCacheRef.current.set(targetBankId, next);
+        if (targetBankId === activeBankIdRef.current) {
+          setOmrItems(next);
+        }
       }
       const prevWrite = omrQueueRef.current.get(targetBankId) ?? Promise.resolve();
       const queued = prevWrite
@@ -385,7 +394,17 @@ export function TeacherApp() {
             omrSaveOkRef.current.set(targetBankId, false);
             return;
           }
-          const saved = await saveOmrScans(next, targetBankId);
+          // Khi kho chưa được nạp vào bộ nhớ đệm (ví dụ mở lại tab ở kho khác hoặc sau khi khôi phục sao lưu),
+          // luôn đọc từ IndexedDB trước khi áp dụng updater để không ghi đè phiếu cũ.
+          const base = hadCache
+            ? prevCached!
+            : (omrCacheRef.current.get(targetBankId) ?? (await loadOmrScans<ScannedItem>(targetBankId)));
+          if (deletedBanksRef.current.has(targetBankId) || writeEpoch !== omrEpochRef.current) {
+            omrSaveOkRef.current.set(targetBankId, false);
+            return;
+          }
+          const toSave = optimisticNext ?? (typeof updater === "function" ? updater(base) : updater);
+          const saved = await saveOmrScans(toSave, targetBankId);
           if (writeEpoch !== omrEpochRef.current) {
             omrSaveOkRef.current.set(targetBankId, false);
             return;
@@ -394,6 +413,17 @@ export function TeacherApp() {
           if (!saved) {
             deletedBanksRef.current.add(targetBankId);
             omrCacheRef.current.delete(targetBankId);
+            return;
+          }
+          if (!hadCache) {
+            omrCacheRef.current.set(targetBankId, toSave);
+            if (toSave.length > 0) {
+              setOmrClassNotice(null);
+              setOmrClassError(null);
+            }
+            if (targetBankId === activeBankIdRef.current) {
+              setOmrItems(toSave);
+            }
           }
           const updatedCounts = await countAllOmrClassData();
           if (writeEpoch === omrEpochRef.current) {
@@ -402,7 +432,13 @@ export function TeacherApp() {
         })
         .catch(() => {
           omrSaveOkRef.current.set(targetBankId, false);
-          // Giữ trạng thái trên bộ nhớ nếu trình duyệt từ chối ghi IndexedDB.
+          if (writeEpoch === omrEpochRef.current && hadCache && prevCached !== null) {
+            // Hoàn nguyên bộ nhớ đệm về trạng thái đã lưu trước đó để lần kéo lại không bị trùng.
+            omrCacheRef.current.set(targetBankId, prevCached);
+            if (targetBankId === activeBankIdRef.current) {
+              setOmrItems(prevCached);
+            }
+          }
         });
       omrQueueRef.current.set(targetBankId, queued);
       return true;
@@ -449,7 +485,8 @@ export function TeacherApp() {
   const handleClassDataCleared = useCallback(async () => {
     // Tăng thế hệ ngay lập tức để mọi lượt đọc/lưu OMR bắt đầu trước đó bị hủy/bỏ kết quả.
     const clearEpoch = ++omrEpochRef.current;
-    await phoneScan.closeAndClearLocal();
+    // Dừng SSE và xóa khóa/token phiên trên máy trước (không chờ mạng).
+    const sessionToClose = await phoneScan.closeLocalOnly();
     const pendingWrites = Array.from(omrQueueRef.current.values());
     setConfirmClearOmrClass(false);
     setOmrClassNotice(null);
@@ -490,7 +527,11 @@ export function TeacherApp() {
     setLiveSessionCount(sessions.length);
     setOldSessionCount(findOldTeacherSessions(sessions).length);
     setOmrClassCounts(omr);
-  }, [phoneScan.closeAndClearLocal]);
+    // Đóng phiên trên relay ở nền (có thời hạn), lỗi mạng không chặn việc xóa.
+    if (sessionToClose) {
+      phoneScan.closeRemoteInBackground(sessionToClose);
+    }
+  }, [phoneScan.closeLocalOnly, phoneScan.closeRemoteInBackground]);
 
   const handleOmrExamIdChange = useCallback(
     (examId: string) => {
