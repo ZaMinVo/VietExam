@@ -450,18 +450,85 @@ export async function countAllOmrClassData(): Promise<{ scanCount: number; roste
   return { scanCount, rosterBankCount };
 }
 
-/** Xóa toàn bộ ảnh phiếu (omrScans) và danh sách lớp (omrRoster) ở mọi kho; không đụng câu hỏi hay đề đã lưu. */
+/** Xóa toàn bộ ảnh phiếu (omrScans), danh sách lớp (omrRoster) và phiên nhận ảnh điện thoại ở mọi kho; không đụng câu hỏi hay đề đã lưu. */
 export async function clearAllOmrClassData(): Promise<void> {
   const db = await getDb();
   const tx = db.transaction("meta", "readwrite");
-  const keys = await tx.store.getAllKeys();
-  for (const key of keys) {
-    const keyStr = String(key);
-    if (keyStr.endsWith("/omrScans") || keyStr.endsWith("/omrRoster")) {
-      await tx.store.delete(key);
+  try {
+    const keys = await tx.store.getAllKeys();
+    for (const key of keys) {
+      const keyStr = String(key);
+      if (
+        keyStr.endsWith("/omrScans") ||
+        keyStr.endsWith("/omrRoster") ||
+        keyStr === ACTIVE_PHONE_SCAN_KEY
+      ) {
+        await tx.store.delete(key);
+      }
     }
+    await tx.done;
+  } catch (err) {
+    tx.done.catch(() => {
+      // Avoid unhandled AbortError when an aborted transaction rejects both the request and tx.done.
+    });
+    throw err;
   }
-  await tx.done;
+}
+
+const ACTIVE_PHONE_SCAN_KEY = "__omrActiveScanSession__";
+
+export interface StoredPhoneScanSession {
+  sessionId: string;
+  teacherToken: string;
+  keyString: string;
+  relayBase: string;
+  joinLink: string;
+  expiresAt: string;
+  status: "open" | "closed";
+  bankId: string;
+  cursor: string;
+  receivedCount: number;
+  rejectedCount: number;
+}
+
+export async function saveActivePhoneScanSession(session: StoredPhoneScanSession): Promise<void> {
+  const db = await getDb();
+  await db.put("meta", { key: ACTIVE_PHONE_SCAN_KEY, value: session });
+}
+
+export async function loadActivePhoneScanSession(): Promise<StoredPhoneScanSession | null> {
+  const db = await getDb();
+  const value = (await db.get("meta", ACTIVE_PHONE_SCAN_KEY))?.value;
+  if (!value || typeof value !== "object") return null;
+  const s = value as Partial<StoredPhoneScanSession>;
+  if (
+    typeof s.sessionId !== "string" ||
+    typeof s.teacherToken !== "string" ||
+    typeof s.keyString !== "string" ||
+    typeof s.relayBase !== "string" ||
+    typeof s.joinLink !== "string" ||
+    typeof s.bankId !== "string"
+  ) {
+    return null;
+  }
+  return {
+    sessionId: s.sessionId,
+    teacherToken: s.teacherToken,
+    keyString: s.keyString,
+    relayBase: s.relayBase,
+    joinLink: s.joinLink,
+    expiresAt: typeof s.expiresAt === "string" ? s.expiresAt : "",
+    status: s.status === "closed" ? "closed" : "open",
+    bankId: s.bankId,
+    cursor: typeof s.cursor === "string" ? s.cursor : "",
+    receivedCount: typeof s.receivedCount === "number" ? s.receivedCount : 0,
+    rejectedCount: typeof s.rejectedCount === "number" ? s.rejectedCount : 0,
+  };
+}
+
+export async function clearActivePhoneScanSession(): Promise<void> {
+  const db = await getDb();
+  await db.delete("meta", ACTIVE_PHONE_SCAN_KEY);
 }
 
 export async function loadOmrRoster(bankId: string = DEFAULT_BANK_ID): Promise<string> {
@@ -484,9 +551,18 @@ export async function loadOmrExamId(bankId: string = DEFAULT_BANK_ID): Promise<s
 export async function saveExam(exam: StoredExam): Promise<void> {
   const db = await getDb();
   const tx = db.transaction(["banks", "exams"], "readwrite");
-  if (!(await tx.objectStore("banks").getKey(exam.bank_id))) throw new Error("Không tìm thấy kho câu hỏi.");
-  await tx.objectStore("exams").put(exam);
-  await tx.done;
+  try {
+    if (!(await tx.objectStore("banks").getKey(exam.bank_id))) {
+      throw new Error("Không tìm thấy kho câu hỏi.");
+    }
+    await tx.objectStore("exams").put(exam);
+    await tx.done;
+  } catch (err) {
+    tx.done.catch(() => {
+      // Avoid unhandled AbortError when an aborted transaction rejects both the request and tx.done.
+    });
+    throw err;
+  }
 }
 
 /** Newest first. */

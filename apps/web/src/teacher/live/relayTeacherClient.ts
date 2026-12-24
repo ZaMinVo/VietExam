@@ -49,7 +49,7 @@ function authHeaders(teacherToken: string, json = false): Record<string, string>
 
 export async function createLiveSession(
   relayBase: string,
-  body: { exam_ciphertext: string; ends_at: string },
+  body: { exam_ciphertext: string; ends_at: string; kind?: "quiz" | "scan" },
 ): Promise<CreateSessionResponse> {
   const res = await fetch(buildUrl(relayBase, "/sessions"), {
     method: "POST",
@@ -203,15 +203,25 @@ export async function closeLiveSession(
   relayBase: string,
   sessionId: string,
   teacherToken: string,
+  options?: { timeoutMs?: number },
 ): Promise<void> {
-  const res = await fetch(buildUrl(relayBase, `/sessions/${encodeURIComponent(sessionId)}/close`), {
-    method: "POST",
-    headers: authHeaders(teacherToken),
-    cache: "no-store",
-    credentials: "omit",
-  });
-  if (!res.ok) {
-    throw new Error(`Không đóng được phiên (HTTP ${res.status}).`);
+  const controller = options?.timeoutMs ? new AbortController() : null;
+  const timer = controller
+    ? globalThis.setTimeout(() => controller.abort(), options!.timeoutMs)
+    : null;
+  try {
+    const res = await fetch(buildUrl(relayBase, `/sessions/${encodeURIComponent(sessionId)}/close`), {
+      method: "POST",
+      headers: authHeaders(teacherToken),
+      cache: "no-store",
+      credentials: "omit",
+      ...(controller ? { signal: controller.signal } : {}),
+    });
+    if (!res.ok) {
+      throw new Error(`Không đóng được phiên (HTTP ${res.status}).`);
+    }
+  } finally {
+    if (timer !== null) globalThis.clearTimeout(timer);
   }
 }
 

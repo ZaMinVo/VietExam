@@ -70,7 +70,33 @@ test.describe("MixView: lưu đề an toàn trước khi báo thành công", () 
     await page.locator("#mix-seed").fill("mix-save-error-2026");
     await page.getByRole("button", { name: "Trộn đề thử" }).click();
 
-    await expect(page.getByRole("alert")).toContainText(/lưu.*thất bại|QuotaExceededError giả lập/i);
+    const alert = page.getByRole("alert");
+    await expect(alert).toContainText(/lưu.*thất bại|QuotaExceededError giả lập/i);
+    await expect(alert).not.toContainText("..");
     await expect(page.getByText(/Đã tạo và lưu/)).toBeHidden();
+  });
+
+  test("lỗi lưu đề có dấu chấm ở cuối không sinh hai dấu chấm liền nhau", async ({ page }) => {
+    await page.addInitScript(() => {
+      const origPut = IDBObjectStore.prototype.put;
+      IDBObjectStore.prototype.put = function (this: IDBObjectStore, value: unknown, key?: IDBValidKey) {
+        if (this.name === "exams") {
+          throw new Error("Không tìm thấy kho câu hỏi.");
+        }
+        return origPut.call(this, value, key);
+      };
+    });
+
+    await page.goto("/");
+    await page.getByRole("button", { name: "Nhập dữ liệu mẫu" }).click();
+    await expect(page.getByText(/Đã nạp.*câu/)).toBeVisible();
+
+    await page.getByRole("button", { name: /Trộn đề:/ }).click();
+    await page.locator("#mix-seed").fill("mix-save-dot-2026");
+    await page.getByRole("button", { name: "Trộn đề thử" }).click();
+
+    const alert = page.getByRole("alert");
+    await expect(alert).toContainText("Không tìm thấy kho câu hỏi. Vui lòng thử lại.");
+    await expect(alert).not.toContainText("..");
   });
 });
