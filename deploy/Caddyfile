@@ -29,11 +29,16 @@
 		reverse_proxy relay:8787
 	}
 
+	# Built files only: a missing one is a 404, not the page.
+	handle /assets/* {
+		root * /srv/web
+		file_server
+	}
+
 	handle {
 		root * /srv/web
 		# Built files carry a hash in their name; everything else must be revalidated to pick up a new release.
-		@mutable not path /assets/*
-		header @mutable Cache-Control "no-cache"
+		header Cache-Control "no-cache"
 		# Application routes (/s/<id>) are served by the single page.
 		try_files {path} /index.html
 		file_server
