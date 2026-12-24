@@ -180,8 +180,15 @@ test.describe("Chụp phiếu bằng điện thoại (/c/<session>#k=<khóa>)", 
       // dùng page.route chuyển tiếp /v1/* sang relay thật để mô phỏng cùng origin (như deploy thực tế).
       const phoneUrl = rawJoinLink.replace(relayBase, WEB_ORIGIN);
       const phoneContext = await browser.newContext({ viewport: { width: 390, height: 844 } });
+      // route.fetch chạy phía Node nên setOffline không chặn được: phải tự ngắt trong route.
+      let phoneOffline = false;
+      const offlineAborts: string[] = [];
       await phoneContext.route(`${WEB_ORIGIN}/v1/**`, async (route) => {
         const req = route.request();
+        if (phoneOffline) {
+          offlineAborts.push(req.method());
+          return route.abort("internetdisconnected");
+        }
         const target = req.url().replace(WEB_ORIGIN, relayBase);
         const resp = await route.fetch({ url: target });
         await route.fulfill({ response: resp });
@@ -224,6 +231,7 @@ test.describe("Chụp phiếu bằng điện thoại (/c/<session>#k=<khóa>)", 
       expect(garbageRes.status).toBe(200);
 
       // 3) Điện thoại mất mạng → chụp/chọn phiếu 2 (xếp hàng trong IndexedDB)
+      phoneOffline = true;
       await phoneContext.setOffline(true);
       await phonePage.evaluate(() => window.dispatchEvent(new Event("offline")));
       await phonePage.getByTestId("scanner-file-input").setInputFiles({
@@ -234,6 +242,11 @@ test.describe("Chụp phiếu bằng điện thoại (/c/<session>#k=<khóa>)", 
       await expect(phonePage.getByTestId("scanner-pending-count")).toContainText("1 chờ gửi", { timeout: 10_000 });
 
       // Bật mạng lại → tự gửi không trùng
+      // PUT phải thật sự thất bại khi mất mạng, và phiếu vẫn nằm trong hàng đợi sau đó
+      await expect.poll(() => offlineAborts.filter((m) => m === "PUT").length).toBeGreaterThan(0);
+      await expect(phonePage.getByTestId("scanner-pending-count")).toContainText("1 chờ gửi");
+      await expect(phonePage.getByTestId("scanner-sent-count")).toContainText("1 đã gửi");
+      phoneOffline = false;
       await phoneContext.setOffline(false);
       await phonePage.evaluate(() => window.dispatchEvent(new Event("online")));
       await expect(phonePage.getByTestId("scanner-sent-count")).toContainText("2 đã gửi", { timeout: 15_000 });
