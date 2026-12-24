@@ -11,6 +11,7 @@ export interface Session {
   ends_at: number;
   expires_at: number;
   closed: number;
+  kind: "quiz" | "scan";
 }
 export interface Attempt {
   attempt_id: string;
@@ -28,7 +29,7 @@ const SCHEMA = `
   CREATE TABLE IF NOT EXISTS sessions (
     id TEXT PRIMARY KEY, teacher_hash TEXT NOT NULL, exam TEXT NOT NULL, reveal TEXT,
     ends_at INTEGER NOT NULL, expires_at INTEGER NOT NULL, closed INTEGER NOT NULL DEFAULT 0,
-    rev INTEGER NOT NULL DEFAULT 0
+    rev INTEGER NOT NULL DEFAULT 0, kind TEXT NOT NULL DEFAULT 'quiz'
   );
   CREATE TABLE IF NOT EXISTS attempts (
     session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
@@ -45,8 +46,12 @@ const SCHEMA = `
 export function openStore(path: string) {
   const db = new DatabaseSync(path);
   db.exec(SCHEMA);
+  // Databases from before scan sessions. Older code ignores the column, so going back needs no change.
+  if (!db.prepare("SELECT 1 FROM pragma_table_info('sessions') WHERE name = 'kind'").get()) {
+    db.exec("ALTER TABLE sessions ADD COLUMN kind TEXT NOT NULL DEFAULT 'quiz'");
+  }
   const stmts = {
-    insertSession: db.prepare("INSERT INTO sessions (id, teacher_hash, exam, ends_at, expires_at) VALUES (?, ?, ?, ?, ?)"),
+    insertSession: db.prepare("INSERT INTO sessions (id, teacher_hash, exam, ends_at, expires_at, kind) VALUES (?, ?, ?, ?, ?, ?)"),
     session: db.prepare("SELECT * FROM sessions WHERE id = ?"),
     sessionCount: db.prepare("SELECT count(*) AS n FROM sessions"),
     seen: db.prepare("SELECT seq FROM seen WHERE session_id = ? AND attempt_id = ?"),
@@ -75,8 +80,8 @@ export function openStore(path: string) {
   const checkpoint = () => void db.exec("PRAGMA wal_checkpoint(TRUNCATE)");
 
   return {
-    create(s: Pick<Session, "id" | "teacher_hash" | "exam" | "ends_at" | "expires_at">) {
-      stmts.insertSession.run(s.id, s.teacher_hash, s.exam, s.ends_at, s.expires_at);
+    create(s: Pick<Session, "id" | "teacher_hash" | "exam" | "ends_at" | "expires_at" | "kind">) {
+      stmts.insertSession.run(s.id, s.teacher_hash, s.exam, s.ends_at, s.expires_at, s.kind);
     },
     session: (id: string) => stmts.session.get(id) as Session | undefined,
     sessionCount: () => (stmts.sessionCount.get() as { n: number }).n,

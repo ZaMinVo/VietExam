@@ -8,6 +8,8 @@ import { openStore, type Session } from "./store.ts";
 export const SESSION_TTL_MS = 24 * 60 * 60 * 1000;
 export const MAX_ATTEMPT_BYTES = 64 * 1024;
 export const MAX_EXAM_BYTES = 2 * 1024 * 1024;
+/** One scanned sheet: the reading plus a grey thumbnail of at most 60 KB, encrypted (ADR 0006). */
+export const MAX_SCAN_BYTES = 128 * 1024;
 
 const DEFAULT_LIMITS = {
   /** Coarse ceiling per source address (multiple classes may share one school NAT). */
@@ -195,14 +197,17 @@ export async function startRelay(options: RelayOptions): Promise<Relay> {
       const ends_at = typeof body.ends_at === "string" ? Date.parse(body.ends_at) : NaN;
       const expires_at = now() + SESSION_TTL_MS;
       if (!(ends_at > now() && ends_at <= expires_at)) throw invalid();
+      const kind = body.kind === undefined ? "quiz" : body.kind;
+      if (kind !== "quiz" && kind !== "scan") throw invalid();
       if (store.sessionCount() >= limits.sessions) throw new HttpError(503, "relay_full");
       const session_id = randomBytes(16).toString("base64url");
       const teacher_token = randomBytes(32).toString("base64url");
-      store.create({ id: session_id, teacher_hash: hash(teacher_token), exam, ends_at, expires_at });
+      store.create({ id: session_id, teacher_hash: hash(teacher_token), exam, ends_at, expires_at, kind });
       return send(res, 200, {
         session_id,
         teacher_token,
-        join_url_base: `${webUrl}/s`,
+        // Students open /s; the phone that photographs answer sheets opens /c.
+        join_url_base: `${webUrl}/${kind === "scan" ? "c" : "s"}`,
         expires_at: new Date(expires_at).toISOString(),
       });
     }
@@ -214,9 +219,11 @@ export async function startRelay(options: RelayOptions): Promise<Relay> {
       // Check per-attempt before per-session and readBody so one spammer cannot drain the class quota.
       rate.take(`attempt ${session.id} ${attemptId}`, limits.perAttemptPerMinute, 60_000);
       rate.take(`session ${session.id}`, limits.perSessionPerMinute, 60_000);
-      const body = await readBody(req, MAX_ATTEMPT_BYTES);
+      const scan = session.kind === "scan";
+      const body = await readBody(req, scan ? MAX_SCAN_BYTES : MAX_ATTEMPT_BYTES);
       const seq = sequence(body.seq);
-      if (typeof body.submitted !== "boolean") throw invalid();
+      // A sheet has no draft state, and only submitted records can be acked and deleted.
+      if (typeof body.submitted !== "boolean" || (scan && !body.submitted)) throw invalid();
       const data = ciphertext(body.ciphertext);
       // The session may have been closed or deleted while the body was arriving.
       session = find(id);
@@ -234,6 +241,7 @@ export async function startRelay(options: RelayOptions): Promise<Relay> {
 
     if (method === "GET" && action === undefined) {
       return send(res, 200, {
+        ...(session.kind === "scan" ? { kind: session.kind } : {}),
         status: isClosed(session) ? "closed" : "open",
         exam_ciphertext: session.exam,
         reveal_ciphertext: session.reveal,
