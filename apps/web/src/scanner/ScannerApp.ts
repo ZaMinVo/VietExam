@@ -46,11 +46,54 @@ function stripKeyHashFromUrl(): void {
   }
 }
 
+const SCAN_KEY_PREFIX = "vietexam-scan-key:";
+
+function scanSessionIdFromPath(pathname: string): string | null {
+  const match = /^\/c\/([^/]+)\/?$/.exec(pathname);
+  if (!match) return null;
+  try {
+    return decodeURIComponent(match[1]!);
+  } catch {
+    return null;
+  }
+}
+
+function saveScannerKey(sessionId: string, key: string): void {
+  try {
+    window.sessionStorage.setItem(`${SCAN_KEY_PREFIX}${sessionId}`, key);
+  } catch {
+    // Ignore storage restrictions.
+  }
+}
+
+function loadScannerKey(sessionId: string): string | null {
+  try {
+    return window.sessionStorage.getItem(`${SCAN_KEY_PREFIX}${sessionId}`);
+  } catch {
+    return null;
+  }
+}
+
+function resolveScannerLink(): ReturnType<typeof parseScannerLink> {
+  const parsed = parseScannerLink(window.location.href);
+  if (parsed) {
+    saveScannerKey(parsed.sessionId, parsed.key);
+    stripKeyHashFromUrl();
+    return parsed;
+  }
+  const sessionId = scanSessionIdFromPath(window.location.pathname);
+  if (!sessionId) return null;
+  const savedKey = loadScannerKey(sessionId);
+  if (!savedKey) return null;
+  const origin = window.location.origin;
+  if (!origin.startsWith("http://") && !origin.startsWith("https://")) return null;
+  return { sessionId, key: savedKey, relayBase: origin };
+}
+
 export function ScannerApp() {
   const linkRef = useRef<ReturnType<typeof parseScannerLink> | undefined>(undefined);
   if (linkRef.current === undefined) {
-    linkRef.current = parseScannerLink(window.location.href);
-    stripKeyHashFromUrl();
+    linkRef.current = resolveScannerLink();
   }
   const link = linkRef.current;
 
@@ -70,11 +113,22 @@ export function ScannerApp() {
 
   const keyRef = useRef<SessionKey | null>(null);
   const flushingRef = useRef(false);
+  const flushAgainRef = useRef(false);
+  const retryTimerRef = useRef<number | null>(null);
+  const retryAttemptRef = useRef(0);
   const sessionClosedRef = useRef(false);
+  const unmountedRef = useRef(false);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const captureInputRef = useRef<HTMLInputElement | null>(null);
+
+  const clearRetryTimer = useCallback(() => {
+    if (retryTimerRef.current !== null) {
+      window.clearTimeout(retryTimerRef.current);
+      retryTimerRef.current = null;
+    }
+  }, []);
 
   const stopCamera = useCallback(() => {
     if (streamRef.current) {
@@ -90,90 +144,123 @@ export function ScannerApp() {
   }, []);
 
   useEffect(() => {
+    unmountedRef.current = false;
     return () => {
+      unmountedRef.current = true;
+      clearRetryTimer();
       stopCamera();
     };
-  }, [stopCamera]);
+  }, [stopCamera, clearRetryTimer]);
 
   const flushQueue = useCallback(async () => {
-    if (!link || flushingRef.current || sessionClosedRef.current) return;
+    if (!link || sessionClosedRef.current) return;
+    if (flushingRef.current) {
+      flushAgainRef.current = true;
+      return;
+    }
+    clearRetryTimer();
     flushingRef.current = true;
     setFlushing(true);
+    let shouldScheduleRetry = false;
     try {
-      const stored = await loadQueueForSession(link.sessionId);
-      setQueue(stored);
-      const pending = stored
-        .filter((item) => item.status === "pending" && item.ciphertext.length > 0)
-        .sort((a, b) => a.capturedAt.localeCompare(b.capturedAt));
+      do {
+        flushAgainRef.current = false;
+        shouldScheduleRetry = false;
+        const stored = await loadQueueForSession(link.sessionId);
+        if (!unmountedRef.current) setQueue(stored);
+        const pending = stored
+          .filter((item) => item.status === "pending" && item.ciphertext.length > 0)
+          .sort((a, b) => a.capturedAt.localeCompare(b.capturedAt));
 
-      for (const item of pending) {
-        const result = await putScanSnapshot(link.relayBase, link.sessionId, item.attempt_id, {
-          seq: item.seq,
-          submitted: true,
-          ciphertext: item.ciphertext,
-        });
+        for (const item of pending) {
+          if (sessionClosedRef.current || unmountedRef.current) break;
+          const result = await putScanSnapshot(link.relayBase, link.sessionId, item.attempt_id, {
+            seq: item.seq,
+            submitted: true,
+            ciphertext: item.ciphertext,
+          });
 
-        if (result.ok) {
+          if (result.ok) {
+            retryAttemptRef.current = 0;
+            const updated: ScanQueueItem = {
+              ...item,
+              status: "sent",
+              attempts: item.attempts + 1,
+              ciphertext: "",
+              lastError: undefined,
+            };
+            await saveQueueItem(updated);
+            if (!unmountedRef.current) {
+              setQueue((prev) => prev.map((q) => (q.attempt_id === updated.attempt_id ? updated : q)));
+            }
+            continue;
+          }
+
+          if (result.stopSession === "closed") {
+            sessionClosedRef.current = true;
+            if (!unmountedRef.current) setSessionClosed(true);
+            const updated: ScanQueueItem = {
+              ...item,
+              status: "closed",
+              attempts: item.attempts + 1,
+              lastError: result.message,
+            };
+            await saveQueueItem(updated);
+            if (!unmountedRef.current) {
+              setQueue((prev) => prev.map((q) => (q.attempt_id === updated.attempt_id ? updated : q)));
+              setActionError(result.message);
+            }
+            break;
+          }
+
+          if (result.stopSession === "not_found") {
+            sessionClosedRef.current = true;
+            if (!unmountedRef.current) setSessionError(result.message);
+            const updated: ScanQueueItem = {
+              ...item,
+              status: "failed",
+              attempts: item.attempts + 1,
+              lastError: result.message,
+            };
+            await saveQueueItem(updated);
+            if (!unmountedRef.current) {
+              setQueue((prev) => prev.map((q) => (q.attempt_id === updated.attempt_id ? updated : q)));
+            }
+            break;
+          }
+
           const updated: ScanQueueItem = {
             ...item,
-            status: "sent",
-            attempts: item.attempts + 1,
-            ciphertext: "",
-            lastError: undefined,
-          };
-          await saveQueueItem(updated);
-          setQueue((prev) => prev.map((q) => (q.attempt_id === updated.attempt_id ? updated : q)));
-          continue;
-        }
-
-        if (result.stopSession === "closed") {
-          sessionClosedRef.current = true;
-          setSessionClosed(true);
-          const updated: ScanQueueItem = {
-            ...item,
-            status: "closed",
+            status: result.retryable ? "pending" : "failed",
             attempts: item.attempts + 1,
             lastError: result.message,
           };
           await saveQueueItem(updated);
-          setQueue((prev) => prev.map((q) => (q.attempt_id === updated.attempt_id ? updated : q)));
-          setActionError(result.message);
-          break;
+          if (!unmountedRef.current) {
+            setQueue((prev) => prev.map((q) => (q.attempt_id === updated.attempt_id ? updated : q)));
+          }
+          if (result.retryable) {
+            shouldScheduleRetry = true;
+            flushAgainRef.current = false;
+            if (!unmountedRef.current) setNotice(result.message);
+            break;
+          }
+          if (!unmountedRef.current) setActionError(result.message);
         }
-
-        if (result.stopSession === "not_found") {
-          sessionClosedRef.current = true;
-          setSessionError(result.message);
-          const updated: ScanQueueItem = {
-            ...item,
-            status: "failed",
-            attempts: item.attempts + 1,
-            lastError: result.message,
-          };
-          await saveQueueItem(updated);
-          setQueue((prev) => prev.map((q) => (q.attempt_id === updated.attempt_id ? updated : q)));
-          break;
-        }
-
-        const updated: ScanQueueItem = {
-          ...item,
-          status: result.retryable ? "pending" : "failed",
-          attempts: item.attempts + 1,
-          lastError: result.message,
-        };
-        await saveQueueItem(updated);
-        setQueue((prev) => prev.map((q) => (q.attempt_id === updated.attempt_id ? updated : q)));
-        if (result.retryable) {
-          setNotice(result.message);
-          break;
-        }
-        setActionError(result.message);
-      }
+      } while (flushAgainRef.current && !sessionClosedRef.current && !unmountedRef.current);
     } finally {
       flushingRef.current = false;
-      setFlushing(false);
+      if (!unmountedRef.current) setFlushing(false);
+      if (shouldScheduleRetry && !sessionClosedRef.current && !unmountedRef.current) {
+        const delayMs = Math.min(30_000, 1500 * 2 ** retryAttemptRef.current);
+        retryAttemptRef.current = Math.min(retryAttemptRef.current + 1, 5);
+        retryTimerRef.current = window.setTimeout(() => {
+          retryTimerRef.current = null;
+          void flushQueue();
+        }, delayMs);
+      }
     }
-  }, [link]);
+  }, [link, clearRetryTimer]);
 
   useEffect(() => {
     const onOnline = () => {

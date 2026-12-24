@@ -15,6 +15,8 @@ import {
 import { answerNeedsReview, ScanReviewModal } from "./ScanReviewModal";
 import { SheetPrintModal } from "./SheetPrintModal";
 import { PhoneScanPanel } from "./PhoneScanPanel";
+import type { PhoneScanController } from "./usePhoneScanSession";
+import type { ImageLike } from "@vietexam/core/omr/types";
 
 export type ScanItemStatus = "confirmed" | "needs_review" | "error";
 
@@ -50,6 +52,18 @@ export interface ScanViewProps {
   ) => boolean;
   getOmrEpoch?: () => number;
   onWaitForSave?: (bankId: string) => Promise<boolean>;
+  phoneScan?: PhoneScanController;
+  phoneScanReceiveRef?: {
+    current:
+      | ((
+          targetBankId: string,
+          fileName: string,
+          image: ImageLike,
+          thumbnailUrl: string,
+          expectedEpoch: number,
+        ) => Promise<void>)
+      | null;
+  };
   isBankDeleted?: (bankId: string) => boolean;
   rosterText: string;
   onRosterTextChange: (text: string) => void;
@@ -527,6 +541,17 @@ export function ScanView(props: ScanViewProps) {
     },
     [onItemsChange, props, savedVariantMap, ambiguousVariantSet, normalizedRosterSet, newerOverlappingExam],
   );
+
+  useEffect(() => {
+    const ref = props.phoneScanReceiveRef;
+    if (!ref) return;
+    ref.current = async (targetBankId, fileName, image, thumbnailUrl, expectedEpoch) => {
+      await appendReadResult(targetBankId, fileName, "phone", image, thumbnailUrl, expectedEpoch);
+    };
+    return () => {
+      ref.current = null;
+    };
+  }, [props.phoneScanReceiveRef, appendReadResult]);
 
   const handleFilesSelected = useCallback(
     async (fileList: FileList | null) => {
@@ -1272,11 +1297,7 @@ export function ScanView(props: ScanViewProps) {
       h(PhoneScanPanel, {
         bankId: props.bankId,
         examTitle: effectiveExamId ? examsById.get(effectiveExamId)?.title : undefined,
-        isBankDeleted: props.isBankDeleted,
-        onWaitForSave: props.onWaitForSave,
-        onReceiveSheet: async (targetBankId, fileName, image, thumbnailUrl) => {
-          await appendReadResult(targetBankId, fileName, "phone", image, thumbnailUrl);
-        },
+        controller: props.phoneScan!,
       }),
     ),
 

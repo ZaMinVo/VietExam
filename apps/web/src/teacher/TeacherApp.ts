@@ -63,6 +63,8 @@ const ScanView = lazy(() =>
   import("./omr/ScanView").then((mod) => ({ default: mod.ScanView })),
 );
 import type { ScannedItem } from "./omr/ScanView";
+import { usePhoneScanSession } from "./omr/usePhoneScanSession";
+import type { ImageLike } from "@vietexam/core/omr/types";
 import { BankView } from "./components/BankView";
 import { DuplicatesView } from "./components/DuplicatesView";
 import { ImportView } from "./components/ImportView";
@@ -126,6 +128,16 @@ export function TeacherApp() {
   const omrQueueRef = useRef<Map<string, Promise<void>>>(new Map());
   const omrEpochRef = useRef(0);
   const omrSaveOkRef = useRef<Map<string, boolean>>(new Map());
+  const phoneScanReceiveRef = useRef<
+    | ((
+        targetBankId: string,
+        fileName: string,
+        image: ImageLike,
+        thumbnailUrl: string,
+        expectedEpoch: number,
+      ) => Promise<void>)
+    | null
+  >(null);
   const deletedBanksRef = useRef<Set<string>>(new Set());
   const [globalError, setGlobalError] = useState<string | null>(null);
 
@@ -406,6 +418,14 @@ export function TeacherApp() {
 
   const isOmrBankDeleted = useCallback((bankId: string) => deletedBanksRef.current.has(bankId), []);
 
+  const phoneScan = usePhoneScanSession({
+    isBankDeleted: isOmrBankDeleted,
+    getOmrEpoch,
+    onItemsChange: handleOmrItemsChange,
+    onWaitForSave: waitForOmrSave,
+    receiveHandlerRef: phoneScanReceiveRef,
+  });
+
   const handleOmrRosterChange = useCallback(
     (text: string) => {
       const writeEpoch = omrEpochRef.current;
@@ -429,6 +449,7 @@ export function TeacherApp() {
   const handleClassDataCleared = useCallback(async () => {
     // Tăng thế hệ ngay lập tức để mọi lượt đọc/lưu OMR bắt đầu trước đó bị hủy/bỏ kết quả.
     const clearEpoch = ++omrEpochRef.current;
+    await phoneScan.closeAndClearLocal();
     const pendingWrites = Array.from(omrQueueRef.current.values());
     setConfirmClearOmrClass(false);
     setOmrClassNotice(null);
@@ -472,7 +493,7 @@ export function TeacherApp() {
     setLiveSessionCount(sessions.length);
     setOldSessionCount(findOldTeacherSessions(sessions).length);
     setOmrClassCounts(omr);
-  }, []);
+  }, [phoneScan.closeAndClearLocal]);
 
   const handleOmrExamIdChange = useCallback(
     (examId: string) => {
@@ -1129,6 +1150,8 @@ export function TeacherApp() {
                 onItemsChange: handleOmrItemsChange,
                 getOmrEpoch,
                 onWaitForSave: waitForOmrSave,
+                phoneScan,
+                phoneScanReceiveRef,
                 isBankDeleted: isOmrBankDeleted,
                 rosterText: omrRosterText,
                 onRosterTextChange: handleOmrRosterChange,
