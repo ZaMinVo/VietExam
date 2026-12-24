@@ -22,6 +22,8 @@ services:
       ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:?set in deploy/.env}
       # Caddy is the only way in, and it sets X-Forwarded-For itself.
       TRUST_PROXY: "1"
+      # Empty keeps the relay's default (1 GiB).
+      RELAY_MAX_STORED_BYTES: ${RELAY_MAX_STORED_BYTES:-}
     volumes: ["relay-data:/data"]
     # No published port and no route to the internet.
     networks: [backend]
