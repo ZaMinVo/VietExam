@@ -24,5 +24,5 @@ Dự án iOS đã đủ cấu hình nhưng **chưa build lần nào** vì máy c
 
 ## Còn trong mã web
 
-Web chưa gọi plugin camera/filesystem/share, và trong app địa chỉ mặc định là
-`capacitor://localhost` nên giáo viên phải tự nhập địa chỉ relay.
+Web chưa gọi plugin camera/filesystem/share. Trong app không suy ra được địa chỉ relay, nên ô
+địa chỉ mặc định để trống và giáo viên tự nhập.

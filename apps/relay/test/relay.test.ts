@@ -3,8 +3,8 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { parseAllowedOrigins, startRelay, type Relay, type RelayOptions } from "../src/server.ts";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { parseAllowedOrigins, parseStoredBytes, startRelay, type Relay, type RelayOptions } from "../src/server.ts";
 
 interface Reply {
   status: number;
@@ -415,5 +415,92 @@ describe("relay: scan sessions (chấm phiếu)", () => {
     expect((await put(old.session_id, 1, 1, false)).status).toBe(200);
     expect(await (await call("GET", `/sessions/${old.session_id}`)).json()).not.toHaveProperty("kind");
     expect((await createScan()).session_id).toBeTruthy();
+  });
+});
+
+describe("relay: total stored bytes (RELAY_MAX_STORED_BYTES)", () => {
+  // The exam and each snapshot below are 8 bytes of ciphertext.
+  const restart = async (storedBytes: number) => {
+    await relay.close();
+    await start({ limits: { storedBytes } });
+  };
+  const newSession = () => call("POST", "/sessions", { exam_ciphertext: "ZXhhbQ==", ends_at: new Date(now + HOUR).toISOString() });
+  const full = async (res: Reply) => {
+    expect(res.status).toBe(507);
+    expect(await res.json()).toEqual({ error: "storage_full" });
+  };
+
+  it("refuses new records and sessions that would go over, and keeps what it has", async () => {
+    await restart(24);
+    const s = await createSession();
+    expect((await put(s.session_id, 1, 1)).status).toBe(200);
+    expect((await put(s.session_id, 2, 1)).status).toBe(200);
+    await full(await put(s.session_id, 3, 1));
+    await full(await newSession());
+    expect(rows("sessions")).toBe(1);
+    expect(rows("attempts")).toBe(2);
+    expect(rows("seen")).toBe(2);
+    // A resend, and a newer snapshot that is no bigger, take no new room.
+    expect((await put(s.session_id, 1, 1)).status).toBe(200);
+    expect((await put(s.session_id, 1, 2)).status).toBe(200);
+    await full(await put(s.session_id, 1, 3, false, "Ym9keWJvZHk="));
+    expect((await pull(s)).items.map((i) => i.seq).sort()).toEqual([1, 2]);
+  });
+
+  it("counts the published answers too", async () => {
+    await restart(16);
+    const s = await createSession();
+    const reveal = (text: string) => call("POST", `/sessions/${s.session_id}/reveal`, { reveal_ciphertext: text }, s.teacher_token);
+    await full(await reveal("cmV2ZWFscmV2ZWFs"));
+    expect((await reveal("cmV2ZWFs")).status).toBe(200);
+    expect((await reveal("b3RoZXJz")).status).toBe(200);
+    await full(await put(s.session_id, 1, 1));
+  });
+
+  it("gets room back from ack, delete and expiry", async () => {
+    await restart(16);
+    const first = await createSession();
+    await put(first.session_id, 1, 1, true);
+    await full(await newSession());
+    await call("POST", `/sessions/${first.session_id}/ack`, { attempt_ids: [{ attempt_id: attempt(1), seq: 1 }] }, first.teacher_token);
+    const second = await createSession();
+    await full(await newSession());
+    await call("DELETE", `/sessions/${second.session_id}`, undefined, second.teacher_token);
+    await createSession();
+    await full(await newSession());
+    now += 25 * HOUR;
+    relay.sweep();
+    await createSession();
+    await createSession();
+  });
+
+  it("still counts what was stored before a restart", async () => {
+    const s = await createSession();
+    await put(s.session_id, 1, 1);
+    await restart(16);
+    await full(await newSession());
+    await full(await put(s.session_id, 2, 1));
+  });
+
+  it("logs the error name once a minute and nothing from the request", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      await restart(1);
+      await newSession();
+      await newSession();
+      expect(log.mock.calls).toEqual([["relay: request failed:", "storage_full"]]);
+      now += 61_000;
+      await newSession();
+      expect(log.mock.calls).toHaveLength(2);
+    } finally {
+      log.mockRestore();
+    }
+  });
+
+  it("reads the limit from the environment and refuses nonsense", () => {
+    expect(parseStoredBytes(undefined)).toBeUndefined();
+    expect(parseStoredBytes("")).toBeUndefined();
+    expect(parseStoredBytes("1048576")).toBe(1_048_576);
+    for (const bad of ["0", "-1", "1.5", "1GB", "abc"]) expect(() => parseStoredBytes(bad)).toThrow("RELAY_MAX_STORED_BYTES");
   });
 });

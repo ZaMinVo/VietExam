@@ -8,6 +8,7 @@ Máy chủ trung gian chỉ giữ bản mã (ADR 0002 §3). Chạy: `npm --works
 | `RELAY_DB` | `relay.sqlite` | Tệp dữ liệu tạm; không sao lưu. |
 | `PUBLIC_WEB_URL` | `http://localhost:4173` | `join_url_base` = giá trị này + `/s`. Link QR: `<join_url_base>/<session_id>#k=<khóa>`. |
 | `ALLOWED_ORIGINS` | (trống) | Origin được gọi chéo, so khớp chính xác, ngăn bằng dấu phẩy. App desktop: `app://vietexam`; app iOS: `capacitor://localhost` (mọi app Capacitor iOS dùng chung origin này). `null` và `*` bị bỏ qua. |
+| `RELAY_MAX_STORED_BYTES` | `1073741824` (1 GiB) | Tổng byte bản mã được giữ cùng lúc, xem "Hạn mức dung lượng". Giá trị không phải số nguyên dương thì relay không khởi động. |
 | `TRUST_PROXY` | (tắt) | `1` chỉ khi đứng sau đúng một reverse proxy có thêm `X-Forwarded-For`. |
 
 ## Phiên "chấm phiếu" (ADR 0006)
@@ -35,6 +36,18 @@ Lỗi (`{error}`), và điện thoại nên làm gì:
 | `409 session_closed` | giáo viên đã đóng hoặc quá `ends_at` | dừng, giữ phiếu |
 | `413 too_large` | thân quá 128 KB | nén ảnh nhỏ hơn rồi gửi lại |
 | `429 rate_limited` | quá tần suất, hoặc đủ 200 phiếu trong phiên | chờ rồi thử lại |
+
+### Phiếu không giải mã được
+
+Ai có link phiên đều gửi được phiếu (không cần token), và relay không đọc được nội dung. Vì vậy máy giáo viên **phải loại mọi bản không giải mã được** (sai khóa hoặc sai ngữ cảnh): không lưu, không tính điểm, báo số bản bị loại. Phiếu rác vẫn chiếm chỗ trong 200 phiếu của phiên kể cả sau khi ack; nếu đầy thì tạo phiên mới. Bản web chưa nối luồng nhận phiếu, nên đây là yêu cầu cho lúc nối.
+
+## Hạn mức dung lượng
+
+- Tính trên byte bản mã đang lưu của mọi phiên: đề, đáp án đã công bố, bài và phiếu. Ack, xóa phiên và hết hạn trả lại chỗ.
+- Vượt hạn mức: tạo phiên, gửi bài hoặc công bố đáp án nhận `507 {"error":"storage_full"}`, không lưu gì. Gửi lại bản đã nhận và ack vẫn chạy. Điện thoại giữ bài trong hàng đợi và thử lại.
+- Relay ghi `relay: request failed: storage_full` vào log, tối đa một lần mỗi phút.
+- Đĩa cần rộng hơn hạn mức (chỉ mục, WAL, trang trống SQLite giữ lại); nên chừa ít nhất gấp đôi.
+- Hạn mức giữ cho đĩa không đầy, không chặn được việc kẻ xấu chiếm hết hạn mức để phiên khác bị từ chối.
 
 ## Giới hạn chung
 
