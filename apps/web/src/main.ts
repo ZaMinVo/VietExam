@@ -1,6 +1,7 @@
 import { StrictMode, Suspense, createElement as h, lazy } from "react";
 import { createRoot } from "react-dom/client";
 import "./styles.css";
+import { isScannerLocation } from "./scanner/relayScannerClient";
 import { isStudentLocation } from "./student/relayClient";
 
 const rootEl = document.getElementById("root");
@@ -8,9 +9,13 @@ if (!rootEl) {
   throw new Error("Không tìm thấy phần tử #root trong index.html.");
 }
 
-const isStudent = isStudentLocation(window.location.pathname, window.location.search);
+const isScanner = isScannerLocation(window.location.pathname);
+const isStudent = !isScanner && isStudentLocation(window.location.pathname, window.location.search);
 
-// Tách dynamic import để màn học sinh không tải Ant Design (antd chỉ nằm trong chunk giáo viên).
+// Tách dynamic import để màn học sinh và màn chụp phiếu không tải Ant Design (antd chỉ nằm trong chunk giáo viên).
+const ScannerApp = lazy(() =>
+  import("./scanner/ScannerApp").then((mod) => ({ default: mod.ScannerApp })),
+);
 const StudentApp = lazy(() =>
   import("./student/StudentApp").then((mod) => ({ default: mod.StudentApp })),
 );
@@ -28,7 +33,11 @@ createRoot(rootEl).render(
   h(
     StrictMode,
     null,
-    h(Suspense, { fallback: loadingFallback }, h(isStudent ? StudentApp : TeacherApp, null)),
+    h(
+      Suspense,
+      { fallback: loadingFallback },
+      h(isScanner ? ScannerApp : isStudent ? StudentApp : TeacherApp, null),
+    ),
   ),
 );
 

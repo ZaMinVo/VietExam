@@ -125,6 +125,7 @@ export function TeacherApp() {
   const omrCacheRef = useRef<Map<string, ScannedItem[]>>(new Map());
   const omrQueueRef = useRef<Map<string, Promise<void>>>(new Map());
   const omrEpochRef = useRef(0);
+  const omrSaveOkRef = useRef<Map<string, boolean>>(new Map());
   const deletedBanksRef = useRef<Set<string>>(new Set());
   const [globalError, setGlobalError] = useState<string | null>(null);
 
@@ -364,10 +365,20 @@ export function TeacherApp() {
       const prevWrite = omrQueueRef.current.get(targetBankId) ?? Promise.resolve();
       const queued = prevWrite
         .then(async () => {
-          if (deletedBanksRef.current.has(targetBankId)) return;
-          if (writeEpoch !== omrEpochRef.current) return;
+          if (deletedBanksRef.current.has(targetBankId)) {
+            omrSaveOkRef.current.set(targetBankId, false);
+            return;
+          }
+          if (writeEpoch !== omrEpochRef.current) {
+            omrSaveOkRef.current.set(targetBankId, false);
+            return;
+          }
           const saved = await saveOmrScans(next, targetBankId);
-          if (writeEpoch !== omrEpochRef.current) return;
+          if (writeEpoch !== omrEpochRef.current) {
+            omrSaveOkRef.current.set(targetBankId, false);
+            return;
+          }
+          omrSaveOkRef.current.set(targetBankId, saved);
           if (!saved) {
             deletedBanksRef.current.add(targetBankId);
             omrCacheRef.current.delete(targetBankId);
@@ -378,6 +389,7 @@ export function TeacherApp() {
           }
         })
         .catch(() => {
+          omrSaveOkRef.current.set(targetBankId, false);
           // Giữ trạng thái trên bộ nhớ nếu trình duyệt từ chối ghi IndexedDB.
         });
       omrQueueRef.current.set(targetBankId, queued);
@@ -385,6 +397,12 @@ export function TeacherApp() {
     },
     [],
   );
+
+  const waitForOmrSave = useCallback(async (targetBankId: string): Promise<boolean> => {
+    const pending = omrQueueRef.current.get(targetBankId);
+    if (pending) await pending;
+    return !deletedBanksRef.current.has(targetBankId) && omrSaveOkRef.current.get(targetBankId) !== false;
+  }, []);
 
   const isOmrBankDeleted = useCallback((bankId: string) => deletedBanksRef.current.has(bankId), []);
 
@@ -1110,6 +1128,7 @@ export function TeacherApp() {
                 items: omrItems,
                 onItemsChange: handleOmrItemsChange,
                 getOmrEpoch,
+                onWaitForSave: waitForOmrSave,
                 isBankDeleted: isOmrBankDeleted,
                 rosterText: omrRosterText,
                 onRosterTextChange: handleOmrRosterChange,

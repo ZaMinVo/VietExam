@@ -143,7 +143,8 @@ export function MixView(props: MixViewProps) {
         `Đã tạo và lưu ${mixed.variants.length} mã đề tất định với mã trộn "${props.config.seed}".`,
       );
     } catch (err) {
-      const detail = err instanceof Error && err.message ? `: ${err.message}` : "";
+      const cleaned = err instanceof Error ? err.message.trim().replace(/\.+$/, "") : "";
+      const detail = cleaned ? `: ${cleaned}` : "";
       setMixError(`Đã trộn đề nhưng lưu vào kho thất bại${detail}. Vui lòng thử lại.`);
     } finally {
       savingRef.current = false;

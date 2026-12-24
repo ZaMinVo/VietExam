@@ -49,7 +49,7 @@ function authHeaders(teacherToken: string, json = false): Record<string, string>
 
 export async function createLiveSession(
   relayBase: string,
-  body: { exam_ciphertext: string; ends_at: string },
+  body: { exam_ciphertext: string; ends_at: string; kind?: "quiz" | "scan" },
 ): Promise<CreateSessionResponse> {
   const res = await fetch(buildUrl(relayBase, "/sessions"), {
     method: "POST",

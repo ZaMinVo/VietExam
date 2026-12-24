@@ -14,13 +14,14 @@ import {
 } from "./omrClient";
 import { answerNeedsReview, ScanReviewModal } from "./ScanReviewModal";
 import { SheetPrintModal } from "./SheetPrintModal";
+import { PhoneScanPanel } from "./PhoneScanPanel";
 
 export type ScanItemStatus = "confirmed" | "needs_review" | "error";
 
 export interface ScannedItem {
   id: string;
   fileName: string;
-  source: "file" | "camera";
+  source: "file" | "camera" | "phone";
   scannedAt?: string;
   status: ScanItemStatus;
   elapsedMs: number;
@@ -48,6 +49,7 @@ export interface ScanViewProps {
     expectedEpoch?: number,
   ) => boolean;
   getOmrEpoch?: () => number;
+  onWaitForSave?: (bankId: string) => Promise<boolean>;
   isBankDeleted?: (bankId: string) => boolean;
   rosterText: string;
   onRosterTextChange: (text: string) => void;
@@ -466,7 +468,7 @@ export function ScanView(props: ScanViewProps) {
     async (
       targetBankId: string,
       fileName: string,
-      source: "file" | "camera",
+      source: "file" | "camera" | "phone",
       image: { width: number; height: number; data: Uint8ClampedArray | Uint8Array },
       thumbnailUrl: string,
       jobEpoch?: number,
@@ -1266,6 +1268,16 @@ export function ScanView(props: ScanViewProps) {
           ),
         ),
       ),
+
+      h(PhoneScanPanel, {
+        bankId: props.bankId,
+        examTitle: effectiveExamId ? examsById.get(effectiveExamId)?.title : undefined,
+        isBankDeleted: props.isBankDeleted,
+        onWaitForSave: props.onWaitForSave,
+        onReceiveSheet: async (targetBankId, fileName, image, thumbnailUrl) => {
+          await appendReadResult(targetBankId, fileName, "phone", image, thumbnailUrl);
+        },
+      }),
     ),
 
     h(

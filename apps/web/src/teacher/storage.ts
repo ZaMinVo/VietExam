@@ -484,9 +484,18 @@ export async function loadOmrExamId(bankId: string = DEFAULT_BANK_ID): Promise<s
 export async function saveExam(exam: StoredExam): Promise<void> {
   const db = await getDb();
   const tx = db.transaction(["banks", "exams"], "readwrite");
-  if (!(await tx.objectStore("banks").getKey(exam.bank_id))) throw new Error("Không tìm thấy kho câu hỏi.");
-  await tx.objectStore("exams").put(exam);
-  await tx.done;
+  try {
+    if (!(await tx.objectStore("banks").getKey(exam.bank_id))) {
+      throw new Error("Không tìm thấy kho câu hỏi.");
+    }
+    await tx.objectStore("exams").put(exam);
+    await tx.done;
+  } catch (err) {
+    tx.done.catch(() => {
+      // Avoid unhandled AbortError when an aborted transaction rejects both the request and tx.done.
+    });
+    throw err;
+  }
 }
 
 /** Newest first. */
