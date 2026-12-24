@@ -1508,6 +1508,8 @@ export function ScanView(props: ScanViewProps) {
       validVariantCodes,
       ambiguousVariantCodes,
       expectedStudentCodes,
+      gradingExamTitle: effectiveExamId ? examsById.get(effectiveExamId)?.title : undefined,
+      examSwitched: Boolean(activeReview?.needsManualReconfirm),
       onCancel: () => setReviewId(null),
       onConfirm: (confirmed) => {
         if (activeReview) handleConfirmReview(activeReview.id, confirmed);

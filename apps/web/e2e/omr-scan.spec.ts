@@ -1699,3 +1699,63 @@ test("ADR 0008 r6-3: phiếu cũ __current__ không bao giờ tự duyệt khi �
   await expect(row).toContainText(/Phiếu cũ chưa gắn đề/i);
   await expect(page.getByTestId("omr-send-to-report-btn")).toBeDisabled();
 });
+
+test("ScanReviewModal: hiện tên đề đang chấm, cảnh báo khi đề đã đổi và không cảnh báo ở ca thường", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Nhập dữ liệu mẫu" }).click();
+  await expect(page.getByText(/Đã nạp.*câu/)).toBeVisible();
+
+  // Trộn đề A
+  await page.getByRole("button", { name: /Trộn đề:/ }).click();
+  await page.locator("#mix-seed").fill("modal-exam-A");
+  await page.getByRole("button", { name: "Trộn đề thử" }).click();
+  await expect(page.getByText(/Đã tạo và lưu.*modal-exam-A/)).toBeVisible();
+  const examA = await getStoredExamKey(page, "modal-exam-A", "101");
+
+  // Quét phiếu đề A (ca thường)
+  await page.getByRole("button", { name: /Cho thi:/ }).click();
+  await page.getByRole("button", { name: "Chấm phiếu" }).click();
+  await page.getByTestId("omr-open-print-btn").click();
+  const svgMarkup = await page.getByTestId("omr-sheet-preview").innerHTML();
+  await page.getByRole("dialog").locator(".ant-modal-footer").getByRole("button", { name: "Đóng" }).click();
+
+  const pA = await renderSheetSvgToPng(page, svgMarkup, bubbleCoords(10, "000100", "101", examA.key));
+  await page.getByTestId("omr-file-input").setInputFiles({ name: "phieu-A.png", mimeType: "image/png", buffer: pA });
+  const rowA = page.locator("li", { hasText: "phieu-A.png" });
+  await expect(rowA.getByText("Đã xác nhận")).toBeVisible();
+
+  // Mở hộp xác nhận ở ca thường → hiện tên đề A + mã đề 101, không cảnh báo đề đã đổi
+  await rowA.getByRole("button", { name: "Xem lại" }).click();
+  const normalDialog = page.getByRole("dialog");
+  await expect(normalDialog.getByTestId("omr-review-grading-exam")).toContainText("modal-exam-A");
+  await expect(normalDialog.getByTestId("omr-review-grading-exam")).toContainText("101");
+  await expect(normalDialog.getByTestId("omr-review-exam-warning")).toBeHidden();
+  await normalDialog.getByRole("button", { name: "Hủy" }).click();
+  await expect(normalDialog).toBeHidden();
+
+  // Trộn thêm đề B và đổi sang đề B
+  await page.getByRole("button", { name: /Trộn đề:/ }).click();
+  await page.locator("#mix-seed").fill("modal-exam-B");
+  await page.getByRole("button", { name: "Trộn đề thử" }).click();
+  await expect(page.getByText(/Đã tạo và lưu.*modal-exam-B/)).toBeVisible();
+
+  await page.getByRole("button", { name: /Cho thi:/ }).click();
+  await page.getByRole("button", { name: "Chấm phiếu" }).click();
+  await page.getByTestId("omr-exam-select").locator(".ant-select").click();
+  await page.locator(".ant-select-item-option", { hasText: "modal-exam-B" }).click();
+  const switchDialog = page.getByRole("dialog", { name: "Đổi đề chấm phiếu" });
+  await expect(switchDialog).toBeVisible();
+  await switchDialog.getByRole("button", { name: "Đổi đề & xác nhận lại" }).click();
+  await expect(switchDialog).toBeHidden();
+  await expect(rowA).toContainText(/Đề đã đổi — cần xác nhận lại/i);
+
+  // Mở hộp xác nhận phiếu A khi đang chọn đề B → hiện tên đề B và cảnh báo rõ
+  await rowA.getByRole("button", { name: "Xác nhận" }).click();
+  const warnDialog = page.getByRole("dialog");
+  await expect(warnDialog.getByTestId("omr-review-grading-exam")).toContainText("modal-exam-B");
+  await expect(warnDialog.getByTestId("omr-review-grading-exam")).toContainText("101");
+  await expect(warnDialog.getByTestId("omr-review-exam-warning")).toBeVisible();
+  await expect(warnDialog.getByTestId("omr-review-exam-warning")).toContainText("modal-exam-B");
+  await expect(warnDialog.getByTestId("omr-review-exam-warning")).toContainText(/Đề đã đổi/i);
+});
+

@@ -13,6 +13,8 @@ export interface ScanReviewModalProps {
   validVariantCodes: string[];
   ambiguousVariantCodes?: string[];
   expectedStudentCodes: string[] | null;
+  gradingExamTitle?: string;
+  examSwitched?: boolean;
   onCancel: () => void;
   onConfirm: (confirmed: ConfirmedSheet) => void;
 }
@@ -100,6 +102,28 @@ export function ScanReviewModal(props: ScanReviewModalProps) {
   }, [props.expectedStudentCodes, normalizedSbd, sbdValid]);
 
   const canConfirm = Boolean(sheet) && sbdValid && variantValid && variantKnown && unresolvedCount === 0;
+  const trimmedVariant = variantCode.trim();
+  const variantNotInSelectedExam = Boolean(
+    props.gradingExamTitle &&
+      variantValid &&
+      !variantAmbiguous &&
+      props.validVariantCodes.length > 0 &&
+      !props.validVariantCodes.includes(trimmedVariant),
+  );
+  const examWarningText = (() => {
+    const parts: string[] = [];
+    if (props.examSwitched) {
+      parts.push(
+        `Đề đã đổi — phiếu này cần xác nhận lại. Nếu bấm xác nhận, phiếu sẽ được chấm theo đề đang chọn: "${props.gradingExamTitle ?? "Chưa chọn đề"}".`,
+      );
+    }
+    if (variantNotInSelectedExam) {
+      parts.push(
+        `Mã đề ${trimmedVariant} trên phiếu không thuộc đề đang chọn "${props.gradingExamTitle}". Vui lòng kiểm tra lại đề chấm hoặc mã đề trước khi xác nhận.`,
+      );
+    }
+    return parts.join(" ");
+  })();
 
   const pickAnswer = (idx: number, value: AnswerLabel | null) => {
     setAnswers((prev) => {
@@ -163,6 +187,28 @@ export function ScanReviewModal(props: ScanReviewModalProps) {
       : h(
           Space,
           { direction: "vertical", size: 14, style: { width: "100%" } },
+          props.gradingExamTitle
+            ? h(
+                "div",
+                { "data-testid": "omr-review-grading-exam" },
+                h(Alert, {
+                  type: "info",
+                  showIcon: true,
+                  title: `Đang chấm theo đề: ${props.gradingExamTitle} · Mã đề: ${trimmedVariant || "—"}`,
+                }),
+              )
+            : null,
+          examWarningText
+            ? h(
+                "div",
+                { "data-testid": "omr-review-exam-warning" },
+                h(Alert, {
+                  type: "warning",
+                  showIcon: true,
+                  title: examWarningText,
+                }),
+              )
+            : null,
           sheet.blocked
             ? h(Alert, {
                 type: "warning",
