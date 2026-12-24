@@ -279,11 +279,10 @@ test("r15 (c): sửa/xóa tay liên tiếp trong lúc nhận 3 phiếu điện t
         );
         if (!row) break;
         const btn = Array.from(row.querySelectorAll("button")).find((b) => b.innerText.trim() === "Xóa");
-        if (btn) {
-          btn.click();
-          count += 1;
-        }
-        await new Promise((r) => setTimeout(r, 15));
+        if (!btn) break;
+        btn.click();
+        count += 1;
+        while (row.isConnected) await new Promise((r) => setTimeout(r, 5));
       }
       return count;
     });
