@@ -74,7 +74,7 @@ test("kho vừa xóa vẫn hiện danh sách đề đã tạo", async ({ page })
   await nav(page, /^Tải đề lên/);
   await nav(page, /^Kho câu hỏi/);
   await page.getByRole("button", { name: "Xóa kho", exact: true }).click();
-  await page.getByRole("button", { name: "Xác nhận xóa hết" }).click();
+  await page.getByRole("button", { name: "Xác nhận xóa câu của kho này" }).click();
 
   await nav(page, /^Trộn đề/);
   await expect(page.getByText("Chưa có câu hỏi để trộn")).toBeVisible();

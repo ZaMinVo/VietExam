@@ -74,7 +74,7 @@ test("'Xóa kho' chỉ xóa câu của kho đang chọn; kho khác và đề gi�
   await selectBank(page, "Toán");
   await openBankTab(page);
   await page.getByRole("button", { name: "Xóa kho", exact: true }).click();
-  await page.getByRole("button", { name: "Xác nhận xóa hết" }).click();
+  await page.getByRole("button", { name: "Xác nhận xóa câu của kho này" }).click();
   await expect(page.getByText(/Chưa có câu hỏi nào/)).toBeVisible();
 
   await expect.poll(() => countByBank(page, "bank_questions")).toHaveLength(1);

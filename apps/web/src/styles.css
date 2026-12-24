@@ -2109,3 +2109,347 @@ details[open] > .details-summary::before {
     padding: 0;
   }
 }
+
+/* Chấm phiếu OMR (S1 + S3) */
+.ve-omr-root {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ve-omr-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+
+.ve-omr-header-text {
+  flex: 1 1 320px;
+  min-width: 0;
+}
+
+.ve-omr-inputs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.ve-omr-hint {
+  margin: 0;
+  font-size: 13px;
+  color: var(--text-muted, #526071);
+}
+
+.ve-omr-hint.is-warn {
+  color: #b45309;
+  font-weight: 500;
+}
+
+.ve-omr-hint.is-ok {
+  color: #15803d;
+  font-weight: 500;
+}
+
+.ve-omr-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+  font-size: 14px;
+}
+
+.ve-omr-camera-box {
+  position: relative;
+  border-radius: 8px;
+  overflow: hidden;
+  background: #111827;
+  aspect-ratio: 4 / 3;
+  max-height: 320px;
+  width: 100%;
+}
+
+.ve-omr-video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.ve-omr-camera-status {
+  position: absolute;
+  inset: auto 8px 8px 8px;
+  background: rgba(17, 24, 39, 0.85);
+  color: #fff;
+  padding: 8px 12px;
+  border-radius: 6px;
+  font-size: 13px;
+}
+
+.ve-omr-empty {
+  padding: 20px 12px;
+  text-align: center;
+  color: var(--text-muted, #526071);
+}
+
+.ve-omr-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ve-omr-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--border, #dfdcd3);
+  border-radius: 8px;
+  background: #fff;
+}
+
+.ve-omr-item.is-needs_review {
+  border-color: #f59e0b;
+  background: #fffbeb;
+}
+
+.ve-omr-item.is-error {
+  border-color: #ef4444;
+  background: #fef2f2;
+}
+
+.ve-omr-item-main {
+  min-width: 0;
+  flex: 1 1 260px;
+}
+
+.ve-omr-item-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.ve-omr-elapsed {
+  font-size: 12px;
+  color: var(--text-muted, #526071);
+}
+
+.ve-omr-meta,
+.ve-omr-error-msg {
+  margin: 4px 0 0 0;
+  font-size: 13px;
+  color: var(--text-muted, #526071);
+}
+
+.ve-omr-error-msg {
+  color: #b91c1c;
+}
+
+.ve-omr-footer-bar {
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border, #dfdcd3);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.ve-omr-print-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.ve-omr-sheet-preview {
+  display: flex;
+  justify-content: center;
+  padding: 12px;
+  background: #f3f4f6;
+  border-radius: 8px;
+  max-height: 460px;
+  overflow: auto;
+}
+
+.ve-omr-sheet-preview svg {
+  width: 100%;
+  max-width: 340px;
+  height: auto;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12);
+}
+
+.ve-omr-review-top {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 220px;
+  gap: 16px;
+  align-items: start;
+}
+
+.ve-omr-review-codes {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.ve-omr-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.ve-omr-review-thumb {
+  width: 100%;
+  max-width: 280px;
+  border-radius: 6px;
+  border: 1px solid var(--border, #dfdcd3);
+  background: #fff;
+}
+
+.ve-omr-subtitle {
+  margin: 0 0 8px 0;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.ve-omr-uncertain-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ve-omr-uncertain-row {
+  border: 1px solid #f59e0b;
+  background: #fffbeb;
+  border-radius: 8px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ve-omr-uncertain-row.is-settled {
+  border-color: #86efac;
+  background: #f0fdf4;
+}
+
+.ve-omr-uncertain-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ve-omr-fill-bars {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  font-size: 12px;
+}
+
+.ve-omr-fill-bar-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ve-omr-fill-track {
+  height: 6px;
+  border-radius: 999px;
+  background: #e5e7eb;
+  overflow: hidden;
+}
+
+.ve-omr-fill-value {
+  height: 100%;
+  background: #1d4e6f;
+}
+
+.ve-omr-choice-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.ve-omr-dup-option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 0;
+}
+
+.ve-omr-dup-thumb {
+  width: 56px;
+  height: 78px;
+  object-fit: cover;
+  border: 1px solid var(--border, #dfdcd3);
+  border-radius: 4px;
+  background: #fff;
+  flex-shrink: 0;
+}
+
+.ve-omr-dup-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 13px;
+}
+
+.ve-omr-answer-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(64px, 1fr));
+  gap: 6px;
+}
+
+.ve-omr-answer-cell {
+  border: 1px solid var(--border, #dfdcd3);
+  border-radius: 6px;
+  padding: 6px 8px;
+  display: flex;
+  justify-content: space-between;
+  font-size: 13px;
+  background: #fff;
+}
+
+.ve-omr-answer-cell.is-uncertain {
+  border-color: #f59e0b;
+  background: #fef3c7;
+}
+
+.ve-omr-q-num {
+  color: var(--text-muted, #526071);
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+@media (max-width: 768px) {
+  .ve-omr-inputs {
+    grid-template-columns: 1fr;
+  }
+
+  .ve-omr-review-top {
+    grid-template-columns: 1fr;
+  }
+
+  .ve-omr-review-thumb {
+    max-width: 100%;
+  }
+}

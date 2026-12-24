@@ -1,4 +1,4 @@
-import { Suspense, createElement as h, lazy, useCallback, useEffect, useMemo, useState } from "react";
+import { Suspense, createElement as h, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Alert, Button, ConfigProvider, Drawer, Grid, Layout, Menu } from "antd";
 import type { MenuProps } from "antd";
 import viVN from "antd/locale/vi_VN";
@@ -26,6 +26,9 @@ import {
   loadLastImportMeta,
   loadLiveSessions,
   loadMixConfig,
+  loadOmrExamId,
+  loadOmrRoster,
+  loadOmrScans,
   loadWarnings,
   mergeMedia,
   replaceMedia,
@@ -35,6 +38,9 @@ import {
   saveExam,
   saveLastImportMeta,
   saveMixConfig,
+  saveOmrExamId,
+  saveOmrRoster,
+  saveOmrScans,
   saveQuestion,
   saveQuestions,
   updateBank,
@@ -51,6 +57,10 @@ import { BankSwitcherBar } from "./bank/BankSwitcherBar";
 const BackupModal = lazy(() =>
   import("./bank/BackupModal").then((mod) => ({ default: mod.BackupModal })),
 );
+const ScanView = lazy(() =>
+  import("./omr/ScanView").then((mod) => ({ default: mod.ScanView })),
+);
+import type { ScannedItem } from "./omr/ScanView";
 import { BankView } from "./components/BankView";
 import { DuplicatesView } from "./components/DuplicatesView";
 import { ImportView } from "./components/ImportView";
@@ -61,7 +71,7 @@ import { ReportView, type PaperImport } from "./report/ReportView";
 import { renderIcon, type IconName } from "./icons";
 import { vietExamTheme } from "./theme";
 
-type TabId = "import" | "warnings" | "bank" | "duplicates" | "mix" | "live" | "report";
+type TabId = "import" | "warnings" | "bank" | "duplicates" | "mix" | "live" | "scan" | "report";
 
 const DEFAULT_MIX_CONFIG: MixConfig = {
   variant_count: 2,
@@ -106,7 +116,18 @@ export function TeacherApp() {
   const [mixConfig, setMixConfig] = useState<MixConfig>(DEFAULT_MIX_CONFIG);
   const [matrixDraw, setMatrixDraw] = useState<MatrixDraw | null>(null);
   const [paperImport, setPaperImport] = useState<PaperImport | null>(null);
+  const [omrItems, setOmrItems] = useState<ScannedItem[]>([]);
+  const [omrRosterText, setOmrRosterText] = useState("");
+  const [omrExamId, setOmrExamId] = useState("");
+  const activeBankIdRef = useRef(activeBankId);
+  const omrCacheRef = useRef<Map<string, ScannedItem[]>>(new Map());
+  const omrQueueRef = useRef<Map<string, Promise<void>>>(new Map());
+  const deletedBanksRef = useRef<Set<string>>(new Set());
   const [globalError, setGlobalError] = useState<string | null>(null);
+
+  useEffect(() => {
+    activeBankIdRef.current = activeBankId;
+  }, [activeBankId]);
   const [oldSessionCount, setOldSessionCount] = useState(0);
   const [liveSessionCount, setLiveSessionCount] = useState(0);
   const [isOnline, setIsOnline] = useState<boolean>(() =>
@@ -128,20 +149,39 @@ export function TeacherApp() {
   }, []);
 
   const loadBankData = useCallback(async (bankId: string) => {
-    const [loadedQuestions, loadedWarnings, loadedDecisions, loadedMeta, loadedConfig, loadedExams] =
-      await Promise.all([
-        loadAllQuestions(bankId),
-        loadWarnings(bankId),
-        loadDuplicateDecisions(bankId),
-        loadLastImportMeta(bankId),
-        loadMixConfig(bankId),
-        loadExams(bankId),
-      ]);
+    const [
+      loadedQuestions,
+      loadedWarnings,
+      loadedDecisions,
+      loadedMeta,
+      loadedConfig,
+      loadedExams,
+      loadedOmrScans,
+      loadedOmrRoster,
+      loadedOmrExamId,
+    ] = await Promise.all([
+      loadAllQuestions(bankId),
+      loadWarnings(bankId),
+      loadDuplicateDecisions(bankId),
+      loadLastImportMeta(bankId),
+      loadMixConfig(bankId),
+      loadExams(bankId),
+      loadOmrScans<ScannedItem>(bankId),
+      loadOmrRoster(bankId),
+      loadOmrExamId(bankId),
+    ]);
+    // Đọc từ bộ nhớ đệm nếu có đợt quét nền đang ghi dở cho kho này.
+    const resolvedScans = omrCacheRef.current.get(bankId) ?? loadedOmrScans;
+    omrCacheRef.current.set(bankId, resolvedScans);
+    if (activeBankIdRef.current !== bankId) return;
     setQuestions(loadedQuestions);
     setWarnings(loadedWarnings);
     setDuplicateDecisions(loadedDecisions);
     setLastImport(loadedMeta);
     setExams(loadedExams);
+    setOmrItems(resolvedScans);
+    setOmrRosterText(loadedOmrRoster);
+    setOmrExamId(loadedOmrExamId);
     setMixResult(null);
     setPaperImport(null);
     if (loadedConfig) {
@@ -200,6 +240,7 @@ export function TeacherApp() {
 
   const handleSelectBank = useCallback(
     (bankId: string) => {
+      activeBankIdRef.current = bankId;
       setActiveBankId(bankId);
       try {
         window.localStorage.setItem(ACTIVE_BANK_STORAGE_KEY, bankId);
@@ -233,6 +274,9 @@ export function TeacherApp() {
 
   const handleDeleteBank = useCallback(
     async (bankId: string) => {
+      deletedBanksRef.current.add(bankId);
+      omrCacheRef.current.delete(bankId);
+      omrQueueRef.current.delete(bankId);
       await deleteBank(bankId);
       const loaded = (await listBanks()).filter((b) => !b.archived);
       setBanks(loaded);
@@ -242,6 +286,8 @@ export function TeacherApp() {
   );
 
   const handleRestored = useCallback(async () => {
+    omrCacheRef.current.clear();
+    omrQueueRef.current.clear();
     const [loadedBanks, loadedMedia] = await Promise.all([listBanks(), loadAllMedia()]);
     const visibleBanks = loadedBanks.filter((b) => !b.archived);
     setBanks(visibleBanks);
@@ -275,6 +321,52 @@ export function TeacherApp() {
       // Bỏ qua nếu localStorage bị chặn.
     }
   }, []);
+
+  const handleOmrItemsChange = useCallback(
+    (targetBankId: string, updater: ScannedItem[] | ((prev: ScannedItem[]) => ScannedItem[])): boolean => {
+      if (deletedBanksRef.current.has(targetBankId)) return false;
+      const current = omrCacheRef.current.get(targetBankId) ?? [];
+      const next = typeof updater === "function" ? updater(current) : updater;
+      omrCacheRef.current.set(targetBankId, next);
+      if (targetBankId === activeBankIdRef.current) {
+        setOmrItems(next);
+      }
+      const prevWrite = omrQueueRef.current.get(targetBankId) ?? Promise.resolve();
+      const queued = prevWrite
+        .then(async () => {
+          if (deletedBanksRef.current.has(targetBankId)) return;
+          const saved = await saveOmrScans(next, targetBankId);
+          if (!saved) {
+            deletedBanksRef.current.add(targetBankId);
+            omrCacheRef.current.delete(targetBankId);
+          }
+        })
+        .catch(() => {
+          // Giữ trạng thái trên bộ nhớ nếu trình duyệt từ chối ghi IndexedDB.
+        });
+      omrQueueRef.current.set(targetBankId, queued);
+      return true;
+    },
+    [],
+  );
+
+  const isOmrBankDeleted = useCallback((bankId: string) => deletedBanksRef.current.has(bankId), []);
+
+  const handleOmrRosterChange = useCallback(
+    (text: string) => {
+      setOmrRosterText(text);
+      void saveOmrRoster(text, activeBankIdRef.current).catch(() => {});
+    },
+    [],
+  );
+
+  const handleOmrExamIdChange = useCallback(
+    (examId: string) => {
+      setOmrExamId(examId);
+      void saveOmrExamId(examId, activeBankIdRef.current).catch(() => {});
+    },
+    [],
+  );
 
   const persistMixConfig = useCallback(
     (next: MixConfig) => {
@@ -458,6 +550,7 @@ export function TeacherApp() {
     { id: "duplicates", label: "Câu bị trùng", group: "author" },
     { id: "mix", label: "Trộn đề", group: "run" },
     { id: "live", label: "Cho thi", group: "run" },
+    { id: "scan", label: "Chấm phiếu", group: "run" },
     { id: "report", label: "Xem báo cáo", group: "run" },
   ];
 
@@ -468,7 +561,7 @@ export function TeacherApp() {
 
   const currentStepIndex = useMemo(() => {
     if (activeTab === "mix") return 1;
-    if (activeTab === "live") return 2;
+    if (activeTab === "live" || activeTab === "scan") return 2;
     if (activeTab === "report") return 3;
     return 0;
   }, [activeTab]);
@@ -571,6 +664,7 @@ export function TeacherApp() {
   // Sub-nav trên header CHỈ hiện mục của bước đang mở (không lặp lại 4 bước quy trình).
   const activeStepNavItems = useMemo(() => {
     if (currentStepIndex === 0) return navItems.filter((item) => item.group === "author");
+    if (currentStepIndex === 2) return navItems.filter((item) => item.id === "live" || item.id === "scan");
     return navItems.filter((item) => item.id === activeTab);
   }, [activeTab, currentStepIndex, navItems]);
 
@@ -906,10 +1000,35 @@ export function TeacherApp() {
               onGoToImport: () => handleSelectTab("import"),
             })
           : null,
+        activeTab === "scan"
+          ? h(
+              Suspense,
+              { fallback: h("p", { role: "status", style: { padding: "16px 0" } }, "Đang tải màn hình chấm phiếu…") },
+              h(ScanView, {
+                bankId: activeBankId,
+                questions,
+                exams,
+                items: omrItems,
+                onItemsChange: handleOmrItemsChange,
+                isBankDeleted: isOmrBankDeleted,
+                rosterText: omrRosterText,
+                onRosterTextChange: handleOmrRosterChange,
+                selectedExamId: omrExamId,
+                onSelectedExamIdChange: handleOmrExamIdChange,
+                existingPaperImport: paperImport,
+                onApplyPaperImport: (next: PaperImport) => {
+                  setPaperImport(next);
+                  handleSelectTab("report");
+                },
+                onGoToImport: () => handleSelectTab("import"),
+              }),
+            )
+          : null,
         activeTab === "report"
           ? h(ReportView, {
               questions,
               mixResult,
+              exams,
               paperImport,
               onPaperImportChange: setPaperImport,
               onGoToImport: () => handleSelectTab("import"),

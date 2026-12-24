@@ -115,7 +115,7 @@ test("báo cáo: tệp bài giấy bị từ chối phải nói rõ là không t
   await expect(empty).not.toContainText("Hãy chọn tệp CSV");
 });
 
-test("báo cáo bài giấy còn nguyên sau khi đổi tab, và bị bỏ khi kho đề đổi", async ({ page }) => {
+test("báo cáo bài giấy còn nguyên sau khi đổi tab và sau khi trộn đề mới (giữ ảnh chụp đáp án lúc nhập)", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: "Nhập dữ liệu mẫu" }).click();
   await expect(page.getByText(/Đã nhập \d+ câu/)).toBeVisible();
@@ -126,6 +126,7 @@ test("báo cáo bài giấy còn nguyên sau khi đổi tab, và bị bỏ khi k
     paperCsv("lop.csv", [["student_code", "variant_code", ...cols].join(","), ["HS-01", "101", ...cols.map(() => "A")].join(",")]),
   );
   await expect(page.getByTestId("report-output")).toBeVisible();
+  const scoreBefore = await page.getByTestId("report-attempts-table").locator("tbody tr", { hasText: "HS-01" }).locator("td").nth(2).innerText();
 
   await page.getByRole("navigation", { name: "Quy trình làm việc" }).getByRole("button", { name: /^Tải đề lên/ }).click();
   await expect(page.getByRole("heading", { name: "Kho câu hỏi" })).toBeVisible();
@@ -133,11 +134,13 @@ test("báo cáo bài giấy còn nguyên sau khi đổi tab, và bị bỏ khi k
   await expect(page.getByTestId("report-attempts-table")).toContainText("HS-01");
   await expect(page.getByTestId("paper-warnings-card")).toBeVisible();
 
-  // Trộn đề đổi thứ tự câu: kết quả chấm cũ không còn đúng nên phải nhập lại tệp.
+  // ADR 0008: bài giấy mang theo ảnh chụp đáp án lúc nhập, nên trộn đề mới không làm mất báo cáo hay đổi điểm.
   await page.getByRole("navigation", { name: "Quy trình làm việc" }).getByRole("button", { name: /^Trộn đề/ }).click();
   await page.getByRole("button", { name: "Trộn đề thử" }).click();
   await expect(page.getByTestId("mix-result")).toBeVisible();
   await page.getByRole("navigation", { name: "Quy trình làm việc" }).getByRole("button", { name: /^Xem báo cáo/ }).click();
-  await expect(page.getByRole("button", { name: "Nhập CSV bài giấy" })).toBeVisible();
-  await expect(page.getByTestId("report-output")).toHaveCount(0);
+  await expect(page.getByTestId("report-output")).toBeVisible();
+  await expect(page.getByTestId("report-attempts-table")).toContainText("HS-01");
+  const scoreAfter = await page.getByTestId("report-attempts-table").locator("tbody tr", { hasText: "HS-01" }).locator("td").nth(2).innerText();
+  expect(scoreAfter).toBe(scoreBefore);
 });

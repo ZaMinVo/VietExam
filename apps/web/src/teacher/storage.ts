@@ -254,6 +254,9 @@ export async function deleteBank(bankId: string): Promise<void> {
   for (const name of ["lastImport", "duplicateDecisions", "mixConfig"] as BankMetaName[]) {
     await mStore.delete(metaKey(bankId, name));
   }
+  await mStore.delete(`${bankId}/omrScans`);
+  await mStore.delete(`${bankId}/omrRoster`);
+  await mStore.delete(`${bankId}/omrExamId`);
   await tx.done;
 }
 
@@ -407,6 +410,46 @@ export async function saveMixConfig(config: MixConfig, bankId: string = DEFAULT_
 
 export async function loadMixConfig(bankId: string = DEFAULT_BANK_ID): Promise<MixConfig | null> {
   return (await loadMeta<MixConfig>(bankId, "mixConfig")) ?? null;
+}
+
+export async function saveOmrScans(scans: unknown[], bankId: string = DEFAULT_BANK_ID): Promise<boolean> {
+  const db = await getDb();
+  const tx = db.transaction(["banks", "meta"], "readwrite");
+  if (!(await tx.objectStore("banks").getKey(bankId))) {
+    await tx.done;
+    return false;
+  }
+  await tx.objectStore("meta").put({ key: `${bankId}/omrScans`, value: scans });
+  await tx.done;
+  return true;
+}
+
+export async function loadOmrScans<T>(bankId: string = DEFAULT_BANK_ID): Promise<T[]> {
+  const db = await getDb();
+  const value = (await db.get("meta", `${bankId}/omrScans`))?.value;
+  return Array.isArray(value) ? (value as T[]) : [];
+}
+
+export async function saveOmrRoster(rosterText: string, bankId: string = DEFAULT_BANK_ID): Promise<void> {
+  const db = await getDb();
+  await db.put("meta", { key: `${bankId}/omrRoster`, value: rosterText });
+}
+
+export async function loadOmrRoster(bankId: string = DEFAULT_BANK_ID): Promise<string> {
+  const db = await getDb();
+  const value = (await db.get("meta", `${bankId}/omrRoster`))?.value;
+  return typeof value === "string" ? value : "";
+}
+
+export async function saveOmrExamId(examId: string, bankId: string = DEFAULT_BANK_ID): Promise<void> {
+  const db = await getDb();
+  await db.put("meta", { key: `${bankId}/omrExamId`, value: examId });
+}
+
+export async function loadOmrExamId(bankId: string = DEFAULT_BANK_ID): Promise<string> {
+  const db = await getDb();
+  const value = (await db.get("meta", `${bankId}/omrExamId`))?.value;
+  return typeof value === "string" ? value : "";
 }
 
 export async function saveExam(exam: StoredExam): Promise<void> {
