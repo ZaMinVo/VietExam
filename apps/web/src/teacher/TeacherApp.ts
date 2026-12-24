@@ -50,6 +50,9 @@ import { BankSwitcherBar } from "./bank/BankSwitcherBar";
 const BackupModal = lazy(() =>
   import("./bank/BackupModal").then((mod) => ({ default: mod.BackupModal })),
 );
+const ScanView = lazy(() =>
+  import("./omr/ScanView").then((mod) => ({ default: mod.ScanView })),
+);
 import { BankView } from "./components/BankView";
 import { DuplicatesView } from "./components/DuplicatesView";
 import { ImportView } from "./components/ImportView";
@@ -60,7 +63,7 @@ import { ReportView, type PaperImport } from "./report/ReportView";
 import { renderIcon, type IconName } from "./icons";
 import { vietExamTheme } from "./theme";
 
-type TabId = "import" | "warnings" | "bank" | "duplicates" | "mix" | "live" | "report";
+type TabId = "import" | "warnings" | "bank" | "duplicates" | "mix" | "live" | "scan" | "report";
 
 const DEFAULT_MIX_CONFIG: MixConfig = {
   variant_count: 2,
@@ -466,6 +469,7 @@ export function TeacherApp() {
     { id: "duplicates", label: "Câu bị trùng", group: "author" },
     { id: "mix", label: "Trộn đề", group: "run" },
     { id: "live", label: "Cho thi", group: "run" },
+    { id: "scan", label: "Chấm phiếu", group: "run" },
     { id: "report", label: "Xem báo cáo", group: "run" },
   ];
 
@@ -476,7 +480,7 @@ export function TeacherApp() {
 
   const currentStepIndex = useMemo(() => {
     if (activeTab === "mix") return 1;
-    if (activeTab === "live") return 2;
+    if (activeTab === "live" || activeTab === "scan") return 2;
     if (activeTab === "report") return 3;
     return 0;
   }, [activeTab]);
@@ -579,6 +583,7 @@ export function TeacherApp() {
   // Sub-nav trên header CHỈ hiện mục của bước đang mở (không lặp lại 4 bước quy trình).
   const activeStepNavItems = useMemo(() => {
     if (currentStepIndex === 0) return navItems.filter((item) => item.group === "author");
+    if (currentStepIndex === 2) return navItems.filter((item) => item.id === "live" || item.id === "scan");
     return navItems.filter((item) => item.id === activeTab);
   }, [activeTab, currentStepIndex, navItems]);
 
@@ -909,6 +914,21 @@ export function TeacherApp() {
               mixResult,
               onGoToImport: () => handleSelectTab("import"),
             })
+          : null,
+        activeTab === "scan"
+          ? h(
+              Suspense,
+              { fallback: h("p", { role: "status", style: { padding: "16px 0" } }, "Đang tải màn hình chấm phiếu…") },
+              h(ScanView, {
+                questions,
+                mixResult,
+                onApplyPaperImport: (next: PaperImport) => {
+                  setPaperImport(next);
+                  handleSelectTab("report");
+                },
+                onGoToImport: () => handleSelectTab("import"),
+              }),
+            )
           : null,
         activeTab === "report"
           ? h(ReportView, {
