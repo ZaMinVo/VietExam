@@ -93,7 +93,7 @@ export function BankSwitcherBar(props: BankSwitcherBarProps) {
             Popconfirm,
             {
               title: `Xóa kho "${activeBank?.name ?? ""}"?`,
-              description: "Toàn bộ câu hỏi, cảnh báo và đề thi trong kho này sẽ bị xóa vĩnh viễn.",
+              description: "Toàn bộ câu hỏi, cảnh báo, đề thi và phiếu đã quét trong kho này sẽ bị xóa vĩnh viễn.",
               okText: "Xóa kho",
               cancelText: "Hủy",
               okButtonProps: { danger: true },

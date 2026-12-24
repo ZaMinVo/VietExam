@@ -1,4 +1,4 @@
-import { Suspense, createElement as h, lazy, useCallback, useEffect, useMemo, useState } from "react";
+import { Suspense, createElement as h, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Alert, Button, ConfigProvider, Drawer, Grid, Layout, Menu } from "antd";
 import type { MenuProps } from "antd";
 import viVN from "antd/locale/vi_VN";
@@ -26,6 +26,8 @@ import {
   loadLastImportMeta,
   loadLiveSessions,
   loadMixConfig,
+  loadOmrExamId,
+  loadOmrRoster,
   loadOmrScans,
   loadWarnings,
   mergeMedia,
@@ -36,6 +38,8 @@ import {
   saveExam,
   saveLastImportMeta,
   saveMixConfig,
+  saveOmrExamId,
+  saveOmrRoster,
   saveOmrScans,
   saveQuestion,
   saveQuestions,
@@ -113,7 +117,16 @@ export function TeacherApp() {
   const [matrixDraw, setMatrixDraw] = useState<MatrixDraw | null>(null);
   const [paperImport, setPaperImport] = useState<PaperImport | null>(null);
   const [omrItems, setOmrItems] = useState<ScannedItem[]>([]);
+  const [omrRosterText, setOmrRosterText] = useState("");
+  const [omrExamId, setOmrExamId] = useState("");
+  const activeBankIdRef = useRef(activeBankId);
+  const omrCacheRef = useRef<Map<string, ScannedItem[]>>(new Map());
+  const omrQueueRef = useRef<Map<string, Promise<void>>>(new Map());
   const [globalError, setGlobalError] = useState<string | null>(null);
+
+  useEffect(() => {
+    activeBankIdRef.current = activeBankId;
+  }, [activeBankId]);
   const [oldSessionCount, setOldSessionCount] = useState(0);
   const [liveSessionCount, setLiveSessionCount] = useState(0);
   const [isOnline, setIsOnline] = useState<boolean>(() =>
@@ -135,22 +148,39 @@ export function TeacherApp() {
   }, []);
 
   const loadBankData = useCallback(async (bankId: string) => {
-    const [loadedQuestions, loadedWarnings, loadedDecisions, loadedMeta, loadedConfig, loadedExams, loadedOmrScans] =
-      await Promise.all([
-        loadAllQuestions(bankId),
-        loadWarnings(bankId),
-        loadDuplicateDecisions(bankId),
-        loadLastImportMeta(bankId),
-        loadMixConfig(bankId),
-        loadExams(bankId),
-        loadOmrScans<ScannedItem>(bankId),
-      ]);
+    const [
+      loadedQuestions,
+      loadedWarnings,
+      loadedDecisions,
+      loadedMeta,
+      loadedConfig,
+      loadedExams,
+      loadedOmrScans,
+      loadedOmrRoster,
+      loadedOmrExamId,
+    ] = await Promise.all([
+      loadAllQuestions(bankId),
+      loadWarnings(bankId),
+      loadDuplicateDecisions(bankId),
+      loadLastImportMeta(bankId),
+      loadMixConfig(bankId),
+      loadExams(bankId),
+      loadOmrScans<ScannedItem>(bankId),
+      loadOmrRoster(bankId),
+      loadOmrExamId(bankId),
+    ]);
+    // Đọc từ bộ nhớ đệm nếu có đợt quét nền đang ghi dở cho kho này.
+    const resolvedScans = omrCacheRef.current.get(bankId) ?? loadedOmrScans;
+    omrCacheRef.current.set(bankId, resolvedScans);
+    if (activeBankIdRef.current !== bankId) return;
     setQuestions(loadedQuestions);
     setWarnings(loadedWarnings);
     setDuplicateDecisions(loadedDecisions);
     setLastImport(loadedMeta);
     setExams(loadedExams);
-    setOmrItems(loadedOmrScans);
+    setOmrItems(resolvedScans);
+    setOmrRosterText(loadedOmrRoster);
+    setOmrExamId(loadedOmrExamId);
     setMixResult(null);
     setPaperImport(null);
     if (loadedConfig) {
@@ -209,6 +239,7 @@ export function TeacherApp() {
 
   const handleSelectBank = useCallback(
     (bankId: string) => {
+      activeBankIdRef.current = bankId;
       setActiveBankId(bankId);
       try {
         window.localStorage.setItem(ACTIVE_BANK_STORAGE_KEY, bankId);
@@ -242,6 +273,8 @@ export function TeacherApp() {
 
   const handleDeleteBank = useCallback(
     async (bankId: string) => {
+      omrCacheRef.current.delete(bankId);
+      omrQueueRef.current.delete(bankId);
       await deleteBank(bankId);
       const loaded = (await listBanks()).filter((b) => !b.archived);
       setBanks(loaded);
@@ -251,6 +284,8 @@ export function TeacherApp() {
   );
 
   const handleRestored = useCallback(async () => {
+    omrCacheRef.current.clear();
+    omrQueueRef.current.clear();
     const [loadedBanks, loadedMedia] = await Promise.all([listBanks(), loadAllMedia()]);
     const visibleBanks = loadedBanks.filter((b) => !b.archived);
     setBanks(visibleBanks);
@@ -286,16 +321,38 @@ export function TeacherApp() {
   }, []);
 
   const handleOmrItemsChange = useCallback(
-    (updater: ScannedItem[] | ((prev: ScannedItem[]) => ScannedItem[])) => {
-      setOmrItems((prev) => {
-        const next = typeof updater === "function" ? updater(prev) : updater;
-        void saveOmrScans(next, activeBankId).catch(() => {
+    (targetBankId: string, updater: ScannedItem[] | ((prev: ScannedItem[]) => ScannedItem[])) => {
+      const current = omrCacheRef.current.get(targetBankId) ?? [];
+      const next = typeof updater === "function" ? updater(current) : updater;
+      omrCacheRef.current.set(targetBankId, next);
+      if (targetBankId === activeBankIdRef.current) {
+        setOmrItems(next);
+      }
+      const prevWrite = omrQueueRef.current.get(targetBankId) ?? Promise.resolve();
+      const queued = prevWrite
+        .then(() => saveOmrScans(next, targetBankId))
+        .catch(() => {
           // Giữ trạng thái trên bộ nhớ nếu trình duyệt từ chối ghi IndexedDB.
         });
-        return next;
-      });
+      omrQueueRef.current.set(targetBankId, queued);
     },
-    [activeBankId],
+    [],
+  );
+
+  const handleOmrRosterChange = useCallback(
+    (text: string) => {
+      setOmrRosterText(text);
+      void saveOmrRoster(text, activeBankIdRef.current).catch(() => {});
+    },
+    [],
+  );
+
+  const handleOmrExamIdChange = useCallback(
+    (examId: string) => {
+      setOmrExamId(examId);
+      void saveOmrExamId(examId, activeBankIdRef.current).catch(() => {});
+    },
+    [],
   );
 
   const persistMixConfig = useCallback(
@@ -935,11 +992,16 @@ export function TeacherApp() {
               Suspense,
               { fallback: h("p", { role: "status", style: { padding: "16px 0" } }, "Đang tải màn hình chấm phiếu…") },
               h(ScanView, {
+                bankId: activeBankId,
                 questions,
                 mixResult,
                 exams,
                 items: omrItems,
                 onItemsChange: handleOmrItemsChange,
+                rosterText: omrRosterText,
+                onRosterTextChange: handleOmrRosterChange,
+                selectedExamId: omrExamId,
+                onSelectedExamIdChange: handleOmrExamIdChange,
                 existingPaperImport: paperImport,
                 onApplyPaperImport: (next: PaperImport) => {
                   if (next.mixResult && !mixResult) {

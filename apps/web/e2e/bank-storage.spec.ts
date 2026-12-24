@@ -338,6 +338,28 @@ test.describe("sao lưu và khôi phục", () => {
     expect(await dump(page, BACKED_UP)).toEqual(before);
   });
 
+  test("xóa một kho xóa luôn omrScans của kho đó, không đụng kho khác", async ({ page }) => {
+    await fresh(page);
+    const got = await page.evaluate(async () => {
+      const ve = window.ve;
+      const toan = await ve.createBank({ subject: "Toán", grade: "10", school_year: "2026–2027" });
+      await ve.saveOmrScans([{ id: "s-toan", fileName: "t.png" }], toan.id);
+      await ve.saveOmrScans([{ id: "s-chung", fileName: "c.png" }], "default");
+      await ve.deleteBank(toan.id);
+      const db = await ve.openDB("vietexam-teacher-db");
+      const metaKeys = (await db.getAllKeys("meta")).map(String);
+      db.close();
+      return {
+        toanScans: await ve.loadOmrScans(toan.id),
+        chungScans: await ve.loadOmrScans("default"),
+        metaKeys,
+      };
+    });
+    expect(got.toanScans).toEqual([]);
+    expect(got.chungScans).toEqual([{ id: "s-chung", fileName: "c.png" }]);
+    expect(got.metaKeys.some((k) => k.includes("/omrScans") && k !== "default/omrScans")).toBe(false);
+  });
+
   test("xóa toàn bộ kho để lại một Kho chung trống", async ({ page }) => {
     await blank(page);
     await seedV3(page);

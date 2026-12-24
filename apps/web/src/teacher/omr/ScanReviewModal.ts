@@ -11,6 +11,7 @@ export interface ScanReviewModalProps {
   initialConfirmed: ConfirmedSheet | null;
   thumbnailUrl: string;
   validVariantCodes: string[];
+  ambiguousVariantCodes?: string[];
   expectedStudentCodes: string[] | null;
   onCancel: () => void;
   onConfirm: (confirmed: ConfirmedSheet) => void;
@@ -82,7 +83,10 @@ export function ScanReviewModal(props: ScanReviewModalProps) {
 
   const sbdValid = DIGITS.test(studentCode.trim());
   const variantValid = DIGITS.test(variantCode.trim());
+  const variantAmbiguous =
+    Boolean(props.ambiguousVariantCodes?.includes(variantCode.trim()));
   const variantKnown =
+    !variantAmbiguous &&
     props.validVariantCodes.length > 0 &&
     props.validVariantCodes.includes(variantCode.trim());
 
@@ -226,19 +230,25 @@ export function ScanReviewModal(props: ScanReviewModalProps) {
                   onChange: (e) => setVariantCode(e.target.value),
                   style: { minHeight: 44 },
                 }),
-                props.validVariantCodes.length === 0
+                props.validVariantCodes.length === 0 && !variantAmbiguous
                   ? h(
                       "span",
                       { className: "ve-omr-hint is-warn" },
                       `Chưa có đề đã trộn nào được lưu. Không tìm thấy đáp án cho mã đề ${variantCode.trim() || "?"} — hãy mở đúng đề đã trộn.`,
                     )
-                  : !variantKnown && variantValid
+                  : variantAmbiguous
                     ? h(
                         "span",
                         { className: "ve-omr-hint is-warn" },
-                        `Không tìm thấy đáp án cho mã đề ${variantCode.trim()} — hãy mở đúng đề đã trộn (${props.validVariantCodes.join(", ")}).`,
+                        `Mã đề ${variantCode.trim()} có ở nhiều đề đã lưu — hãy chọn đúng đề ở mục "Chấm theo đề" trước khi xác nhận.`,
                       )
-                    : null,
+                    : !variantKnown && variantValid
+                      ? h(
+                          "span",
+                          { className: "ve-omr-hint is-warn" },
+                          `Không tìm thấy đáp án cho mã đề ${variantCode.trim()} — hãy mở đúng đề đã trộn (${props.validVariantCodes.join(", ")}).`,
+                        )
+                      : null,
               ),
             ),
             props.thumbnailUrl

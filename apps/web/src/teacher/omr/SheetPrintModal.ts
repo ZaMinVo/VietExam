@@ -44,15 +44,26 @@ export function SheetPrintModal(props: SheetPrintModalProps) {
     iframe.style.pointerEvents = "none";
 
     let printed = false;
-    const triggerPrint = () => {
-      if (printed) return;
+    let pollTimer: number | null = null;
+    const isSheetReady = (): boolean => {
+      const doc = iframe.contentDocument;
+      return Boolean(doc?.querySelector('[data-testid="printable-omr-sheet"] svg circle'));
+    };
+
+    const executePrint = () => {
+      if (printed || !iframe.isConnected) return;
+      const win = iframe.contentWindow;
+      const doc = iframe.contentDocument;
+      if (!win || !doc || !isSheetReady()) {
+        setPrintError("Chưa nạp xong nội dung phiếu để in. Hãy thử lại hoặc tải tệp HTML bên cạnh.");
+        return;
+      }
       printed = true;
+      if (pollTimer !== null) {
+        window.clearTimeout(pollTimer);
+        pollTimer = null;
+      }
       try {
-        const win = iframe.contentWindow;
-        if (!win) {
-          setPrintError("Không mở được hộp thoại in. Hãy tải tệp HTML bên cạnh rồi mở để in.");
-          return;
-        }
         win.focus();
         win.print();
       } catch {
@@ -60,16 +71,39 @@ export function SheetPrintModal(props: SheetPrintModalProps) {
       }
     };
 
-    iframe.addEventListener("load", triggerPrint, { once: true });
+    const waitAndPrint = (attemptsLeft: number) => {
+      if (printed || !iframe.isConnected) return;
+      if (isSheetReady()) {
+        const win = iframe.contentWindow;
+        const doc = iframe.contentDocument;
+        const raf = win?.requestAnimationFrame?.bind(win) ?? window.requestAnimationFrame.bind(window);
+        const fontsReady =
+          doc && "fonts" in doc && doc.fonts?.ready
+            ? doc.fonts.ready.catch(() => undefined)
+            : Promise.resolve();
+        void fontsReady.then(() => {
+          raf(() => {
+            raf(() => executePrint());
+          });
+        });
+        return;
+      }
+      if (attemptsLeft <= 0) {
+        setPrintError("Chưa nạp xong nội dung phiếu để in. Hãy thử lại hoặc tải tệp HTML bên cạnh.");
+        return;
+      }
+      pollTimer = window.setTimeout(() => waitAndPrint(attemptsLeft - 1), 25);
+    };
+
     document.body.appendChild(iframe);
     const doc = iframe.contentDocument;
     if (doc) {
       doc.open();
       doc.write(html);
       doc.close();
-      // Phòng trường hợp một số môi trường không bắn lại sự kiện load sau doc.close().
-      window.setTimeout(triggerPrint, 120);
+      waitAndPrint(40);
     } else {
+      iframe.addEventListener("load", () => waitAndPrint(20), { once: true });
       iframe.srcdoc = html;
     }
   };
