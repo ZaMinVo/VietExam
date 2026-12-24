@@ -591,6 +591,15 @@ export function LiveView(props: LiveViewProps) {
         setNotice("Đã xóa toàn bộ dữ liệu lớp (phiên thi, bài làm, ảnh phiếu và danh sách lớp) trên máy.");
       }
       if (resolution.error) setError(resolution.error);
+    } catch (err) {
+      setConfirmClearClass(false);
+      await refreshClassCounts().catch(() => {});
+      setNotice(null);
+      setError(
+        err instanceof Error
+          ? `Không thể xóa dữ liệu lớp trên máy: ${err.message}`
+          : "Không thể xóa dữ liệu lớp trên máy.",
+      );
     } finally {
       setBusy(false);
     }

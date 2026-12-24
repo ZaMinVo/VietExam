@@ -118,7 +118,8 @@ test("S1: Xóa dữ liệu lớp xóa ảnh phiếu + danh sách lớp ở mọi
   await page.locator("#bank-grade").fill("10");
   await page.locator("#bank-year").fill("2026–2027");
   await page.getByRole("dialog").getByRole("button", { name: "Tạo kho", exact: true }).click();
-  await expect(page.getByText("Toán 10 · 2026–2027")).toBeVisible();
+  await expect(page.getByRole("dialog")).toBeHidden();
+  await expect(page.getByText("Toán 10 · 2026–2027", { exact: true })).toBeVisible();
   await page.getByRole("navigation", { name: "Quy trình làm việc" }).getByRole("button", { name: /^Tải đề lên/ }).click();
   await page.getByRole("button", { name: "Nhập dữ liệu mẫu" }).click();
   await expect(page.getByText(/Đã nhập 10 câu từ de-mau-vat-ly-12\.csv/)).toBeVisible();
@@ -331,4 +332,46 @@ test("S1 (C): Thông báo Đã xóa hiện ngay sau khi xóa và không hiện l
   ]);
   await expect.poll(async () => (await readDbCounts(page)).scans).toBe(1);
   await expect(page.getByText(/Đã xóa ảnh phiếu/)).toHaveCount(0);
+});
+
+test("S1 (D): Lỗi IndexedDB khi xóa dữ liệu lớp phải báo lỗi rõ, không báo Đã xóa và giữ trạng thái khớp DB", async ({
+  page,
+}) => {
+  const sheetPng = await setupWithMixedExamAndScanTab(page);
+  const files = Array.from({ length: 3 }, (_, i) => ({
+    name: `phieu-${String(i + 1).padStart(2, "0")}.png`,
+    mimeType: "image/png",
+    buffer: sheetPng,
+  }));
+
+  await page.getByTestId("omr-file-input").setInputFiles(files);
+  await expect.poll(async () => (await readDbCounts(page)).scans).toBe(3);
+  await expect(page.locator('[data-testid^="omr-item-"]')).toHaveCount(3);
+
+  await page.evaluate(() => {
+    IDBObjectStore.prototype.delete = function () {
+      throw new DOMException("gia lap loi xoa", "UnknownError");
+    };
+  });
+
+  // 1. Thử xóa từ tab Chấm phiếu khi IndexedDB lỗi.
+  await page.getByRole("button", { name: "Xóa dữ liệu lớp" }).click();
+  await page.getByTestId("clear-class-dialog").getByRole("button", { name: "Xác nhận xóa dữ liệu lớp" }).click();
+
+  await expect(page.getByTestId("class-data-error")).toBeVisible();
+  await expect(page.getByTestId("class-data-error")).toContainText(/Không thể xóa dữ liệu lớp/);
+  await expect(page.getByText(/Đã xóa ảnh phiếu|Đã xóa toàn bộ/)).toHaveCount(0);
+  await expect(page.locator('[data-testid^="omr-item-"]')).toHaveCount(3);
+  await expect(page.getByTestId("class-data-card")).toContainText("3 ảnh phiếu");
+  expect((await readDbCounts(page)).scans).toBe(3);
+
+  // 2. Thử xóa từ tab Cho thi khi IndexedDB lỗi.
+  await page.getByRole("navigation", { name: "Quy trình làm việc" }).getByRole("button", { name: /^Cho thi/ }).click();
+  await page.getByRole("button", { name: "Xóa dữ liệu lớp" }).click();
+  await page.getByTestId("clear-class-dialog").getByRole("button", { name: "Xác nhận xóa dữ liệu lớp" }).click();
+
+  await expect(page.getByRole("alert").filter({ hasText: /Không thể xóa dữ liệu lớp/ })).toBeVisible();
+  await expect(page.getByText(/Đã xóa ảnh phiếu|Đã xóa toàn bộ/)).toHaveCount(0);
+  await expect(page.getByTestId("class-data-card")).toContainText("3 ảnh phiếu");
+  expect((await readDbCounts(page)).scans).toBe(3);
 });
