@@ -1,4 +1,4 @@
-import { Suspense, createElement as h, lazy, useMemo, useState } from "react";
+import { Suspense, createElement as h, lazy, useMemo, useRef, useState } from "react";
 import type { BlueprintCell, MixConfig, Question, QuestionId } from "@vietexam/core/schema";
 import { exportAnswerKey, exportExam, mixExam, type MixResult } from "../coreAdapter";
 import type { StoredExam } from "../storage";
@@ -60,6 +60,8 @@ function findMissingMedia(variantQuestions: Question[], media: Record<string, Ui
 export function MixView(props: MixViewProps) {
   const [mixError, setMixError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
   const result = props.result;
 
   const byId = useMemo(() => {
@@ -110,29 +112,42 @@ export function MixView(props: MixViewProps) {
     updateConfig({ locked_tail: next });
   };
 
-  const handleMix = () => {
+  const handleMix = async () => {
+    if (savingRef.current) return;
     setMixError(null);
     setNotice(null);
+    let mixed: MixResult;
     try {
-      const mixed = mixExam(props.questions, props.config);
-      props.onResultChange(mixed);
-      const saved: StoredExam = {
-        id: crypto.randomUUID(),
-        bank_id: props.bankId,
-        title: activeBlueprint ? `Đề ma trận (${props.config.seed})` : `Đề trộn (${props.config.seed})`,
-        ...(activeBlueprint ? { blueprint: activeBlueprint } : {}),
-        mix_config: props.config,
-        variants: mixed.variants,
-        answer_key: mixed.answerKey,
-        created_at: new Date().toISOString(),
-      };
-      void props.onSaveExam(saved);
+      mixed = mixExam(props.questions, props.config);
+    } catch (err) {
+      props.onResultChange(null);
+      setMixError(err instanceof Error ? err.message : "Không thể trộn đề.");
+      return;
+    }
+    const saved: StoredExam = {
+      id: crypto.randomUUID(),
+      bank_id: props.bankId,
+      title: activeBlueprint ? `Đề ma trận (${props.config.seed})` : `Đề trộn (${props.config.seed})`,
+      ...(activeBlueprint ? { blueprint: activeBlueprint } : {}),
+      mix_config: props.config,
+      variants: mixed.variants,
+      answer_key: mixed.answerKey,
+      created_at: new Date().toISOString(),
+    };
+    props.onResultChange(mixed);
+    savingRef.current = true;
+    setSaving(true);
+    try {
+      await props.onSaveExam(saved);
       setNotice(
         `Đã tạo và lưu ${mixed.variants.length} mã đề tất định với mã trộn "${props.config.seed}".`,
       );
     } catch (err) {
-      props.onResultChange(null);
-      setMixError(err instanceof Error ? err.message : "Không thể trộn đề.");
+      const detail = err instanceof Error && err.message ? `: ${err.message}` : "";
+      setMixError(`Đã trộn đề nhưng lưu vào kho thất bại${detail}. Vui lòng thử lại.`);
+    } finally {
+      savingRef.current = false;
+      setSaving(false);
     }
   };
 
@@ -348,8 +363,16 @@ export function MixView(props: MixViewProps) {
         { className: "btn-row" },
         h(
           "button",
-          { type: "button", className: "btn btn-primary", onClick: handleMix },
-          "Trộn đề thử",
+          {
+            type: "button",
+            className: "btn btn-primary",
+            disabled: saving,
+            "aria-busy": saving || undefined,
+            onClick: () => {
+              void handleMix();
+            },
+          },
+          saving ? "Đang lưu…" : "Trộn đề thử",
         ),
         h(
           "button",
