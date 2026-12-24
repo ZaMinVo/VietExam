@@ -2309,9 +2309,10 @@ details[open] > .details-summary::before {
 
 .ve-omr-review-thumb {
   width: 100%;
-  max-width: 220px;
+  max-width: 280px;
   border-radius: 6px;
   border: 1px solid var(--border, #dfdcd3);
+  background: #fff;
 }
 
 .ve-omr-subtitle {

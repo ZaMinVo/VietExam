@@ -26,6 +26,7 @@ import {
   loadLastImportMeta,
   loadLiveSessions,
   loadMixConfig,
+  loadOmrScans,
   loadWarnings,
   mergeMedia,
   replaceMedia,
@@ -35,6 +36,7 @@ import {
   saveExam,
   saveLastImportMeta,
   saveMixConfig,
+  saveOmrScans,
   saveQuestion,
   saveQuestions,
   updateBank,
@@ -54,6 +56,7 @@ const BackupModal = lazy(() =>
 const ScanView = lazy(() =>
   import("./omr/ScanView").then((mod) => ({ default: mod.ScanView })),
 );
+import type { ScannedItem } from "./omr/ScanView";
 import { BankView } from "./components/BankView";
 import { DuplicatesView } from "./components/DuplicatesView";
 import { ImportView } from "./components/ImportView";
@@ -109,6 +112,7 @@ export function TeacherApp() {
   const [mixConfig, setMixConfig] = useState<MixConfig>(DEFAULT_MIX_CONFIG);
   const [matrixDraw, setMatrixDraw] = useState<MatrixDraw | null>(null);
   const [paperImport, setPaperImport] = useState<PaperImport | null>(null);
+  const [omrItems, setOmrItems] = useState<ScannedItem[]>([]);
   const [globalError, setGlobalError] = useState<string | null>(null);
   const [oldSessionCount, setOldSessionCount] = useState(0);
   const [liveSessionCount, setLiveSessionCount] = useState(0);
@@ -131,7 +135,7 @@ export function TeacherApp() {
   }, []);
 
   const loadBankData = useCallback(async (bankId: string) => {
-    const [loadedQuestions, loadedWarnings, loadedDecisions, loadedMeta, loadedConfig, loadedExams] =
+    const [loadedQuestions, loadedWarnings, loadedDecisions, loadedMeta, loadedConfig, loadedExams, loadedOmrScans] =
       await Promise.all([
         loadAllQuestions(bankId),
         loadWarnings(bankId),
@@ -139,12 +143,14 @@ export function TeacherApp() {
         loadLastImportMeta(bankId),
         loadMixConfig(bankId),
         loadExams(bankId),
+        loadOmrScans<ScannedItem>(bankId),
       ]);
     setQuestions(loadedQuestions);
     setWarnings(loadedWarnings);
     setDuplicateDecisions(loadedDecisions);
     setLastImport(loadedMeta);
     setExams(loadedExams);
+    setOmrItems(loadedOmrScans);
     setMixResult(null);
     setPaperImport(null);
     if (loadedConfig) {
@@ -278,6 +284,19 @@ export function TeacherApp() {
       // Bỏ qua nếu localStorage bị chặn.
     }
   }, []);
+
+  const handleOmrItemsChange = useCallback(
+    (updater: ScannedItem[] | ((prev: ScannedItem[]) => ScannedItem[])) => {
+      setOmrItems((prev) => {
+        const next = typeof updater === "function" ? updater(prev) : updater;
+        void saveOmrScans(next, activeBankId).catch(() => {
+          // Giữ trạng thái trên bộ nhớ nếu trình duyệt từ chối ghi IndexedDB.
+        });
+        return next;
+      });
+    },
+    [activeBankId],
+  );
 
   const persistMixConfig = useCallback(
     (next: MixConfig) => {
@@ -918,7 +937,14 @@ export function TeacherApp() {
               h(ScanView, {
                 questions,
                 mixResult,
+                exams,
+                items: omrItems,
+                onItemsChange: handleOmrItemsChange,
+                existingPaperImport: paperImport,
                 onApplyPaperImport: (next: PaperImport) => {
+                  if (next.mixResult && !mixResult) {
+                    setMixResult(next.mixResult);
+                  }
                   setPaperImport(next);
                   handleSelectTab("report");
                 },

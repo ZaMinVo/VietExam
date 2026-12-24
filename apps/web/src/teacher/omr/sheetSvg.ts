@@ -185,8 +185,7 @@ export function buildPrintableSheetHtml(questionCount: number, title?: string): 
 </head>
 <body>
   <div class="print-toolbar">
-    <p><strong>${escapeXml(pageTitle)}</strong> — Khi in chọn khổ <strong>A4</strong>, tỉ lệ <strong>100%</strong> (tắt "Vừa khít trang / Fit to page").</p>
-    <button type="button" class="print-btn" onclick="window.print()">In phiếu A4</button>
+    <p><strong>${escapeXml(pageTitle)}</strong> — Nhấn <strong>Ctrl+P</strong> (<strong>Cmd+P</strong> trên macOS) để in. Chọn khổ <strong>A4</strong>, tỉ lệ <strong>100%</strong> (tắt "Vừa khít trang / Fit to page").</p>
   </div>
   <main class="sheet-frame">
     <div class="sheet-page" data-testid="printable-omr-sheet">

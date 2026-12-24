@@ -1,10 +1,11 @@
 import { createElement as h, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Alert, Button, Card, Input, Space, Tag } from "antd";
+import { Alert, Button, Card, Input, Modal, Space, Tag } from "antd";
 import { confirmedFromScan, toAttemptEvents } from "@vietexam/core/omr/events";
-import type { AnswerKey, ExamVariant, OptionId, Question } from "@vietexam/core/schema";
+import type { AnswerKey, AttemptEvent, ExamVariant, ParseWarning, Question } from "@vietexam/core/schema";
 import type { ConfirmedSheet, ReadErrorCode, ScannedSheet } from "@vietexam/core/omr/types";
 import type { MixResult } from "../coreAdapter";
 import type { PaperImport } from "../report/ReportView";
+import type { StoredExam } from "../storage";
 import {
   captureVideoFrame,
   decodeFileToSheetImage,
@@ -14,16 +15,9 @@ import {
 import { answerNeedsReview, ScanReviewModal } from "./ScanReviewModal";
 import { SheetPrintModal } from "./SheetPrintModal";
 
-export interface ScanViewProps {
-  questions: Question[];
-  mixResult: MixResult | null;
-  onApplyPaperImport: (paperImport: PaperImport) => void;
-  onGoToImport: () => void;
-}
+export type ScanItemStatus = "confirmed" | "needs_review" | "error";
 
-type ScanItemStatus = "confirmed" | "needs_review" | "error";
-
-interface ScannedItem {
+export interface ScannedItem {
   id: string;
   fileName: string;
   source: "file" | "camera";
@@ -32,31 +26,34 @@ interface ScannedItem {
   thumbnailUrl: string;
   sheet: ScannedSheet | null;
   confirmed: ConfirmedSheet | null;
+  manualConfirmed?: boolean;
   errorCode: ReadErrorCode | null;
   errorMessage: string | null;
 }
 
-const LABELS = "ABCDEF";
+export interface ScanViewProps {
+  questions: Question[];
+  mixResult: MixResult | null;
+  exams: StoredExam[];
+  items: ScannedItem[];
+  onItemsChange: (updater: ScannedItem[] | ((prev: ScannedItem[]) => ScannedItem[])) => void;
+  existingPaperImport: PaperImport | null;
+  onApplyPaperImport: (paperImport: PaperImport) => void;
+  onGoToImport: () => void;
+}
 
-function buildDefaultVariantAndKey(questions: Question[], variantCode = "101"): {
+interface SavedVariantEntry {
   variant: ExamVariant;
   answerKey: AnswerKey;
-} {
-  const items = questions.map((q, index) => ({
-    position: index + 1,
-    question_id: q.id,
-    option_order: q.options.map((o) => o.id),
-  }));
-  const labels = items.map((item, idx) => {
-    const q = questions[idx]!;
-    const correctId = q.correct[0];
-    const optIndex = correctId ? item.option_order.indexOf(correctId) : -1;
-    return (optIndex >= 0 ? LABELS[optIndex] : q.options[0]?.id ?? "A") as OptionId;
-  });
-  return {
-    variant: { variant_code: variantCode, seed: "default", items },
-    answerKey: { exam_id: `bank-${variantCode}`, variants: { [variantCode]: labels } },
-  };
+  examTitle: string;
+}
+
+interface PendingReportMerge {
+  incomingEvents: AttemptEvent[];
+  incomingWarnings: ParseWarning[];
+  incomingCount: number;
+  duplicateKeys: string[];
+  resolvedMixResult: MixResult;
 }
 
 function parseExpectedSbds(text: string): string[] {
@@ -70,15 +67,56 @@ function countUncertainAnswers(sheet: ScannedSheet): number {
   return sheet.answers.filter(answerNeedsReview).length;
 }
 
+function attemptKey(studentCode: string, variantCode: string): string {
+  return `${normalizeStudentCode(studentCode)}::${variantCode.trim()}`;
+}
+
+function buildSavedVariantMap(
+  mixResult: MixResult | null,
+  exams: StoredExam[],
+): Map<string, SavedVariantEntry> {
+  const map = new Map<string, SavedVariantEntry>();
+  if (mixResult && mixResult.variants.length > 0) {
+    for (const v of mixResult.variants) {
+      if (mixResult.answerKey.variants[v.variant_code]) {
+        map.set(v.variant_code, {
+          variant: v,
+          answerKey: mixResult.answerKey,
+          examTitle: "Đề đang mở",
+        });
+      }
+    }
+  }
+  for (const exam of exams) {
+    if (!exam.answer_key || exam.variants.length === 0) continue;
+    for (const v of exam.variants) {
+      if (map.has(v.variant_code)) continue;
+      if (exam.answer_key.variants[v.variant_code]) {
+        map.set(v.variant_code, {
+          variant: v,
+          answerKey: exam.answer_key,
+          examTitle: exam.title,
+        });
+      }
+    }
+  }
+  return map;
+}
+
 let nextItemId = 1;
 
+function nextScanId(): string {
+  return `scan-${Date.now()}-${nextItemId++}`;
+}
+
 export function ScanView(props: ScanViewProps) {
-  const [items, setItems] = useState<ScannedItem[]>([]);
+  const { items, onItemsChange } = props;
   const [scanning, setScanning] = useState(false);
   const [printOpen, setPrintOpen] = useState(false);
   const [reviewId, setReviewId] = useState<string | null>(null);
   const [rosterText, setRosterText] = useState("");
   const [notice, setNotice] = useState<{ type: "success" | "warning" | "error" | "info"; text: string } | null>(null);
+  const [pendingMerge, setPendingMerge] = useState<PendingReportMerge | null>(null);
 
   // Camera state
   const [cameraActive, setCameraActive] = useState(false);
@@ -106,12 +144,15 @@ export function ScanView(props: ScanViewProps) {
 
   useEffect(() => stopCamera, [stopCamera]);
 
-  const validVariantCodes = useMemo(() => {
-    if (props.mixResult && props.mixResult.variants.length > 0) {
-      return props.mixResult.variants.map((v) => v.variant_code);
-    }
-    return props.questions.length > 0 ? ["101"] : [];
-  }, [props.mixResult, props.questions.length]);
+  const savedVariantMap = useMemo(
+    () => buildSavedVariantMap(props.mixResult, props.exams),
+    [props.mixResult, props.exams],
+  );
+
+  const validVariantCodes = useMemo(
+    () => Array.from(savedVariantMap.keys()).sort(),
+    [savedVariantMap],
+  );
 
   const expectedStudentCodes = useMemo(() => {
     const list = parseExpectedSbds(rosterText);
@@ -124,9 +165,49 @@ export function ScanView(props: ScanViewProps) {
   }, [expectedStudentCodes]);
 
   const defaultQuestionCount = useMemo(() => {
-    const count = props.mixResult?.variants[0]?.items.length ?? props.questions.length;
+    const count =
+      props.mixResult?.variants[0]?.items.length ??
+      props.exams[0]?.variants[0]?.items.length ??
+      props.questions.length;
     return count > 0 ? Math.min(50, count) : 40;
-  }, [props.mixResult, props.questions.length]);
+  }, [props.mixResult, props.exams, props.questions.length]);
+
+  const getItemMeta = useCallback(
+    (item: ScannedItem) => {
+      if (item.errorCode || !item.sheet) {
+        return {
+          status: "error" as ScanItemStatus,
+          sbdRaw: "",
+          sbdNorm: "",
+          variant: "",
+          variantKnown: false,
+          rosterMismatch: false,
+        };
+      }
+      const sbdRaw = item.confirmed?.studentCode ?? item.sheet.studentCode.value ?? "";
+      const sbdNorm = sbdRaw ? normalizeStudentCode(sbdRaw) : "";
+      const variant = (item.confirmed?.variantCode ?? item.sheet.variantCode.value ?? "").trim();
+      const variantKnown = variant.length > 0 && savedVariantMap.has(variant);
+      const rosterMismatch =
+        normalizedRosterSet !== null &&
+        (sbdNorm.length === 0 || !normalizedRosterSet.has(sbdNorm));
+
+      let status: ScanItemStatus;
+      if (!variantKnown) {
+        status = "needs_review";
+      } else if (item.manualConfirmed && item.confirmed) {
+        status = "confirmed";
+      } else if (rosterMismatch) {
+        status = "needs_review";
+      } else if (item.confirmed) {
+        status = "confirmed";
+      } else {
+        status = "needs_review";
+      }
+      return { status, sbdRaw, sbdNorm, variant, variantKnown, rosterMismatch };
+    },
+    [savedVariantMap, normalizedRosterSet],
+  );
 
   const appendReadResult = useCallback(
     async (
@@ -136,7 +217,7 @@ export function ScanView(props: ScanViewProps) {
       thumbnailUrl: string,
     ) => {
       const output = await readSheetInWorker(image);
-      const id = `scan-${nextItemId++}`;
+      const id = nextScanId();
       if (!output.result.ok) {
         const entry: ScannedItem = {
           id,
@@ -150,12 +231,19 @@ export function ScanView(props: ScanViewProps) {
           errorCode: output.result.error.code,
           errorMessage: output.result.error.message,
         };
-        setItems((prev) => [entry, ...prev]);
+        onItemsChange((prev) => [entry, ...prev]);
         return;
       }
       const sheet = output.result.sheet;
       const hasReviewAnswers = sheet.answers.some(answerNeedsReview);
-      const settled = hasReviewAnswers ? null : (confirmedFromScan(sheet) ?? null);
+      const rawSettled = hasReviewAnswers ? null : (confirmedFromScan(sheet) ?? null);
+      const variantKnown = rawSettled ? savedVariantMap.has(rawSettled.variantCode.trim()) : false;
+      const sbdNorm = rawSettled ? normalizeStudentCode(rawSettled.studentCode) : "";
+      const rosterMismatch =
+        rawSettled && normalizedRosterSet !== null
+          ? sbdNorm.length === 0 || !normalizedRosterSet.has(sbdNorm)
+          : false;
+      const settled = rawSettled && variantKnown && !rosterMismatch ? rawSettled : null;
       const entry: ScannedItem = {
         id,
         fileName,
@@ -168,9 +256,9 @@ export function ScanView(props: ScanViewProps) {
         errorCode: null,
         errorMessage: null,
       };
-      setItems((prev) => [entry, ...prev]);
+      onItemsChange((prev) => [entry, ...prev]);
     },
-    [],
+    [onItemsChange, savedVariantMap, normalizedRosterSet],
   );
 
   const handleFilesSelected = useCallback(
@@ -184,8 +272,8 @@ export function ScanView(props: ScanViewProps) {
             const decoded = await decodeFileToSheetImage(file);
             await appendReadResult(file.name, "file", decoded.image, decoded.thumbnailUrl);
           } catch (err) {
-            const id = `scan-${nextItemId++}`;
-            setItems((prev) => [
+            const id = nextScanId();
+            onItemsChange((prev) => [
               {
                 id,
                 fileName: file.name,
@@ -208,7 +296,7 @@ export function ScanView(props: ScanViewProps) {
         if (captureInputRef.current) captureInputRef.current.value = "";
       }
     },
-    [appendReadResult],
+    [appendReadResult, onItemsChange],
   );
 
   const handleStartCamera = useCallback(async () => {
@@ -277,24 +365,69 @@ export function ScanView(props: ScanViewProps) {
     }
   }, [appendReadResult]);
 
-  const handleRemoveItem = useCallback((id: string) => {
-    setItems((prev) => prev.filter((item) => item.id !== id));
-    setReviewId((prev) => (prev === id ? null : prev));
-  }, []);
+  const handleRemoveItem = useCallback(
+    (id: string) => {
+      onItemsChange((prev) => prev.filter((item) => item.id !== id));
+      setReviewId((prev) => (prev === id ? null : prev));
+    },
+    [onItemsChange],
+  );
 
-  const handleConfirmReview = useCallback((id: string, confirmed: ConfirmedSheet) => {
-    setItems((prev) =>
-      prev.map((item) => (item.id === id ? { ...item, status: "confirmed", confirmed } : item)),
-    );
-    setReviewId(null);
-  }, []);
+  const handleConfirmReview = useCallback(
+    (id: string, confirmed: ConfirmedSheet) => {
+      onItemsChange((prev) =>
+        prev.map((item) =>
+          item.id === id
+            ? { ...item, status: "confirmed", confirmed, manualConfirmed: true }
+            : item,
+        ),
+      );
+      setReviewId(null);
+    },
+    [onItemsChange],
+  );
+
+  const derived = useMemo(
+    () => items.map((item) => ({ item, meta: getItemMeta(item) })),
+    [items, getItemMeta],
+  );
 
   const stats = useMemo(() => {
-    const confirmed = items.filter((i) => i.status === "confirmed" && i.confirmed !== null).length;
-    const needsReview = items.filter((i) => i.status === "needs_review").length;
-    const errors = items.filter((i) => i.status === "error").length;
+    const confirmed = derived.filter((d) => d.meta.status === "confirmed" && d.item.confirmed !== null).length;
+    const needsReview = derived.filter((d) => d.meta.status === "needs_review").length;
+    const errors = derived.filter((d) => d.meta.status === "error").length;
     return { total: items.length, confirmed, needsReview, errors };
-  }, [items]);
+  }, [derived, items.length]);
+
+  const finalizeReportMerge = useCallback(
+    (merge: PendingReportMerge, strategy: "replace" | "keep") => {
+      const existing =
+        props.existingPaperImport && props.existingPaperImport.questions === props.questions
+          ? props.existingPaperImport
+          : null;
+      const dupSet = new Set(merge.duplicateKeys);
+      let combinedEvents: AttemptEvent[];
+      if (!existing) {
+        combinedEvents = merge.incomingEvents;
+      } else if (strategy === "replace") {
+        const keptOld = existing.events.filter((e) => !dupSet.has(attemptKey(e.student_code, e.variant_code)));
+        combinedEvents = [...keptOld, ...merge.incomingEvents];
+      } else {
+        const newOnly = merge.incomingEvents.filter((e) => !dupSet.has(attemptKey(e.student_code, e.variant_code)));
+        combinedEvents = [...existing.events, ...newOnly];
+      }
+      const uniqueStudents = new Set(combinedEvents.map((e) => attemptKey(e.student_code, e.variant_code))).size;
+      props.onApplyPaperImport({
+        fileName: `Chấm phiếu (${uniqueStudents} phiếu)`,
+        events: combinedEvents,
+        warnings: [...(existing?.warnings ?? []), ...merge.incomingWarnings],
+        questions: props.questions,
+        mixResult: merge.resolvedMixResult,
+      });
+      setPendingMerge(null);
+    },
+    [props],
+  );
 
   const handleSendToReport = useCallback(() => {
     if (props.questions.length === 0) {
@@ -304,11 +437,13 @@ export function ScanView(props: ScanViewProps) {
       });
       return;
     }
-    const confirmedSheets = items
-      .filter((item): item is ScannedItem & { confirmed: ConfirmedSheet } => item.status === "confirmed" && item.confirmed !== null)
+    const confirmedSheets = derived
+      .filter((d): d is { item: ScannedItem & { confirmed: ConfirmedSheet }; meta: ReturnType<typeof getItemMeta> } =>
+        d.meta.status === "confirmed" && d.item.confirmed !== null,
+      )
       .slice()
-      .reverse() // thứ tự quét cũ -> mới để phiếu quét sau ghi đè phiếu trước
-      .map((item) => item.confirmed);
+      .reverse()
+      .map((d) => d.item.confirmed);
 
     if (confirmedSheets.length === 0) {
       setNotice({
@@ -318,11 +453,27 @@ export function ScanView(props: ScanViewProps) {
       return;
     }
 
-    const mixed = props.mixResult && props.mixResult.variants.length > 0 ? props.mixResult : null;
-    const fallback = mixed ? null : buildDefaultVariantAndKey(props.questions);
-    const variants = mixed ? mixed.variants : [fallback!.variant];
-    const answerKey = mixed ? mixed.answerKey : fallback!.answerKey;
+    // Chỉ dùng đề và mã đề đã lưu thật — tuyệt đối không dùng fallback đáp án mặc định.
+    const usedVariants = new Map<string, ExamVariant>();
+    const usedKeyMap: AnswerKey["variants"] = {};
+    let examId = props.mixResult?.answerKey.exam_id ?? "";
+    for (const sheet of confirmedSheets) {
+      const code = sheet.variantCode.trim();
+      const entry = savedVariantMap.get(code);
+      if (!entry) {
+        setNotice({
+          type: "error",
+          text: `Không tìm thấy đáp án cho mã đề ${code} — hãy mở đúng đề đã trộn.`,
+        });
+        return;
+      }
+      usedVariants.set(code, entry.variant);
+      usedKeyMap[code] = entry.answerKey.variants[code]!;
+      if (!examId) examId = entry.answerKey.exam_id;
+    }
 
+    const variants = Array.from(usedVariants.values());
+    const answerKey: AnswerKey = { exam_id: examId || "saved-exam", variants: usedKeyMap };
     const result = toAttemptEvents(confirmedSheets, answerKey, variants);
     if (result.events.length === 0) {
       setNotice({
@@ -332,14 +483,43 @@ export function ScanView(props: ScanViewProps) {
       return;
     }
 
-    props.onApplyPaperImport({
-      fileName: `Chấm phiếu (${confirmedSheets.length} phiếu)`,
-      events: result.events,
-      warnings: result.warnings,
-      questions: props.questions,
-      mixResult: props.mixResult,
-    });
-  }, [items, props]);
+    const resolvedMixResult: MixResult =
+      props.mixResult && variants.every((v) => props.mixResult!.variants.some((mv) => mv.variant_code === v.variant_code))
+        ? props.mixResult
+        : {
+            variants,
+            answerKey,
+          };
+
+    const existing =
+      props.existingPaperImport && props.existingPaperImport.questions === props.questions
+        ? props.existingPaperImport
+        : null;
+    const existingKeys = new Set(
+      (existing?.events ?? []).map((e) => attemptKey(e.student_code, e.variant_code)),
+    );
+    const duplicateKeys = Array.from(
+      new Set(
+        result.events
+          .map((e) => attemptKey(e.student_code, e.variant_code))
+          .filter((k) => existingKeys.has(k)),
+      ),
+    );
+
+    const merge: PendingReportMerge = {
+      incomingEvents: result.events,
+      incomingWarnings: result.warnings,
+      incomingCount: confirmedSheets.length,
+      duplicateKeys,
+      resolvedMixResult,
+    };
+
+    if (duplicateKeys.length > 0) {
+      setPendingMerge(merge);
+      return;
+    }
+    finalizeReportMerge(merge, "replace");
+  }, [derived, props, savedVariantMap, finalizeReportMerge]);
 
   const activeReview = useMemo(
     () => items.find((item) => item.id === reviewId) ?? null,
@@ -387,7 +567,14 @@ export function ScanView(props: ScanViewProps) {
           style: { marginBottom: 16 },
           title: "Bạn vẫn có thể in phiếu A4 và quét thử ảnh ngay bây giờ. Để chuyển kết quả sang Báo cáo, hãy tải đề thi lên ở bước 1.",
         })
-      : null,
+      : validVariantCodes.length === 0
+        ? h(Alert, {
+            type: "warning",
+            showIcon: true,
+            style: { marginBottom: 16 },
+            title: "Chưa có đề đã trộn nào được lưu trong kho này. Hãy trộn và lưu đề ở bước 2 trước khi chấm phiếu để tránh chấm sai đáp án.",
+          })
+        : null,
 
     notice
       ? h(Alert, {
@@ -567,22 +754,15 @@ export function ScanView(props: ScanViewProps) {
         : h(
             "ul",
             { className: "ve-omr-list", "data-testid": "omr-sheet-list" },
-            items.map((item) => {
-              const sbdRaw = item.confirmed?.studentCode ?? item.sheet?.studentCode.value ?? "";
-              const sbdNorm = sbdRaw ? normalizeStudentCode(sbdRaw) : "";
-              const variant = item.confirmed?.variantCode ?? item.sheet?.variantCode.value ?? "";
-              const rosterMismatch =
-                normalizedRosterSet !== null &&
-                sbdNorm.length > 0 &&
-                !normalizedRosterSet.has(sbdNorm);
+            derived.map(({ item, meta }) => {
               const uncertainCount = item.sheet ? countUncertainAnswers(item.sheet) : 0;
 
               return h(
                 "li",
                 {
                   key: item.id,
-                  className: `ve-omr-item is-${item.status}`,
-                  "data-testid": `omr-item-${item.status}`,
+                  className: `ve-omr-item is-${meta.status}`,
+                  "data-testid": `omr-item-${meta.status}`,
                 },
                 h(
                   "div",
@@ -591,38 +771,48 @@ export function ScanView(props: ScanViewProps) {
                     "div",
                     { className: "ve-omr-item-head" },
                     h("strong", null, item.fileName),
-                    item.status === "confirmed"
+                    meta.status === "confirmed"
                       ? h(Tag, { color: "success" }, "Đã xác nhận")
-                      : item.status === "needs_review"
+                      : meta.status === "needs_review"
                         ? h(
                             Tag,
                             { color: "warning" },
                             item.sheet?.blocked
                               ? "Chặn chấm — cần xác nhận SBD/mã đề"
-                              : `Cần xác nhận ${uncertainCount} câu`,
+                              : !meta.variantKnown
+                                ? `Không tìm thấy đáp án cho mã đề ${meta.variant || "?"}`
+                                : uncertainCount > 0
+                                  ? `Cần xác nhận ${uncertainCount} câu`
+                                  : "SBD ngoài danh sách — cần xác nhận",
                           )
                         : h(Tag, { color: "error" }, "Không đọc được"),
-                    rosterMismatch
-                      ? h(Tag, { color: "volcano" }, `SBD ${sbdRaw} không khớp danh sách`)
+                    meta.status !== "error" && meta.rosterMismatch && meta.sbdRaw
+                      ? h(Tag, { color: "volcano" }, `SBD ${meta.sbdRaw} không khớp danh sách`)
                       : null,
                     item.elapsedMs > 0
                       ? h("span", { className: "ve-omr-elapsed" }, `${item.elapsedMs} ms`)
                       : null,
                   ),
-                  item.status === "error"
+                  meta.status === "error"
                     ? h("p", { className: "ve-omr-error-msg" }, item.errorMessage)
-                    : h(
-                        "p",
-                        { className: "ve-omr-meta" },
-                        `SBD: ${sbdRaw || "—"}`,
-                        sbdRaw && sbdNorm !== sbdRaw ? ` (chuẩn hóa: ${sbdNorm})` : "",
-                        ` · Mã đề: ${variant || "—"}`,
-                        item.confirmed
-                          ? ` · Đã tô ${item.confirmed.answers.filter((a) => a !== null).length}/${item.confirmed.answers.length} câu`
-                          : item.sheet
-                            ? ` · ${item.sheet.questionCount} câu`
-                            : "",
-                      ),
+                    : !meta.variantKnown
+                      ? h(
+                          "p",
+                          { className: "ve-omr-error-msg" },
+                          `Không tìm thấy đáp án cho mã đề ${meta.variant || "?"} — hãy mở đúng đề đã trộn.`,
+                        )
+                      : h(
+                          "p",
+                          { className: "ve-omr-meta" },
+                          `SBD: ${meta.sbdRaw || "—"}`,
+                          meta.sbdRaw && meta.sbdNorm !== meta.sbdRaw ? ` (chuẩn hóa: ${meta.sbdNorm})` : "",
+                          ` · Mã đề: ${meta.variant || "—"}`,
+                          item.confirmed
+                            ? ` · Đã tô ${item.confirmed.answers.filter((a) => a !== null).length}/${item.confirmed.answers.length} câu`
+                            : item.sheet
+                              ? ` · ${item.sheet.questionCount} câu`
+                              : "",
+                        ),
                 ),
                 h(
                   Space,
@@ -631,11 +821,11 @@ export function ScanView(props: ScanViewProps) {
                     ? h(
                         Button,
                         {
-                          type: item.status === "needs_review" ? "primary" : "default",
+                          type: meta.status === "needs_review" ? "primary" : "default",
                           onClick: () => setReviewId(item.id),
                           style: { minHeight: 44 },
                         },
-                        item.status === "needs_review" ? "Xác nhận" : "Xem lại",
+                        meta.status === "needs_review" ? "Xác nhận" : "Xem lại",
                       )
                     : null,
                   h(
@@ -696,5 +886,33 @@ export function ScanView(props: ScanViewProps) {
         if (activeReview) handleConfirmReview(activeReview.id, confirmed);
       },
     }),
+
+    h(Modal, {
+      open: pendingMerge !== null,
+      title: "Phát hiện phiếu trùng SBD và mã đề",
+      onCancel: () => setPendingMerge(null),
+      footer: [
+        h(Button, { key: "cancel", onClick: () => setPendingMerge(null), style: { minHeight: 44 } }, "Hủy"),
+        h(
+          Button,
+          {
+            key: "keep",
+            onClick: () => pendingMerge && finalizeReportMerge(pendingMerge, "keep"),
+            style: { minHeight: 44 },
+          },
+          "Giữ phiếu cũ",
+        ),
+        h(
+          Button,
+          {
+            key: "replace",
+            type: "primary",
+            onClick: () => pendingMerge && finalizeReportMerge(pendingMerge, "replace"),
+            style: { minHeight: 44 },
+          },
+          "Thay bằng phiếu mới",
+        ),
+      ],
+    }, pendingMerge ? h("p", null, `Có ${pendingMerge.duplicateKeys.length} phiếu trùng SBD + mã đề với dữ liệu đã có trong Báo cáo. Bạn muốn giữ phiếu cũ hay thay bằng phiếu mới?`) : null),
   );
 }

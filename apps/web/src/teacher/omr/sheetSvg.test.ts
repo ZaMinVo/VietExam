@@ -23,12 +23,12 @@ describe("sheetSvg", () => {
     expect(svg).toContain('fill="none"');
   });
 
-  it("wraps printable HTML with @page A4 portrait and margin 0", () => {
+  it("wraps printable HTML with @page A4 portrait, margin 0, and no inline onclick handler", () => {
     const html = buildPrintableSheetHtml(40, "Phiếu kiểm tra 15 phút");
     expect(html).toContain("size: A4 portrait;");
     expect(html).toContain("margin: 0;");
     expect(html).toContain("Phiếu kiểm tra 15 phút");
-    expect(html).toContain("window.print()");
+    expect(html).not.toMatch(/\bonclick\s*=/i);
     expect(html).toContain("data-testid=\"printable-omr-sheet\"");
   });
 });

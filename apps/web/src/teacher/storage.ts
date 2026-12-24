@@ -409,6 +409,17 @@ export async function loadMixConfig(bankId: string = DEFAULT_BANK_ID): Promise<M
   return (await loadMeta<MixConfig>(bankId, "mixConfig")) ?? null;
 }
 
+export async function saveOmrScans(scans: unknown[], bankId: string = DEFAULT_BANK_ID): Promise<void> {
+  const db = await getDb();
+  await db.put("meta", { key: `${bankId}/omrScans`, value: scans });
+}
+
+export async function loadOmrScans<T>(bankId: string = DEFAULT_BANK_ID): Promise<T[]> {
+  const db = await getDb();
+  const value = (await db.get("meta", `${bankId}/omrScans`))?.value;
+  return Array.isArray(value) ? (value as T[]) : [];
+}
+
 export async function saveExam(exam: StoredExam): Promise<void> {
   const db = await getDb();
   const tx = db.transaction(["banks", "exams"], "readwrite");

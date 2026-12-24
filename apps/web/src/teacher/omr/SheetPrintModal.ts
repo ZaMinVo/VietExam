@@ -29,15 +29,49 @@ export function SheetPrintModal(props: SheetPrintModalProps) {
   const handleOpenPrint = () => {
     setPrintError(null);
     const html = buildPrintableSheetHtml(questionCount);
-    const win = window.open("", "_blank");
-    if (!win) {
-      setPrintError("Trình duyệt đang chặn cửa sổ in. Hãy tải tệp HTML bên cạnh rồi mở để in.");
-      return;
+    const existing = document.getElementById("ve-omr-print-iframe");
+    if (existing) existing.remove();
+
+    const iframe = document.createElement("iframe");
+    iframe.id = "ve-omr-print-iframe";
+    iframe.title = "In phiếu trả lời A4";
+    iframe.setAttribute("aria-hidden", "true");
+    iframe.style.position = "fixed";
+    iframe.style.width = "0";
+    iframe.style.height = "0";
+    iframe.style.border = "0";
+    iframe.style.opacity = "0";
+    iframe.style.pointerEvents = "none";
+
+    let printed = false;
+    const triggerPrint = () => {
+      if (printed) return;
+      printed = true;
+      try {
+        const win = iframe.contentWindow;
+        if (!win) {
+          setPrintError("Không mở được hộp thoại in. Hãy tải tệp HTML bên cạnh rồi mở để in.");
+          return;
+        }
+        win.focus();
+        win.print();
+      } catch {
+        setPrintError("Không mở được hộp thoại in. Hãy tải tệp HTML bên cạnh rồi mở để in.");
+      }
+    };
+
+    iframe.addEventListener("load", triggerPrint, { once: true });
+    document.body.appendChild(iframe);
+    const doc = iframe.contentDocument;
+    if (doc) {
+      doc.open();
+      doc.write(html);
+      doc.close();
+      // Phòng trường hợp một số môi trường không bắn lại sự kiện load sau doc.close().
+      window.setTimeout(triggerPrint, 120);
+    } else {
+      iframe.srcdoc = html;
     }
-    win.document.open();
-    win.document.write(html);
-    win.document.close();
-    win.focus();
   };
 
   const handleDownloadHtml = () => {

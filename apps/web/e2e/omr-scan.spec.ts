@@ -102,9 +102,12 @@ async function makeBlankWhitePng(page: Page): Promise<Buffer> {
 test("OMR: in phiếu A4 → đọc phiếu trống/đã tô/nhầm 2 ô → xác nhận → chuyển sang Báo cáo", async ({ page }) => {
   await page.goto("/");
 
-  // 1) Tải đề mẫu (10 câu hợp lệ) để có thể chấm & chuyển sang Báo cáo
+  // 1) Tải đề mẫu (10 câu hợp lệ) và trộn/lưu đề để có mã đề 101 thật
   await page.getByRole("button", { name: "Nhập dữ liệu mẫu" }).click();
   await expect(page.getByText(/Đã nạp.*câu/)).toBeVisible();
+  await page.getByRole("button", { name: /Trộn đề:/ }).click();
+  await page.getByRole("button", { name: "Trộn đề thử" }).click();
+  await expect(page.getByText(/Đã tạo và lưu.*mã đề/)).toBeVisible();
 
   // 2) Chuyển sang bước Cho thi → sub-tab Chấm phiếu (lazy-loaded)
   await page.getByRole("button", { name: /Cho thi:/ }).click();
@@ -205,9 +208,12 @@ test("OMR: in phiếu A4 → đọc phiếu trống/đã tô/nhầm 2 ô → xá
 test("OMR: phiếu có câu bỏ trống không được tự xác nhận và không chuyển sang Báo cáo trước khi xác nhận", async ({ page }) => {
   await page.goto("/");
 
-  // 1) Tải đề mẫu (10 câu hợp lệ)
+  // 1) Tải đề mẫu (10 câu hợp lệ) và trộn/lưu đề để có mã đề 101 thật
   await page.getByRole("button", { name: "Nhập dữ liệu mẫu" }).click();
   await expect(page.getByText(/Đã nạp.*câu/)).toBeVisible();
+  await page.getByRole("button", { name: /Trộn đề:/ }).click();
+  await page.getByRole("button", { name: "Trộn đề thử" }).click();
+  await expect(page.getByText(/Đã tạo và lưu.*mã đề/)).toBeVisible();
 
   // 2) Chuyển sang Cho thi → Chấm phiếu và lấy SVG thật
   await page.getByRole("button", { name: /Cho thi:/ }).click();
@@ -259,4 +265,170 @@ test("OMR: phiếu có câu bỏ trống không được tự xác nhận và kh
   await expect(sendBtn).toContainText("Chuyển 1 phiếu sang Báo cáo");
   await sendBtn.click();
   await expect(page.getByTestId("no-timing-note")).toBeVisible();
+});
+
+async function setupBankAndOpenScan(page: Page, mixExam = false): Promise<string> {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Nhập dữ liệu mẫu" }).click();
+  await expect(page.getByText(/Đã nạp.*câu/)).toBeVisible();
+
+  if (mixExam) {
+    await page.getByRole("button", { name: /Trộn đề:/ }).click();
+    await page.getByRole("button", { name: "Trộn đề thử" }).click();
+    await expect(page.getByText(/Đã tạo và lưu.*mã đề/)).toBeVisible();
+  }
+
+  await page.getByRole("button", { name: /Cho thi:/ }).click();
+  await page.getByRole("button", { name: "Chấm phiếu" }).click();
+  await expect(page.getByTestId("scan-view")).toBeVisible();
+
+  await page.getByTestId("omr-open-print-btn").click();
+  const preview = page.getByTestId("omr-sheet-preview");
+  await expect(preview).toBeVisible();
+  const svgMarkup = await preview.innerHTML();
+  await page.getByRole("dialog").locator(".ant-modal-footer").getByRole("button", { name: "Đóng" }).click();
+  await expect(page.getByRole("dialog")).toBeHidden();
+  return svgMarkup;
+}
+
+test("OMR lỗi 1: nút Xác nhận tất cả câu trống không được nuốt câu tô 2 ô", async ({ page }) => {
+  const svgMarkup = await setupBankAndOpenScan(page, true);
+  // Câu 1 tô 2 ô (AB), câu 2 bỏ trống
+  const png = await renderSheetSvgToPng(
+    page,
+    svgMarkup,
+    bubbleCoords(10, "000301", "101", ["AB", null, "A", "A", "A", "A", "A", "A", "A", "A"]),
+  );
+  await page.getByTestId("omr-file-input").setInputFiles({
+    name: "phieu-loi1.png",
+    mimeType: "image/png",
+    buffer: png,
+  });
+
+  const row = page.locator("li", { hasText: "phieu-loi1.png" });
+  await expect(row).toBeVisible();
+  await row.getByRole("button", { name: "Xác nhận" }).click();
+  const dialog = page.getByRole("dialog");
+
+  // Nút chỉ được đếm 1 câu trống thật (câu 2), không tính câu 1 tô 2 ô
+  const confirmBlanksBtn = dialog.getByTestId("omr-confirm-all-blanks");
+  await expect(confirmBlanksBtn).toContainText("(1)");
+  await confirmBlanksBtn.click();
+
+  // Câu 1 vẫn phải chưa được chọn và nút Xác nhận phiếu vẫn bị khóa
+  await expect(dialog.getByTestId("omr-uncertain-q-1").getByText("Tô nhiều ô")).toBeVisible();
+  await expect(dialog.getByRole("button", { name: /Còn 1 câu chưa xác nhận/ })).toBeDisabled();
+});
+
+test("OMR lỗi 2: giữ danh sách phiếu khi đổi tab và tải lại trang", async ({ page }) => {
+  const svgMarkup = await setupBankAndOpenScan(page, true);
+  const png = await renderSheetSvgToPng(
+    page,
+    svgMarkup,
+    bubbleCoords(10, "000302", "101", ["A", "A", "A", "A", "A", "A", "A", "A", "A", "A"]),
+  );
+  await page.getByTestId("omr-file-input").setInputFiles({
+    name: "phieu-loi2.png",
+    mimeType: "image/png",
+    buffer: png,
+  });
+  await expect(page.getByText("phieu-loi2.png")).toBeVisible();
+
+  // Đổi sang bước Tải đề rồi quay lại Chấm phiếu
+  await page.getByRole("button", { name: /Tải đề lên:/ }).click();
+  await page.getByRole("button", { name: /Cho thi:/ }).click();
+  await page.getByRole("button", { name: "Chấm phiếu" }).click();
+  await expect(page.getByText("phieu-loi2.png")).toBeVisible();
+
+  // Tải lại trang vẫn còn phiếu
+  await page.reload();
+  await page.getByRole("button", { name: /Cho thi:/ }).click();
+  await page.getByRole("button", { name: "Chấm phiếu" }).click();
+  await expect(page.getByText("phieu-loi2.png")).toBeVisible();
+});
+
+test("OMR lỗi 3: không dùng đáp án mặc định khi chưa có đề trộn đã lưu", async ({ page }) => {
+  const svgMarkup = await setupBankAndOpenScan(page, false);
+  const png = await renderSheetSvgToPng(
+    page,
+    svgMarkup,
+    bubbleCoords(10, "000303", "101", ["A", "A", "A", "A", "A", "A", "A", "A", "A", "A"]),
+  );
+  await page.getByTestId("omr-file-input").setInputFiles({
+    name: "phieu-loi3.png",
+    mimeType: "image/png",
+    buffer: png,
+  });
+
+  const row = page.locator("li", { hasText: "phieu-loi3.png" });
+  await expect(row).toBeVisible();
+  await expect(row.getByTestId("omr-item-needs_review").or(row)).toContainText("Không tìm thấy đáp án cho mã đề 101");
+  await expect(page.getByTestId("omr-send-to-report-btn")).toBeDisabled();
+});
+
+test("OMR lỗi 4: in phiếu A4 qua iframe ẩn, không dùng window.open hay onclick inline", async ({ page }) => {
+  const cspErrors: string[] = [];
+  page.on("pageerror", (err) => cspErrors.push(err.message));
+  page.on("console", (msg) => {
+    if (msg.type() === "error" && /content security policy|inline/i.test(msg.text())) {
+      cspErrors.push(msg.text());
+    }
+  });
+
+  await page.addInitScript(() => {
+    (window as unknown as { __popupCalls: number }).__popupCalls = 0;
+    (window as unknown as { __iframePrintCalls: number }).__iframePrintCalls = 0;
+    window.open = () => {
+      (window as unknown as { __popupCalls: number }).__popupCalls++;
+      return null;
+    };
+  });
+
+  await setupBankAndOpenScan(page, false);
+  await page.getByTestId("omr-open-print-btn").click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toBeVisible();
+
+  await dialog.getByRole("button", { name: "Mở trang in A4" }).click();
+  await expect(dialog.getByText(/chặn cửa sổ in/i)).toBeHidden();
+  const popupCalls = await page.evaluate(() => (window as unknown as { __popupCalls: number }).__popupCalls);
+  expect(popupCalls).toBe(0);
+  expect(cspErrors).toEqual([]);
+});
+
+test("OMR lỗi 5: mã đề lạ và SBD ngoài danh sách đều bị chặn chờ xác nhận", async ({ page }) => {
+  const svgMarkup = await setupBankAndOpenScan(page, true);
+
+  // 5a: Mã đề lạ 999
+  const unknownVariantPng = await renderSheetSvgToPng(
+    page,
+    svgMarkup,
+    bubbleCoords(10, "000305", "999", ["A", "A", "A", "A", "A", "A", "A", "A", "A", "A"]),
+  );
+  await page.getByTestId("omr-file-input").setInputFiles({
+    name: "phieu-ma-999.png",
+    mimeType: "image/png",
+    buffer: unknownVariantPng,
+  });
+  const row999 = page.locator("li", { hasText: "phieu-ma-999.png" });
+  await expect(row999).toBeVisible();
+  await expect(row999.getByText("Đã xác nhận")).toBeHidden();
+  await expect(row999).toContainText("Không tìm thấy đáp án cho mã đề 999");
+
+  // 5b: Có danh sách SBD ("123"), phiếu SBD 000456 với mã đề đúng 101 → vẫn chờ xác nhận
+  await page.getByLabel("Danh sách SBD để đối chiếu").fill("123");
+  const outsideRosterPng = await renderSheetSvgToPng(
+    page,
+    svgMarkup,
+    bubbleCoords(10, "000456", "101", ["A", "A", "A", "A", "A", "A", "A", "A", "A", "A"]),
+  );
+  await page.getByTestId("omr-file-input").setInputFiles({
+    name: "phieu-sbd-la.png",
+    mimeType: "image/png",
+    buffer: outsideRosterPng,
+  });
+  const rowRoster = page.locator("li", { hasText: "phieu-sbd-la.png" });
+  await expect(rowRoster).toBeVisible();
+  await expect(rowRoster.getByText("Đã xác nhận")).toBeHidden();
+  await expect(rowRoster.getByText(/không khớp danh sách/i)).toBeVisible();
 });

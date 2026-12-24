@@ -60,13 +60,20 @@ export function ScanReviewModal(props: ScanReviewModalProps) {
       .filter((idx) => idx >= 0);
   }, [sheet]);
 
-  const unsettledBlankIndexes = useMemo(
-    () =>
-      uncertainIndexes.filter(
-        (idx) => answers[idx] === null && !(settled[idx] ?? false),
-      ),
-    [uncertainIndexes, answers, settled],
-  );
+  const unsettledBlankIndexes = useMemo(() => {
+    if (!sheet) return [];
+    return uncertainIndexes.filter((idx) => {
+      const orig = sheet.answers[idx]!;
+      // Chỉ tính câu bỏ trống thật (selected === null và bộ đọc KHÔNG gắn cờ uncertain).
+      // Các câu tô 2 ô, lệch ô, mờ, có vết tẩy luôn phải chọn tay từng câu.
+      return (
+        orig.selected === null &&
+        !orig.uncertain &&
+        answers[idx] === null &&
+        !(settled[idx] ?? false)
+      );
+    });
+  }, [sheet, uncertainIndexes, answers, settled]);
 
   const unresolvedCount = useMemo(
     () => settled.filter((ok) => !ok).length,
@@ -76,7 +83,7 @@ export function ScanReviewModal(props: ScanReviewModalProps) {
   const sbdValid = DIGITS.test(studentCode.trim());
   const variantValid = DIGITS.test(variantCode.trim());
   const variantKnown =
-    props.validVariantCodes.length === 0 ||
+    props.validVariantCodes.length > 0 &&
     props.validVariantCodes.includes(variantCode.trim());
 
   const normalizedSbd = normalizeStudentCode(studentCode);
@@ -88,7 +95,7 @@ export function ScanReviewModal(props: ScanReviewModalProps) {
     return set.has(normalizedSbd);
   }, [props.expectedStudentCodes, normalizedSbd, sbdValid]);
 
-  const canConfirm = Boolean(sheet) && sbdValid && variantValid && unresolvedCount === 0;
+  const canConfirm = Boolean(sheet) && sbdValid && variantValid && variantKnown && unresolvedCount === 0;
 
   const pickAnswer = (idx: number, value: AnswerLabel | null) => {
     setAnswers((prev) => {
@@ -219,13 +226,19 @@ export function ScanReviewModal(props: ScanReviewModalProps) {
                   onChange: (e) => setVariantCode(e.target.value),
                   style: { minHeight: 44 },
                 }),
-                !variantKnown && variantValid
+                props.validVariantCodes.length === 0
                   ? h(
                       "span",
                       { className: "ve-omr-hint is-warn" },
-                      `Mã đề ${variantCode.trim()} không có trong bộ mã đề hiện tại (${props.validVariantCodes.join(", ")}).`,
+                      `Chưa có đề đã trộn nào được lưu. Không tìm thấy đáp án cho mã đề ${variantCode.trim() || "?"} — hãy mở đúng đề đã trộn.`,
                     )
-                  : null,
+                  : !variantKnown && variantValid
+                    ? h(
+                        "span",
+                        { className: "ve-omr-hint is-warn" },
+                        `Không tìm thấy đáp án cho mã đề ${variantCode.trim()} — hãy mở đúng đề đã trộn (${props.validVariantCodes.join(", ")}).`,
+                      )
+                    : null,
               ),
             ),
             props.thumbnailUrl
