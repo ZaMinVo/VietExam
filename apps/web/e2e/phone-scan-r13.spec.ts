@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { startRelay } from "../../../apps/relay/src/server";
 
-const E2E_PORT = process.env.E2E_PORT || "4196";
+const E2E_PORT = process.env.E2E_PORT || "4173";
 const WEB_ORIGIN = `http://127.0.0.1:${E2E_PORT}`;
 
 async function makeTinyJpeg(page: Page, color = "#224466"): Promise<Buffer> {

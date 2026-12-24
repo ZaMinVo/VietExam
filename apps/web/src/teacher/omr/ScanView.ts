@@ -20,8 +20,18 @@ import type { ImageLike } from "@vietexam/core/omr/types";
 
 export type ScanItemStatus = "confirmed" | "needs_review" | "error";
 
+export type SavePhoneItemResult = "saved" | "duplicate" | "stale";
+
+export type SavePhoneItemFn = (
+  targetBankId: string,
+  item: ScannedItem,
+  expectedEpoch: number,
+) => Promise<SavePhoneItemResult>;
+
 export interface ScannedItem {
   id: string;
+  /** Khóa ổn định cho phiếu nhận từ điện thoại (`phone:<sessionId>:<attemptId>:<seq>`) để chống trùng khi kéo lại. */
+  phoneKey?: string;
   fileName: string;
   source: "file" | "camera" | "phone";
   scannedAt?: string;
@@ -51,7 +61,7 @@ export interface ScanViewProps {
     expectedEpoch?: number,
   ) => boolean;
   getOmrEpoch?: () => number;
-  onWaitForSave?: (bankId: string) => Promise<boolean>;
+  onSavePhoneItem?: SavePhoneItemFn;
   phoneScan?: PhoneScanController;
   phoneScanReceiveRef?: {
     current:
@@ -61,7 +71,8 @@ export interface ScanViewProps {
           image: ImageLike,
           thumbnailUrl: string,
           expectedEpoch: number,
-        ) => Promise<void>)
+          phoneKey: string,
+        ) => Promise<SavePhoneItemResult>)
       | null;
   };
   isBankDeleted?: (bankId: string) => boolean;
@@ -486,15 +497,17 @@ export function ScanView(props: ScanViewProps) {
       image: { width: number; height: number; data: Uint8ClampedArray | Uint8Array },
       thumbnailUrl: string,
       jobEpoch?: number,
-    ) => {
+      phoneKey?: string,
+    ): Promise<SavePhoneItemResult> => {
       const output = await readSheetInWorker(image);
-      if (props.isBankDeleted?.(targetBankId)) return;
-      if (jobEpoch !== undefined && props.getOmrEpoch && props.getOmrEpoch() !== jobEpoch) return;
+      if (props.isBankDeleted?.(targetBankId)) return "stale";
+      if (jobEpoch !== undefined && props.getOmrEpoch && props.getOmrEpoch() !== jobEpoch) return "stale";
       const id = nextScanId();
       const scannedAt = new Date().toISOString();
       if (!output.result.ok) {
         const entry: ScannedItem = {
           id,
+          ...(phoneKey ? { phoneKey } : {}),
           fileName,
           source,
           scannedAt,
@@ -506,8 +519,10 @@ export function ScanView(props: ScanViewProps) {
           errorCode: output.result.error.code,
           errorMessage: output.result.error.message,
         };
-        onItemsChange(targetBankId, (prev) => [entry, ...prev], jobEpoch);
-        return;
+        if (phoneKey && props.onSavePhoneItem && jobEpoch !== undefined) {
+          return props.onSavePhoneItem(targetBankId, entry, jobEpoch);
+        }
+        return onItemsChange(targetBankId, (prev) => [entry, ...prev], jobEpoch) ? "saved" : "stale";
       }
       const sheet = output.result.sheet;
       const hasReviewAnswers = sheet.answers.some(answerNeedsReview);
@@ -524,6 +539,7 @@ export function ScanView(props: ScanViewProps) {
       const settled = rawSettled && variantKnown && !rosterMismatch && !needsBatchExamAck ? rawSettled : null;
       const entry: ScannedItem = {
         id,
+        ...(phoneKey ? { phoneKey } : {}),
         fileName,
         source,
         scannedAt,
@@ -537,7 +553,10 @@ export function ScanView(props: ScanViewProps) {
         errorCode: null,
         errorMessage: null,
       };
-      onItemsChange(targetBankId, (prev) => [entry, ...prev], jobEpoch);
+      if (phoneKey && props.onSavePhoneItem && jobEpoch !== undefined) {
+        return props.onSavePhoneItem(targetBankId, entry, jobEpoch);
+      }
+      return onItemsChange(targetBankId, (prev) => [entry, ...prev], jobEpoch) ? "saved" : "stale";
     },
     [onItemsChange, props, savedVariantMap, ambiguousVariantSet, normalizedRosterSet, newerOverlappingExam],
   );
@@ -545,9 +564,8 @@ export function ScanView(props: ScanViewProps) {
   useEffect(() => {
     const ref = props.phoneScanReceiveRef;
     if (!ref) return;
-    ref.current = async (targetBankId, fileName, image, thumbnailUrl, expectedEpoch) => {
-      await appendReadResult(targetBankId, fileName, "phone", image, thumbnailUrl, expectedEpoch);
-    };
+    ref.current = async (targetBankId, fileName, image, thumbnailUrl, expectedEpoch, phoneKey) =>
+      appendReadResult(targetBankId, fileName, "phone", image, thumbnailUrl, expectedEpoch, phoneKey);
     return () => {
       ref.current = null;
     };

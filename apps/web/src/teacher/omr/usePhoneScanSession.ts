@@ -28,7 +28,7 @@ import {
   saveActivePhoneScanSession,
   type StoredPhoneScanSession,
 } from "../storage";
-import type { ScannedItem } from "./ScanView";
+import type { SavePhoneItemFn, SavePhoneItemResult, ScannedItem } from "./ScanView";
 
 function isValidPhonePayload(value: unknown): value is ScanPhonePayload {
   if (!value || typeof value !== "object") return false;
@@ -70,12 +70,7 @@ export interface PhoneScanController {
 export interface UsePhoneScanSessionOptions {
   isBankDeleted: (bankId: string) => boolean;
   getOmrEpoch: () => number;
-  onItemsChange: (
-    bankId: string,
-    updater: ScannedItem[] | ((prev: ScannedItem[]) => ScannedItem[]),
-    expectedEpoch?: number,
-  ) => boolean;
-  onWaitForSave: (bankId: string) => Promise<boolean>;
+  onSavePhoneItem: SavePhoneItemFn;
   receiveHandlerRef: {
     current:
       | ((
@@ -84,13 +79,14 @@ export interface UsePhoneScanSessionOptions {
           image: ImageLike,
           thumbnailUrl: string,
           expectedEpoch: number,
-        ) => Promise<void>)
+          phoneKey: string,
+        ) => Promise<SavePhoneItemResult>)
       | null;
   };
 }
 
 export function usePhoneScanSession(opts: UsePhoneScanSessionOptions): PhoneScanController {
-  const { isBankDeleted, getOmrEpoch, onItemsChange, onWaitForSave, receiveHandlerRef } = opts;
+  const { isBankDeleted, getOmrEpoch, onSavePhoneItem, receiveHandlerRef } = opts;
 
   const [relayUrl, setRelayUrl] = useState(() =>
     typeof window === "undefined" ? "" : defaultRelayUrl(window.location.origin),
@@ -123,10 +119,18 @@ export function usePhoneScanSession(opts: UsePhoneScanSessionOptions): PhoneScan
   }, []);
 
   const recordErrorItem = useCallback(
-    (targetBankId: string, fileName: string, thumbnailUrl: string, message: string, expectedEpoch: number) => {
-      if (isBankDeleted(targetBankId) || getOmrEpoch() !== expectedEpoch) return false;
+    async (
+      targetBankId: string,
+      fileName: string,
+      thumbnailUrl: string,
+      message: string,
+      expectedEpoch: number,
+      phoneKey: string,
+    ): Promise<SavePhoneItemResult> => {
+      if (isBankDeleted(targetBankId) || getOmrEpoch() !== expectedEpoch) return "stale";
       const entry: ScannedItem = {
         id: `scan-phone-err-${Date.now()}-${bgErrorIdSeq++}`,
+        phoneKey,
         fileName,
         source: "phone",
         scannedAt: new Date().toISOString(),
@@ -138,9 +142,9 @@ export function usePhoneScanSession(opts: UsePhoneScanSessionOptions): PhoneScan
         errorCode: "BAD_IMAGE",
         errorMessage: message,
       };
-      return onItemsChange(targetBankId, (prev) => [entry, ...prev], expectedEpoch);
+      return onSavePhoneItem(targetBankId, entry, expectedEpoch);
     },
-    [isBankDeleted, getOmrEpoch, onItemsChange],
+    [isBankDeleted, getOmrEpoch, onSavePhoneItem],
   );
 
   const processDecryptedInBackground = useCallback(
@@ -150,15 +154,17 @@ export function usePhoneScanSession(opts: UsePhoneScanSessionOptions): PhoneScan
       image: ImageLike,
       thumbnailUrl: string,
       expectedEpoch: number,
-    ) => {
+      phoneKey: string,
+    ): Promise<SavePhoneItemResult> => {
       const { readSheetInWorker } = await import("./omrClient");
       const output = await readSheetInWorker(image);
-      if (isBankDeleted(targetBankId) || getOmrEpoch() !== expectedEpoch) return;
+      if (isBankDeleted(targetBankId) || getOmrEpoch() !== expectedEpoch) return "stale";
       const id = `scan-phone-${Date.now()}-${bgErrorIdSeq++}`;
       const scannedAt = new Date().toISOString();
       if (!output.result.ok) {
         const entry: ScannedItem = {
           id,
+          phoneKey,
           fileName,
           source: "phone",
           scannedAt,
@@ -170,12 +176,12 @@ export function usePhoneScanSession(opts: UsePhoneScanSessionOptions): PhoneScan
           errorCode: output.result.error.code,
           errorMessage: output.result.error.message,
         };
-        onItemsChange(targetBankId, (prev) => [entry, ...prev], expectedEpoch);
-        return;
+        return onSavePhoneItem(targetBankId, entry, expectedEpoch);
       }
       // Khi nhận ảnh ngoài tab Chấm phiếu: lưu dạng needs_review để giáo viên đối chiếu đề khi mở lại tab.
       const entry: ScannedItem = {
         id,
+        phoneKey,
         fileName,
         source: "phone",
         scannedAt,
@@ -187,9 +193,9 @@ export function usePhoneScanSession(opts: UsePhoneScanSessionOptions): PhoneScan
         errorCode: null,
         errorMessage: null,
       };
-      onItemsChange(targetBankId, (prev) => [entry, ...prev], expectedEpoch);
+      return onSavePhoneItem(targetBankId, entry, expectedEpoch);
     },
-    [isBankDeleted, getOmrEpoch, onItemsChange],
+    [isBankDeleted, getOmrEpoch, onSavePhoneItem],
   );
 
   const pullAndProcess = useCallback(async () => {
@@ -223,6 +229,7 @@ export function usePhoneScanSession(opts: UsePhoneScanSessionOptions): PhoneScan
       let addedNow = 0;
       let rejectedNow = 0;
       let readFailedNow = 0;
+      let saveFailedNow = 0;
       let hasUnsavedItem = false;
 
       for (const item of res.items) {
@@ -238,6 +245,8 @@ export function usePhoneScanSession(opts: UsePhoneScanSessionOptions): PhoneScan
           hasUnsavedItem = true;
           break;
         }
+
+        const phoneKey = `phone:${active.sessionId}:${item.attempt_id}:${item.seq}`;
 
         // 1. Giải mã & kiểm tra định dạng — CHỈ lỗi bước này mới tính "không giải mã được".
         let decodedPayload: unknown;
@@ -260,9 +269,12 @@ export function usePhoneScanSession(opts: UsePhoneScanSessionOptions): PhoneScan
         }
 
         // 2. Giải mã thành công → giải nén ảnh & đọc phiếu.
-        // Nếu bộ đọc lỗi / ném ngoại lệ: lưu phiếu dạng "error" vào omrScans để giáo viên thấy,
-        // rồi mới ack sau khi IndexedDB ghi thành công. Không tính nhầm vào "không giải mã được".
+        // Xác nhận lưu theo TỪNG phiếu bằng Promise riêng của phiếu đó (chống trùng theo phoneKey).
+        // Chỉ ack & đánh dấu seenSeq khi IndexedDB xác nhận đã ghi thành công phiếu đó.
         let thumbnailUrl = "";
+        let decodedImage: ImageLike | null = null;
+        let readThrew = false;
+        let readErrMessage = "";
         try {
           const { decodeFileToSheetImage } = await import("./omrClient");
           const bytes = base64ToBytes(decodedPayload.imageBase64);
@@ -271,42 +283,105 @@ export function usePhoneScanSession(opts: UsePhoneScanSessionOptions): PhoneScan
           const file = new File([safeBytes], decodedPayload.fileName, { type: "image/jpeg" });
           const decoded = await decodeFileToSheetImage(file);
           thumbnailUrl = decoded.thumbnailUrl;
-          if (isBankDeleted(active.bankId) || getOmrEpoch() !== startEpoch) return;
+          decodedImage = decoded.image;
+        } catch (decodeErr) {
+          readThrew = true;
+          readErrMessage =
+            decodeErr instanceof Error
+              ? `Không đọc được ảnh phiếu từ điện thoại: ${decodeErr.message}`
+              : "Không đọc được ảnh phiếu từ điện thoại (lỗi bộ đọc).";
+        }
+        if (isBankDeleted(active.bankId) || getOmrEpoch() !== startEpoch) return;
 
-          const handler = receiveHandlerRef.current;
-          if (handler) {
-            await handler(active.bankId, decodedPayload.fileName, decoded.image, decoded.thumbnailUrl, startEpoch);
-          } else {
-            await processDecryptedInBackground(
-              active.bankId,
-              decodedPayload.fileName,
-              decoded.image,
-              decoded.thumbnailUrl,
-              startEpoch,
-            );
+        if (!readThrew && decodedImage) {
+          let saveStatus: SavePhoneItemResult;
+          try {
+            const handler = receiveHandlerRef.current;
+            saveStatus = handler
+              ? await handler(
+                  active.bankId,
+                  decodedPayload.fileName,
+                  decodedImage,
+                  thumbnailUrl,
+                  startEpoch,
+                  phoneKey,
+                )
+              : await processDecryptedInBackground(
+                  active.bankId,
+                  decodedPayload.fileName,
+                  decodedImage,
+                  thumbnailUrl,
+                  startEpoch,
+                  phoneKey,
+                );
+          } catch (err) {
+            // Phân biệt lỗi ghi IndexedDB với lỗi đọc phiếu:
+            // Nếu recordErrorItem cũng bị lỗi ghi → không ack để lần kéo sau lấy lại.
+            if (getOmrEpoch() !== startEpoch) return;
+            if (err instanceof Error && err.name === "QuotaExceededError") {
+              saveFailedNow += 1;
+              hasUnsavedItem = true;
+              continue;
+            }
+            if (err && typeof err === "object" && "name" in err && String((err as { name: unknown }).name) === "QuotaExceededError") {
+              saveFailedNow += 1;
+              hasUnsavedItem = true;
+              continue;
+            }
+            // Nếu chính việc ghi IndexedDB ném lỗi không phải worker, đánh dấu chưa lưu được.
+            if (err && typeof err === "object" && "name" in err && /IDB|IndexedDB|Abort|Quota|Constraint|Transaction|Data|UnknownError/i.test(String((err as { name: unknown }).name))) {
+              saveFailedNow += 1;
+              hasUnsavedItem = true;
+              continue;
+            }
+            readThrew = true;
+            readErrMessage =
+              err instanceof Error
+                ? `Không đọc được ảnh phiếu từ điện thoại: ${err.message}`
+                : "Không đọc được ảnh phiếu từ điện thoại (lỗi bộ đọc).";
+            saveStatus = "stale";
           }
           if (getOmrEpoch() !== startEpoch) return;
-          addedNow += 1;
-          toAckValid.push({ attempt_id: item.attempt_id, seq: item.seq });
-        } catch (readErr) {
-          if (getOmrEpoch() !== startEpoch) return;
-          const msg =
-            readErr instanceof Error
-              ? `Không đọc được ảnh phiếu từ điện thoại: ${readErr.message}`
-              : "Không đọc được ảnh phiếu từ điện thoại (lỗi bộ đọc).";
-          const savedQueued = recordErrorItem(
+          if (!readThrew) {
+            if (saveStatus === "saved") {
+              addedNow += 1;
+              toAckValid.push({ attempt_id: item.attempt_id, seq: item.seq });
+              seenSeqRef.current.set(item.attempt_id, item.seq);
+            } else if (saveStatus === "duplicate") {
+              toAckValid.push({ attempt_id: item.attempt_id, seq: item.seq });
+              seenSeqRef.current.set(item.attempt_id, item.seq);
+            } else {
+              hasUnsavedItem = true;
+            }
+            continue;
+          }
+        }
+
+        // Lỗi giải nén/đọc phiếu → lưu phiếu lỗi vào IndexedDB để giáo viên thấy, chỉ ack nếu lưu thành công.
+        try {
+          const errSaveStatus = await recordErrorItem(
             active.bankId,
             decodedPayload.fileName,
             thumbnailUrl,
-            msg,
+            readErrMessage,
             startEpoch,
+            phoneKey,
           );
-          if (savedQueued) {
+          if (getOmrEpoch() !== startEpoch) return;
+          if (errSaveStatus === "saved") {
             readFailedNow += 1;
             toAckValid.push({ attempt_id: item.attempt_id, seq: item.seq });
+            seenSeqRef.current.set(item.attempt_id, item.seq);
+          } else if (errSaveStatus === "duplicate") {
+            toAckValid.push({ attempt_id: item.attempt_id, seq: item.seq });
+            seenSeqRef.current.set(item.attempt_id, item.seq);
           } else {
             hasUnsavedItem = true;
           }
+        } catch {
+          if (getOmrEpoch() !== startEpoch) return;
+          saveFailedNow += 1;
+          hasUnsavedItem = true;
         }
       }
 
@@ -314,30 +389,12 @@ export function usePhoneScanSession(opts: UsePhoneScanSessionOptions): PhoneScan
         return;
       }
 
-      // Chỉ ack & tiến cursor cho các phiếu (cả đọc được và phiếu lưu dạng lỗi)
-      // SAU KHI IndexedDB đã lưu xong.
-      const ackList: Array<{ attempt_id: string; seq: number }> = [...toAckRejected];
-      let savedValidOk = true;
-      if (toAckValid.length > 0) {
-        savedValidOk = await onWaitForSave(active.bankId);
-        if (getOmrEpoch() !== startEpoch || sessionRef.current?.sessionId !== active.sessionId) {
-          return;
-        }
-        if (savedValidOk) {
-          ackList.push(...toAckValid);
-          for (const entry of toAckValid) {
-            seenSeqRef.current.set(entry.attempt_id, entry.seq);
-          }
-        } else {
-          hasUnsavedItem = true;
-          setError("Chưa lưu được ảnh phiếu vào máy tính nên chưa xác nhận xóa bản mã trên máy chủ.");
-        }
-      }
-
       for (const entry of toAckRejected) {
         seenSeqRef.current.set(entry.attempt_id, entry.seq);
       }
 
+      // Chỉ ack đúng những phiếu đã xác nhận lưu (hoặc đã có trùng phoneKey / không giải mã được).
+      const ackList: Array<{ attempt_id: string; seq: number }> = [...toAckRejected, ...toAckValid];
       if (ackList.length > 0) {
         await ackAttempts(active.relayBase, active.sessionId, active.teacherToken, ackList);
       }
@@ -346,11 +403,10 @@ export function usePhoneScanSession(opts: UsePhoneScanSessionOptions): PhoneScan
         return;
       }
 
+      // Cursor chỉ tiến khi toàn bộ lô đã được xử lý và lưu an toàn.
       const nextCursor = hasUnsavedItem ? cursorRef.current : res.cursor;
       cursorRef.current = nextCursor;
-      const committedAdded = savedValidOk ? addedNow : 0;
-      const committedReadFailed = savedValidOk ? readFailedNow : 0;
-      const nextReceived = active.receivedCount + committedAdded;
+      const nextReceived = active.receivedCount + addedNow;
       const nextRejected = active.rejectedCount + rejectedNow;
       const updatedSession: StoredPhoneScanSession = {
         ...active,
@@ -362,12 +418,16 @@ export function usePhoneScanSession(opts: UsePhoneScanSessionOptions): PhoneScan
       setSession(updatedSession);
       void persistSession(updatedSession);
 
-      if (committedAdded > 0) {
+      if (addedNow > 0) {
         setReceivedCount(nextReceived);
-        setNotice(`Đã nhận và đọc ${committedAdded} phiếu từ điện thoại.`);
+        setNotice(`Đã nhận và đọc ${addedNow} phiếu từ điện thoại.`);
       }
-      if (committedReadFailed > 0) {
-        setError(`Có ${committedReadFailed} ảnh từ điện thoại bị lỗi khi đọc trên máy — đã lưu vào danh sách phiếu lỗi.`);
+      if (saveFailedNow > 0) {
+        setError("Chưa lưu được ảnh phiếu vào máy tính nên chưa xác nhận xóa bản mã trên máy chủ.");
+      } else if (readFailedNow > 0) {
+        setError(`Có ${readFailedNow} ảnh từ điện thoại bị lỗi khi đọc trên máy — đã lưu vào danh sách phiếu lỗi.`);
+      } else {
+        setError(null);
       }
       if (rejectedNow > 0) {
         setRejectedCount(nextRejected);
@@ -387,7 +447,6 @@ export function usePhoneScanSession(opts: UsePhoneScanSessionOptions): PhoneScan
   }, [
     getOmrEpoch,
     isBankDeleted,
-    onWaitForSave,
     persistSession,
     processDecryptedInBackground,
     receiveHandlerRef,
