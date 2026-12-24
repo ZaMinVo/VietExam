@@ -368,36 +368,19 @@ export function TeacherApp() {
       if (deletedBanksRef.current.has(targetBankId)) return false;
       if (expectedEpoch !== undefined && expectedEpoch !== omrEpochRef.current) return false;
       const writeEpoch = omrEpochRef.current;
-      const hadCache = omrCacheRef.current.has(targetBankId);
-      const prevCached = hadCache ? (omrCacheRef.current.get(targetBankId) ?? []) : null;
-      let optimisticNext: ScannedItem[] | null = null;
-      if (hadCache) {
-        const next = typeof updater === "function" ? updater(prevCached!) : updater;
-        optimisticNext = next;
-        if (next.length > 0) {
-          setOmrClassNotice(null);
-          setOmrClassError(null);
-        }
-        omrCacheRef.current.set(targetBankId, next);
-        if (targetBankId === activeBankIdRef.current) {
-          setOmrItems(next);
-        }
-      }
       const prevWrite = omrQueueRef.current.get(targetBankId) ?? Promise.resolve();
       const queued = prevWrite
         .then(async () => {
           if (deletedBanksRef.current.has(targetBankId) || writeEpoch !== omrEpochRef.current) {
             return;
           }
-          // Khi kho chưa được nạp vào bộ nhớ đệm (ví dụ mở lại tab ở kho khác hoặc sau khi khôi phục sao lưu),
-          // luôn đọc từ IndexedDB trước khi áp dụng updater để không ghi đè phiếu cũ.
-          const base = hadCache
-            ? prevCached!
-            : (omrCacheRef.current.get(targetBankId) ?? (await loadOmrScans<ScannedItem>(targetBankId)));
+          // Một nguồn sự thật duy nhất mỗi kho: mọi lượt ghi (điện thoại và thao tác tay)
+          // đều đọc danh sách đã lưu mới nhất BÊN TRONG hàng đợi rồi mới áp dụng updater.
+          const base = omrCacheRef.current.get(targetBankId) ?? (await loadOmrScans<ScannedItem>(targetBankId));
           if (deletedBanksRef.current.has(targetBankId) || writeEpoch !== omrEpochRef.current) {
             return;
           }
-          const toSave = optimisticNext ?? (typeof updater === "function" ? updater(base) : updater);
+          const toSave = typeof updater === "function" ? updater(base) : updater;
           const saved = await saveOmrScans(toSave, targetBankId);
           if (writeEpoch !== omrEpochRef.current) {
             return;
@@ -407,15 +390,13 @@ export function TeacherApp() {
             omrCacheRef.current.delete(targetBankId);
             return;
           }
-          if (!hadCache) {
-            omrCacheRef.current.set(targetBankId, toSave);
-            if (toSave.length > 0) {
-              setOmrClassNotice(null);
-              setOmrClassError(null);
-            }
-            if (targetBankId === activeBankIdRef.current) {
-              setOmrItems(toSave);
-            }
+          omrCacheRef.current.set(targetBankId, toSave);
+          if (toSave.length > 0) {
+            setOmrClassNotice(null);
+            setOmrClassError(null);
+          }
+          if (targetBankId === activeBankIdRef.current) {
+            setOmrItems(toSave);
           }
           const updatedCounts = await countAllOmrClassData().catch(() => null);
           if (updatedCounts && writeEpoch === omrEpochRef.current) {
@@ -423,13 +404,9 @@ export function TeacherApp() {
           }
         })
         .catch((err) => {
+          // Không động tới bộ đệm hay UI vì lượt này chưa ghi thành công;
+          // nhờ vậy mọi phiếu mà lượt khác vừa lưu vẫn còn nguyên.
           if (writeEpoch === omrEpochRef.current) {
-            if (hadCache && prevCached !== null) {
-              omrCacheRef.current.set(targetBankId, prevCached);
-              if (targetBankId === activeBankIdRef.current) {
-                setOmrItems(prevCached);
-              }
-            }
             console.error("Failed to save OMR scans:", err);
             setOmrClassError("Không thể lưu thay đổi phiếu trên máy. Vui lòng thử lại.");
           }

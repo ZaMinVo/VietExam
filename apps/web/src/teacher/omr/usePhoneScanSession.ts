@@ -395,16 +395,21 @@ export function usePhoneScanSession(opts: UsePhoneScanSessionOptions): PhoneScan
 
       // Chỉ ack đúng những phiếu đã xác nhận lưu (hoặc đã có trùng phoneKey / không giải mã được).
       const ackList: Array<{ attempt_id: string; seq: number }> = [...toAckRejected, ...toAckValid];
+      let ackError: unknown = null;
       if (ackList.length > 0) {
-        await ackAttempts(active.relayBase, active.sessionId, active.teacherToken, ackList);
+        try {
+          await ackAttempts(active.relayBase, active.sessionId, active.teacherToken, ackList);
+        } catch (err) {
+          ackError = err;
+        }
       }
 
       if (getOmrEpoch() !== startEpoch || sessionRef.current?.sessionId !== active.sessionId) {
         return;
       }
 
-      // Cursor chỉ tiến khi toàn bộ lô đã được xử lý và lưu an toàn.
-      const nextCursor = hasUnsavedItem ? cursorRef.current : res.cursor;
+      // Cursor chỉ tiến khi toàn bộ lô đã được xử lý, lưu an toàn và ack thành công.
+      const nextCursor = hasUnsavedItem || ackError ? cursorRef.current : res.cursor;
       cursorRef.current = nextCursor;
       const nextReceived = active.receivedCount + addedNow;
       const nextRejected = active.rejectedCount + rejectedNow;
@@ -422,15 +427,21 @@ export function usePhoneScanSession(opts: UsePhoneScanSessionOptions): PhoneScan
         setReceivedCount(nextReceived);
         setNotice(`Đã nhận và đọc ${addedNow} phiếu từ điện thoại.`);
       }
-      if (saveFailedNow > 0) {
+      if (rejectedNow > 0) {
+        setRejectedCount(nextRejected);
+      }
+      if (ackError) {
+        setError(
+          ackError instanceof Error
+            ? `Đã lưu phiếu trên máy nhưng chưa xác nhận được với máy chủ: ${ackError.message}`
+            : "Đã lưu phiếu trên máy nhưng chưa xác nhận được với máy chủ.",
+        );
+      } else if (saveFailedNow > 0) {
         setError("Chưa lưu được ảnh phiếu vào máy tính nên chưa xác nhận xóa bản mã trên máy chủ.");
       } else if (readFailedNow > 0) {
         setError(`Có ${readFailedNow} ảnh từ điện thoại bị lỗi khi đọc trên máy — đã lưu vào danh sách phiếu lỗi.`);
       } else {
         setError(null);
-      }
-      if (rejectedNow > 0) {
-        setRejectedCount(nextRejected);
       }
     } catch (err) {
       if (getOmrEpoch() === startEpoch) {
