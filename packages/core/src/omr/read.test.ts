@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { readSheet } from "./read";
-import { filledSheet, photograph, type SheetMarks, type Shot } from "./synth.testutil";
-import type { AnswerLabel, ScannedSheet } from "./types";
+import { sheetLayout } from "./layout";
+import { circle, disk, filledSheet, photograph, stroke, type SheetMarks, type Shot } from "./synth.testutil";
+import type { AnswerLabel, ImageLike, ScannedSheet } from "./types";
 
 declare const performance: { now(): number };
 declare const console: { info(message: string): void };
@@ -13,6 +14,10 @@ function read(marks: SheetMarks, shot?: Shot): ScannedSheet {
 }
 
 const marked = (marks: SheetMarks, q: number) => Object.keys(marks.answers[q] ?? {}) as AnswerLabel[];
+
+// Each case draws and reads one or more photos in plain JS: well under 1 s alone, but several
+// times that when the machine is busy, past vitest's 5 s default.
+const PHOTO_TESTS = { timeout: 30_000 };
 
 /** Every clear cell must be read, and read without asking the teacher. */
 function expectExact(sheet: ScannedSheet, marks: SheetMarks) {
@@ -36,7 +41,7 @@ function expectNoSilentError(sheet: ScannedSheet, marks: SheetMarks) {
   expect(silent).toEqual([]);
 }
 
-describe("readSheet on clear sheets", () => {
+describe("readSheet on clear sheets", PHOTO_TESTS, () => {
   it("reads a straight photo, leading zeros and blank answers included", () => {
     const marks = filledSheet("straight");
     marks.studentCode = "001209";
@@ -82,7 +87,7 @@ describe("readSheet on clear sheets", () => {
   });
 });
 
-describe("readSheet on doubtful marks", () => {
+describe("readSheet on doubtful marks", PHOTO_TESTS, () => {
   it("flags two full marks as multiple with no guess", () => {
     const marks = filledSheet("multiple");
     marks.answers[3] = { A: { gray: 40 }, C: { gray: 45 } };
@@ -165,6 +170,104 @@ describe("readSheet on doubtful marks", () => {
 });
 
 const PAPER_GRAY = 235;
+
+describe("readSheet never passes these silently", PHOTO_TESTS, () => {
+  const layout = sheetLayout(50);
+  const r = layout.bubbleRadius;
+  const bubbleB = layout.answers[8]!.bubbles[1]!;
+  const shots: [string, Shot][] = [
+    ["flat", {}],
+    ["tilted and noisy", { pitch: 14, rotate: 6, noise: 5, blur: 0.8 }],
+    ["large photo", { width: 3024, height: 4032 }],
+  ];
+  const nineBlank = () => {
+    const marks = filledSheet("stray");
+    delete marks.answers[9];
+    return marks;
+  };
+  const expectNineFlagged = (edit: Shot["edit"]) => {
+    for (const [name, shot] of shots) {
+      const sheet = read(nineBlank(), { ...shot, edit });
+      expect(sheet.answers[8]!.uncertain, name).toBe(true);
+      expectNoSilentError(sheet, nineBlank());
+    }
+  };
+
+  // Up to about 2.7 mm a solid disk is the same picture as a neatly filled bubble (radius 2.4 mm).
+  it.each([2.9, 3.2, 3.6])("a dark round stain of radius %f mm over an empty bubble", (radius) => {
+    expectNineFlagged(disk(bubbleB, radius, 40));
+  });
+
+  it("still reads a fill that runs a little over the outline", () => {
+    const marks = filledSheet("overfill");
+    delete marks.answers[9];
+    const truth = { ...marks, answers: { ...marks.answers, 9: { B: { gray: 40 } } } };
+    for (const [name, shot] of shots) {
+      expect(read(marks, { ...shot, edit: disk(bubbleB, 2.6, 40) }).answers[8], name).toMatchObject({
+        selected: "B",
+        uncertain: false,
+      });
+    }
+    expectExact(read(truth), truth);
+  });
+
+  it("the same stain in an empty SBD column blocks the sheet", () => {
+    for (const [name, shot] of shots) {
+      const marks = filledSheet("stain-code");
+      marks.studentCode = "12 456";
+      const sheet = read(marks, { ...shot, edit: disk(layout.studentCode[2]![4]!, 3, 40) });
+      expect(sheet.studentCode.digits[2]!.uncertain, name).toBe(true);
+      expect(sheet.blocked, name).toBe(true);
+    }
+  });
+
+  it.each<[string, NonNullable<Shot["edit"]>]>([
+    ["a 0.2 mm light stroke", stroke(bubbleB, { x: -1.4, y: 1.4 }, { x: 1.4, y: -1.4 }, 0.2, 140)],
+    ["a 0.35 mm light stroke", stroke(bubbleB, { x: -1.4, y: 1.4 }, { x: 1.4, y: -1.4 }, 0.35, 140)],
+    ["a 0.2 mm dark stroke", stroke(bubbleB, { x: -1.4, y: 1.4 }, { x: 1.4, y: -1.4 }, 0.2, 40)],
+    ["a circle drawn around the bubble", circle(bubbleB, r + 0.8, 0.35, 90)],
+    ["a wider circle around the bubble", circle(bubbleB, r + 1, 0.5, 40)],
+    ["a thin wide circle around the bubble", circle(bubbleB, r + 1, 0.2, 90)],
+    ["a line under the bubble", stroke(bubbleB, { x: -1.5, y: r + 0.5 }, { x: 1.5, y: r + 0.5 }, 0.35, 90)],
+  ])("%s", (_, edit) => {
+    expectNineFlagged(edit);
+  });
+
+  it.each([235, 255])("glare (grey %i) washing out the inside of a filled bubble", (gray) => {
+    const marks = filledSheet("glare");
+    for (const q of [3, 9, 30]) {
+      const chosen = layout.answers[q - 1]!.bubbles.find((b) => marks.answers[q]![b.label])!;
+      for (const [name, shot] of shots) {
+        const sheet = read(marks, { ...shot, edit: disk(chosen, r - 0.3, gray) });
+        expect(sheet.answers[q - 1]!.uncertain, `${name}, question ${q}`).toBe(true);
+        expectNoSilentError(sheet, marks);
+      }
+    }
+  });
+
+  it.each([
+    ["of the same size", 0.9, 0.9],
+    ["with the right one smaller", 0.92, 0.8],
+    ["with the right one much smaller", 0.95, 0.6],
+  ])("two sheets in one photo %s", (_, left, right) => {
+    const width = 1200;
+    const height = 1600;
+    const images = [
+      photograph(filledSheet("first"), { width, height, fill: left }),
+      photograph(filledSheet("second"), { width, height, fill: right }),
+    ];
+    const data = new Uint8ClampedArray(width * 2 * height * 4);
+    images.forEach((image: ImageLike, side) => {
+      for (let y = 0; y < height; y++) {
+        data.set(image.data.subarray(y * width * 4, (y + 1) * width * 4), (y * width * 2 + side * width) * 4);
+      }
+    });
+    expect(readSheet({ width: width * 2, height, data })).toMatchObject({
+      ok: false,
+      error: { code: "MULTIPLE_SHEETS" },
+    });
+  });
+});
 
 describe("readSheet on random sheets", () => {
   it("reads every clear cell and flags every doubtful one across 30 random photos", () => {
