@@ -122,6 +122,7 @@ export function TeacherApp() {
   const activeBankIdRef = useRef(activeBankId);
   const omrCacheRef = useRef<Map<string, ScannedItem[]>>(new Map());
   const omrQueueRef = useRef<Map<string, Promise<void>>>(new Map());
+  const deletedBanksRef = useRef<Set<string>>(new Set());
   const [globalError, setGlobalError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -273,6 +274,7 @@ export function TeacherApp() {
 
   const handleDeleteBank = useCallback(
     async (bankId: string) => {
+      deletedBanksRef.current.add(bankId);
       omrCacheRef.current.delete(bankId);
       omrQueueRef.current.delete(bankId);
       await deleteBank(bankId);
@@ -321,7 +323,8 @@ export function TeacherApp() {
   }, []);
 
   const handleOmrItemsChange = useCallback(
-    (targetBankId: string, updater: ScannedItem[] | ((prev: ScannedItem[]) => ScannedItem[])) => {
+    (targetBankId: string, updater: ScannedItem[] | ((prev: ScannedItem[]) => ScannedItem[])): boolean => {
+      if (deletedBanksRef.current.has(targetBankId)) return false;
       const current = omrCacheRef.current.get(targetBankId) ?? [];
       const next = typeof updater === "function" ? updater(current) : updater;
       omrCacheRef.current.set(targetBankId, next);
@@ -330,14 +333,24 @@ export function TeacherApp() {
       }
       const prevWrite = omrQueueRef.current.get(targetBankId) ?? Promise.resolve();
       const queued = prevWrite
-        .then(() => saveOmrScans(next, targetBankId))
+        .then(async () => {
+          if (deletedBanksRef.current.has(targetBankId)) return;
+          const saved = await saveOmrScans(next, targetBankId);
+          if (!saved) {
+            deletedBanksRef.current.add(targetBankId);
+            omrCacheRef.current.delete(targetBankId);
+          }
+        })
         .catch(() => {
           // Giữ trạng thái trên bộ nhớ nếu trình duyệt từ chối ghi IndexedDB.
         });
       omrQueueRef.current.set(targetBankId, queued);
+      return true;
     },
     [],
   );
+
+  const isOmrBankDeleted = useCallback((bankId: string) => deletedBanksRef.current.has(bankId), []);
 
   const handleOmrRosterChange = useCallback(
     (text: string) => {
@@ -994,19 +1007,16 @@ export function TeacherApp() {
               h(ScanView, {
                 bankId: activeBankId,
                 questions,
-                mixResult,
                 exams,
                 items: omrItems,
                 onItemsChange: handleOmrItemsChange,
+                isBankDeleted: isOmrBankDeleted,
                 rosterText: omrRosterText,
                 onRosterTextChange: handleOmrRosterChange,
                 selectedExamId: omrExamId,
                 onSelectedExamIdChange: handleOmrExamIdChange,
                 existingPaperImport: paperImport,
                 onApplyPaperImport: (next: PaperImport) => {
-                  if (next.mixResult && !mixResult) {
-                    setMixResult(next.mixResult);
-                  }
                   setPaperImport(next);
                   handleSelectTab("report");
                 },

@@ -412,9 +412,16 @@ export async function loadMixConfig(bankId: string = DEFAULT_BANK_ID): Promise<M
   return (await loadMeta<MixConfig>(bankId, "mixConfig")) ?? null;
 }
 
-export async function saveOmrScans(scans: unknown[], bankId: string = DEFAULT_BANK_ID): Promise<void> {
+export async function saveOmrScans(scans: unknown[], bankId: string = DEFAULT_BANK_ID): Promise<boolean> {
   const db = await getDb();
-  await db.put("meta", { key: `${bankId}/omrScans`, value: scans });
+  const tx = db.transaction(["banks", "meta"], "readwrite");
+  if (!(await tx.objectStore("banks").getKey(bankId))) {
+    await tx.done;
+    return false;
+  }
+  await tx.objectStore("meta").put({ key: `${bankId}/omrScans`, value: scans });
+  await tx.done;
+  return true;
 }
 
 export async function loadOmrScans<T>(bankId: string = DEFAULT_BANK_ID): Promise<T[]> {

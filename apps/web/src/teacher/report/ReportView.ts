@@ -21,13 +21,21 @@ import {
   isPaperReport,
 } from "./reportHtml";
 
-/** Bài giấy đã nhập. Giữ ở TeacherApp để đổi tab không mất; chỉ dùng khi kho đề và bộ mã đề chưa đổi. */
+/** Ảnh chụp đáp án và câu hỏi tại thời điểm gửi/nhập bài giấy (ADR 0008). */
+export interface PaperAnswerSnapshot {
+  examId: string;
+  examTitle: string;
+  variants: ExamVariant[];
+  answerKey: AnswerKey;
+  questions: Question[];
+}
+
+/** Bài giấy đã nhập/gửi. Mang theo ảnh chụp đáp án riêng, không phụ thuộc mixResult đang mở. */
 export interface PaperImport {
   fileName: string;
   events: AttemptEvent[];
   warnings: ParseWarning[];
-  questions: Question[];
-  mixResult: MixResult | null;
+  snapshot: PaperAnswerSnapshot;
 }
 
 export interface ReportViewProps {
@@ -75,12 +83,22 @@ function buildDefaultVariantAndKey(questions: Question[], variantCode = "101"): 
   };
 }
 
-function analyzePaper(events: AttemptEvent[], questions: Question[], mixResult: MixResult | null): AnalysisReport {
+function analyzePaperSnapshot(events: AttemptEvent[], snapshot: PaperAnswerSnapshot): AnalysisReport {
+  return analyze(events, snapshot.answerKey, snapshot.questions, { variants: snapshot.variants });
+}
+
+function snapshotFromCurrentMix(questions: Question[], mixResult: MixResult | null): PaperAnswerSnapshot {
   const mixed = mixResult && mixResult.variants.length > 0 ? mixResult : null;
   const fallback = mixed ? null : buildDefaultVariantAndKey(questions);
   const variants = mixed ? mixed.variants : [fallback!.variant];
   const answerKey = mixed ? mixed.answerKey : fallback!.answerKey;
-  return analyze(events, answerKey, questions, { variants });
+  return {
+    examId: answerKey.exam_id,
+    examTitle: mixed ? "Đề đang mở" : "Mã đề mặc định 101",
+    variants,
+    answerKey,
+    questions,
+  };
 }
 
 function buildLiveVariantAndKey(
@@ -141,12 +159,7 @@ function buildLiveVariantAndKey(
 }
 
 export function ReportView(props: ReportViewProps) {
-  const paperImport =
-    props.paperImport &&
-    props.paperImport.questions === props.questions &&
-    props.paperImport.mixResult === props.mixResult
-      ? props.paperImport
-      : null;
+  const paperImport = props.paperImport;
   const paperEvents = paperImport?.events ?? [];
   const paperWarnings = paperImport?.warnings ?? [];
   const paperFileName = paperImport?.fileName ?? null;
@@ -161,10 +174,19 @@ export function ReportView(props: ReportViewProps) {
   const [liveEvents, setLiveEvents] = useState<AttemptEvent[]>([]);
   const [report, setReport] = useState<AnalysisReport | null>(() =>
     paperImport && paperImport.events.length > 0
-      ? analyzePaper(paperImport.events, props.questions, props.mixResult)
+      ? analyzePaperSnapshot(paperImport.events, paperImport.snapshot)
       : null,
   );
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    if (source !== "paper") return;
+    setReport(
+      paperImport && paperImport.events.length > 0
+        ? analyzePaperSnapshot(paperImport.events, paperImport.snapshot)
+        : null,
+    );
+  }, [paperImport, source]);
 
   // Nạp danh sách phiên trực tiếp đã lưu trong IndexedDB.
   useEffect(() => {
@@ -247,24 +269,19 @@ export function ReportView(props: ReportViewProps) {
     setLoadingReport(true);
     try {
       const bytes = await readImportBytes(file, false);
-      const mixed = props.mixResult && props.mixResult.variants.length > 0 ? props.mixResult : null;
-      const fallback = mixed ? null : buildDefaultVariantAndKey(props.questions);
-      const variants = mixed ? mixed.variants : [fallback!.variant];
-      const answerKey = mixed ? mixed.answerKey : fallback!.answerKey;
-
-      const parsed = importPaperAnswers(bytes, answerKey, variants, {
+      const snapshot = snapshotFromCurrentMix(props.questions, props.mixResult);
+      const parsed = importPaperAnswers(bytes, snapshot.answerKey, snapshot.variants, {
         answered_at: new Date().toISOString(),
       });
       props.onPaperImportChange({
         fileName: file.name,
         events: parsed.events,
         warnings: parsed.warnings,
-        questions: props.questions,
-        mixResult: props.mixResult,
+        snapshot,
       });
       if (parsed.events.length === 0) return;
 
-      setReport(analyzePaper(parsed.events, props.questions, props.mixResult));
+      setReport(analyzePaperSnapshot(parsed.events, snapshot));
     } catch (err) {
       setReport(null);
       setError(err instanceof Error ? `Không đọc được CSV bài giấy: ${err.message}` : "Không đọc được CSV bài giấy.");
@@ -279,7 +296,11 @@ export function ReportView(props: ReportViewProps) {
     setError(null);
     setExportNotice(null);
     if (next === "paper") {
-      setReport(paperEvents.length > 0 ? analyzePaper(paperEvents, props.questions, props.mixResult) : null);
+      setReport(
+        paperImport && paperEvents.length > 0
+          ? analyzePaperSnapshot(paperEvents, paperImport.snapshot)
+          : null,
+      );
     }
   };
 
