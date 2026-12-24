@@ -9,6 +9,7 @@ export const ANSWER_LABELS: readonly AnswerLabel[] = ["A", "B", "C", "D"];
 const PAGE = { width: 210, height: 297 };
 const MARKER = 8;
 const CODE_CELL = 4;
+const CHECK_MARK = 4;
 const ROWS_PER_COLUMN = 25;
 
 /** 1, the question count in 6 bits, the same 6 bits inverted, 1. */
@@ -27,6 +28,7 @@ export function sheetLayout(questionCount: number): SheetLayout {
     { x: 198, y: 285, size: MARKER },
     { x: 12, y: 285, size: MARKER },
   ];
+  const checkMarks: SquareMark[] = [80, 148, 216].flatMap((y) => [12, 96, 198].map((x) => ({ x, y, size: CHECK_MARK })));
   const codeCells = layoutCodeBits(questionCount).map((bit, i) => ({
     x: 20 + i * 6,
     y: 42,
@@ -65,6 +67,7 @@ export function sheetLayout(questionCount: number): SheetLayout {
     page: { ...PAGE },
     questionCount,
     markers,
+    checkMarks,
     codeCells,
     studentCode,
     variantCode,

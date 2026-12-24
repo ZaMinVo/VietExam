@@ -25,6 +25,8 @@ export interface SheetLayout {
   questionCount: number;
   /** Top-left, top-right, bottom-right, bottom-left. Print solid black. */
   markers: SquareMark[];
+  /** Small squares inside the sheet that show how the paper bends. Print solid black, like the markers. */
+  checkMarks: SquareMark[];
   /** Tells the reader the question count and which way is up. Print `filled` cells solid black, others not at all. */
   codeCells: (SquareMark & { filled: boolean })[];
   /** 6 columns (left to right) of 10 bubbles, digit = index. */
@@ -87,7 +89,7 @@ export interface ScannedSheet {
   corners: Point[];
 }
 
-export type ReadErrorCode = "BAD_IMAGE" | "MARKERS_NOT_FOUND";
+export type ReadErrorCode = "BAD_IMAGE" | "MARKERS_NOT_FOUND" | "SHEET_NOT_FLAT";
 
 export type ReadResult =
   | { ok: true; sheet: ScannedSheet }

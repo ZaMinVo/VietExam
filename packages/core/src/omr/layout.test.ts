@@ -32,6 +32,13 @@ describe("sheetLayout", () => {
     }
   });
 
+  it("has isolated check marks inside the sheet so bent paper can be followed", () => {
+    expect(layout.checkMarks).toHaveLength(9);
+    for (const c of layout.checkMarks) {
+      for (const b of bubbles) expect(Math.hypot(c.x - b.x, c.y - b.y)).toBeGreaterThan(12);
+    }
+  });
+
   it("only lays out the questions that exist", () => {
     expect(sheetLayout(12).answers).toHaveLength(12);
   });
