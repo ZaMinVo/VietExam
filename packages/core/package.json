@@ -18,7 +18,9 @@
     "./search": "./src/search/bm25.ts",
     "./rng": "./src/rng.ts",
     "./crypto": "./src/crypto.ts",
-    "./import/docx": "./src/import/docx.ts"
+    "./import/docx": "./src/import/docx.ts",
+    "./omr/types": "./src/omr/types.ts",
+    "./omr/layout": "./src/omr/layout.ts"
   },
   "dependencies": {
     "@xmldom/xmldom": "0.9.12",
