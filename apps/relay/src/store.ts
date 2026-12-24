@@ -119,10 +119,11 @@ export function openStore(path: string) {
       });
       measure(session);
     },
-    list(session: string, after: number): { items: Attempt[]; cursor: number } {
+    /** Oldest change first; `rev` is each row's place in that order, so `after = rev` resumes right after it. */
+    list(session: string, after: number): { items: (Attempt & { rev: number })[]; cursor: number } {
       const rows = stmts.list.all(session, after) as (Omit<Attempt, "submitted"> & { submitted: number; rev: number })[];
       return {
-        items: rows.map(({ attempt_id, seq, submitted, ciphertext }) => ({ attempt_id, seq, submitted: !!submitted, ciphertext })),
+        items: rows.map(({ attempt_id, seq, submitted, ciphertext, rev }) => ({ attempt_id, seq, submitted: !!submitted, ciphertext, rev })),
         cursor: rows.at(-1)?.rev ?? after,
       };
     },

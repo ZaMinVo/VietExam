@@ -49,7 +49,7 @@ const put = (session: string, n: number, seq: number, submitted = false, ciphert
   call("PUT", `/sessions/${session}/attempts/${attempt(n)}`, { seq, submitted, ciphertext });
 const pull = async (s: { session_id: string; teacher_token: string }, after = "") =>
   (await (await call("GET", `/sessions/${s.session_id}/attempts${after && `?after=${after}`}`, undefined, s.teacher_token)).json()) as {
-    items: { attempt_id: string; seq: number; submitted: boolean; ciphertext: string }[];
+    items: { attempt_id: string; seq: number; submitted: boolean; ciphertext: string; rev: number }[];
     cursor: string;
   };
 const rows = (table: "sessions" | "attempts" | "seen") => {
@@ -68,7 +68,7 @@ describe("relay: plan 2.1 acceptance", () => {
       expect(await res.json()).toEqual({ stored_seq: 3 });
     }
     expect(rows("attempts")).toBe(1);
-    expect((await pull(s)).items).toEqual([{ attempt_id: attempt(1), seq: 3, submitted: false, ciphertext: "Ym9keQ==" }]);
+    expect((await pull(s)).items).toEqual([{ attempt_id: attempt(1), seq: 3, submitted: false, ciphertext: "Ym9keQ==", rev: 1 }]);
   });
 
   it("deletes a submitted record on ack, keeps newer ones, and a late resend does not bring it back", async () => {
@@ -117,6 +117,37 @@ describe("relay: protocol", () => {
     expect((await pull(s, first.cursor)).items).toEqual([]);
     await put(s.session_id, 1, 6, true);
     expect((await pull(s, first.cursor)).items).toMatchObject([{ seq: 6, submitted: true }]);
+  });
+
+  it("gives each item its own rev, so a reader can resume after any one of them", async () => {
+    const s = await createSession();
+    for (const n of [1, 2, 3]) await put(s.session_id, n, 1, true);
+    const all = await pull(s);
+    const revs = all.items.map((i) => i.rev);
+    expect(revs.every((rev, i) => Number.isSafeInteger(rev) && rev > (revs[i - 1] ?? 0))).toBe(true);
+    expect(all.cursor).toBe(String(revs.at(-1)));
+    for (const [i, rev] of revs.entries()) {
+      const rest = await pull(s, String(rev));
+      expect(rest.items).toEqual(all.items.slice(i + 1));
+      expect(rest.cursor).toBe(all.cursor);
+    }
+
+    // Acking some leaves the others with the rev they had.
+    await call("POST", `/sessions/${s.session_id}/ack`, { attempt_ids: [{ attempt_id: attempt(2), seq: 1 }] }, s.teacher_token);
+    expect((await pull(s)).items).toEqual([all.items[0], all.items[2]]);
+    expect((await pull(s, String(revs[0]))).items).toEqual([all.items[2]]);
+  });
+
+  it("moves a newer snapshot past every rev already handed out", async () => {
+    const s = await createSession();
+    await put(s.session_id, 1, 1);
+    await put(s.session_id, 2, 1);
+    const before = await pull(s);
+    await put(s.session_id, 1, 2);
+    const after = await pull(s);
+    expect(after.items.map((i) => i.attempt_id)).toEqual([attempt(2), attempt(1)]);
+    expect(after.items[1]!.rev).toBeGreaterThan(Number(before.cursor));
+    expect(after.cursor).toBe(String(after.items[1]!.rev));
   });
 
   it("serves the exam, then the reveal, and refuses new work once closed or past ends_at", async () => {

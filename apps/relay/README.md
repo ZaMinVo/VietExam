@@ -23,6 +23,7 @@ Cùng API với phiên thi; điện thoại chụp đóng vai học sinh, mỗi 
 | Máy tính nhận | `GET …/live` (SSE `{joined, submitted}`), `GET …/attempts?after=<cursor>` | như phiên thi |
 | Đã lưu trên máy tính | `POST …/ack` `{attempt_ids:[{attempt_id, seq}]}` | `200 {deleted}` |
 
+- `GET …/attempts` trả `200 {items:[{attempt_id, seq, submitted, ciphertext, rev}], cursor}`, cũ trước mới sau. `rev` (số nguyên, tăng dần, có thể cách quãng) là vị trí của từng bản ghi: `after=<rev>` trả đúng phần sau nó, và `cursor` bằng `rev` của mục cuối. Bản ghi có `seq` mới nhận `rev` mới. Áp dụng cho cả phiên thi và phiên chấm.
 - `exam_ciphertext` là thông tin phiên do máy tính mã hóa (ví dụ số câu trên phiếu); relay không đọc.
 - Mỗi phiếu chụp có một `attempt_id` (UUID v4) riêng, tạo khi chụp và giữ trong hàng đợi. Gửi lại cùng `attempt_id` + `seq` không tạo bản thứ hai. Sửa phiếu đã gửi: cùng `attempt_id`, `seq` lớn hơn.
 - Mã hóa như bài làm: `encryptBody` với ngữ cảnh `{field:"attempt", sessionId, attemptId, seq}`.
