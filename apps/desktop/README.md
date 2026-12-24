@@ -21,8 +21,8 @@ Entitlements nằm trong `build/` (là mã nguồn). Bản `mas` xin thêm quy�
 `open release/mas-arm64/VietExam.app`. Script gắn một TeamID giả cho app group; bản nộp store lấy
 TeamID thật từ chứng chỉ, và **chưa được thử** với chữ ký thật.
 
-Cần điều khiển bằng Playwright/CDP thì ký lại với `VIETEXAM_AUTOMATION=1` (thêm `network.server`,
-chỉ cho bản thử) và mở với `--args --remote-debugging-port=4200`.
+Bản đóng gói thoát ngay khi được mở với `--remote-debugging-port`, `--remote-debugging-pipe` hoặc
+`--inspect*`. Cần điều khiển bằng Playwright thì dùng `npm run test:e2e` (bản chưa đóng gói).
 
 macOS tạo `~/Library/Containers/vn.vietexam.app` và
 `~/Library/Group Containers/ADHOCTEST0.vn.vietexam.app`; xóa sau khi thử.

@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { defineConfig, type Plugin } from "vite";
+import { stripLocalRelaySources } from "./csp.ts";
 
 /**
  * Names the service worker cache after the build, so each deploy installs a new worker.
@@ -43,8 +44,21 @@ function serviceWorkerBuildId(): Plugin {
   };
 }
 
+/**
+ * Bản build không cho gọi http tới máy này. E2E cần relay tại máy nên đặt VIETEXAM_LOCAL_RELAY=1;
+ * `vite dev` giữ nguyên CSP.
+ */
+function productionCsp(): Plugin {
+  return {
+    name: "production-csp",
+    apply: "build",
+    transformIndexHtml: (html) =>
+      process.env.VIETEXAM_LOCAL_RELAY === "1" ? html : stripLocalRelaySources(html),
+  };
+}
+
 export default defineConfig({
-  plugins: [serviceWorkerBuildId()],
+  plugins: [productionCsp(), serviceWorkerBuildId()],
   build: {
     outDir: "dist",
     emptyOutDir: true,

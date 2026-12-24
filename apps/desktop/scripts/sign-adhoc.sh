@@ -16,10 +16,6 @@ cp "$build/entitlements.mas.plist" "$tmp/mas.plist"
 cp "$build/entitlements.mas.inherit.plist" "$tmp/mas.inherit.plist"
 /usr/libexec/PlistBuddy -c 'Add :com.apple.security.application-groups array' \
   -c "Add :com.apple.security.application-groups:0 string $team.$bundle" "$tmp/mas.plist"
-# VIETEXAM_AUTOMATION=1: thêm network.server cho RIÊNG bản thử để Playwright nối qua CDP.
-if [ "${VIETEXAM_AUTOMATION:-}" = 1 ]; then
-  plutil -insert 'com\.apple\.security\.network\.server' -bool true "$tmp/mas.plist"
-fi
 sign() { codesign --force --sign - --timestamp=none "$@"; }
 
 # Ký từ trong ra ngoài: mã lồng bên trong phải được ký trước gói chứa nó.

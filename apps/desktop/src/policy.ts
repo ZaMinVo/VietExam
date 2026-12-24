@@ -64,3 +64,22 @@ export function isPermissionAllowed(permission: string, url: string, mediaTypes:
   if (permission === "clipboard-sanitized-write") return true;
   return permission === "media" && mediaTypes.length > 0 && mediaTypes.every((type) => type === "video");
 }
+
+/**
+ * Cờ mở cổng gỡ lỗi (CDP, Node inspector). Fuses không chặn `--remote-debugging-*`, nên bản đóng gói
+ * phải tự thoát: ai gắn được vào cổng đó sẽ đọc được dữ liệu lớp.
+ */
+export const DEBUG_SWITCHES = [
+  "remote-debugging-port",
+  "remote-debugging-pipe",
+  "inspect",
+  "inspect-brk",
+  "inspect-brk-node",
+  "inspect-port",
+  "inspect-publish-uid",
+] as const;
+
+/** Chỉ áp cho bản đóng gói: bản dev và e2e (Playwright) cần các cờ này. */
+export function refusesToStart(isPackaged: boolean, hasSwitch: (name: string) => boolean): boolean {
+  return isPackaged && DEBUG_SWITCHES.some((name) => hasSwitch(name));
+}

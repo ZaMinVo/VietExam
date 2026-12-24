@@ -13,7 +13,7 @@ up() { RELAY_TAG="$1" docker compose up -d --no-build --wait --wait-timeout "${W
 if [ "${1:-}" = rollback ]; then
   [ "$(wc -l < "$releases" 2>/dev/null || echo 0)" -ge 2 ] || { echo "No earlier version to roll back to." >&2; exit 1; }
   target=$(previous)
-  docker image inspect "vietexam-relay:$target" >/dev/null
+  docker image inspect "vietexam-relay:$target" "vietexam-web:$target" >/dev/null
   up "$target"
   sed '$d' "$releases" > "$releases.tmp" && mv "$releases.tmp" "$releases"
   echo "Rolled back to $target."
@@ -21,10 +21,12 @@ if [ "${1:-}" = rollback ]; then
 fi
 
 # A tag must stand for exactly one set of sources, or a rollback would not restore them.
-[ -z "$(git status --porcelain -- ../apps/relay .)" ] || { echo "Uncommitted changes in apps/relay or deploy." >&2; exit 1; }
+sources=". ../apps/relay ../apps/web ../packages/core ../package.json ../package-lock.json ../tsconfig.base.json"
+# shellcheck disable=SC2086 # one path per word
+[ -z "$(git status --porcelain -- $sources)" ] || { echo "Uncommitted changes in deployed sources." >&2; exit 1; }
 tag=$(git rev-parse --short=12 HEAD)
 old=$(current)
-RELAY_TAG="$tag" docker compose build relay
+RELAY_TAG="$tag" docker compose build relay caddy
 if up "$tag"; then
   [ "$tag" = "$old" ] || echo "$tag" >> "$releases"
   echo "Deployed $tag."

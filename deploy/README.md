@@ -1,12 +1,23 @@
-# Triển khai relay (mẫu)
+# Triển khai web + relay (mẫu)
 
 Chưa triển khai lên máy chủ nào. Máy chủ, tên miền và mọi khoản phí cần ZaMin duyệt trước.
 
 ## Cần có
 
 - Máy chủ Linux có Docker Engine và Compose v2, mở cổng 80 và 443.
-- Tên miền của relay trỏ DNS về máy đó (Caddy tự xin chứng chỉ TLS; tên miền sẽ hiện trong log chứng chỉ công khai).
-- Bản web chạy trên HTTPS: trình duyệt chỉ cho mã hóa trên HTTPS.
+- Tên miền (`RELAY_DOMAIN`, dùng chung cho web và relay) trỏ DNS về máy đó (Caddy tự xin chứng chỉ TLS; tên miền sẽ hiện trong log chứng chỉ công khai).
+- Máy chủ build cả hai ảnh, nên cần tải được gói npm và ảnh nền lúc deploy.
+
+Caddy phục vụ bản web và chuyển `/v1/*` vào relay, cùng một origin. Đặt `PUBLIC_WEB_URL=https://<RELAY_DOMAIN>`.
+Muốn đặt web ở chỗ khác thì host đó phải tự gửi các header bên dưới.
+
+## Header
+
+Mọi phản hồi có `Content-Security-Policy` (kèm `frame-ancestors 'none'`), `Strict-Transport-Security`,
+`X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, `Permissions-Policy: camera=(self), ...`.
+Kiểm sau khi deploy: `curl -I https://<RELAY_DOMAIN>/`.
+
+Bản build web không cho gọi `http://127.0.0.1` hay `http://localhost`. Chỉ e2e đặt `VIETEXAM_LOCAL_RELAY=1`.
 
 ## Chạy
 
@@ -23,7 +34,7 @@ Relay không có secret cấu hình sẵn: token giáo viên được sinh khi t
 - Bản mới không đạt healthcheck thì `deploy.sh` tự chạy lại bản trước và thoát với mã lỗi.
 - Ảnh cũ nằm trên máy chủ. Đừng `docker image prune -a`, nếu không sẽ mất đường quay lại.
 - Dữ liệu trong volume `relay-data` được giữ nguyên khi đổi bản. Nếu một bản sau này đổi cấu trúc bảng, phải xét riêng.
-- `rollback` chỉ đổi ảnh relay, không đổi `compose.yaml` hay `Caddyfile`; muốn đổi hai tệp này thì checkout commit cũ rồi chạy `deploy.sh`.
+- `rollback` đổi cả ảnh relay và ảnh web (gồm `Caddyfile`), không đổi `compose.yaml`; muốn đổi tệp này thì checkout commit cũ rồi chạy `deploy.sh`.
 
 ## Log và dữ liệu
 
