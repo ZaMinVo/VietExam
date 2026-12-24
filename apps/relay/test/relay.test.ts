@@ -209,7 +209,9 @@ describe("relay: security boundaries", () => {
 
   it("allows 60 students behind one shared IP to send over 1200 requests/min without 429", async () => {
     await relay.close();
-    await start({ trustProxy: true });
+    // In memory: this is about rate limits, and 1500 synced commits alone can pass 5 s on a busy disk
+    // (the file database is covered by the other tests).
+    await start({ trustProxy: true, database: ":memory:" });
     const nat = { "x-forwarded-for": "203.0.113.10" };
     const s = await createSession();
     const statuses: number[] = [];
@@ -236,7 +238,9 @@ describe("relay: security boundaries", () => {
     expect(statuses.length).toBe(1560);
     expect(statuses.filter((code) => code === 429)).toEqual([]);
     expect(statuses.every((code) => code === 200)).toBe(true);
-  });
+    // 1560 real HTTP requests; a loaded CI runner has run CPU-bound tests 7x slower than usual. The
+    // relay's clock is frozen, so all of them count in one window however long the test takes.
+  }, 30_000);
 
   it("throttles a single spamming attempt without blocking other students on the same IP and session", async () => {
     await relay.close();
