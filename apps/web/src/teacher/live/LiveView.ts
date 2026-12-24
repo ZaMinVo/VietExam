@@ -3,6 +3,8 @@ import type { AttemptSnapshot, OptionId, Question, QuestionId } from "@vietexam/
 import type { MixResult } from "../coreAdapter";
 import {
   clearAllAttempts,
+  clearAllOmrClassData,
+  countAllOmrClassData,
   deleteAttemptsForSession,
   deleteLiveSessionRecord,
   loadAllAttempts,
@@ -47,6 +49,9 @@ export interface LiveViewProps {
   questions: Question[];
   mixResult: MixResult | null;
   onGoToImport: () => void;
+  omrScanCount?: number;
+  omrRosterBankCount?: number;
+  onClassDataCleared?: () => Promise<void> | void;
 }
 
 function buildExamAndReveal(
@@ -143,13 +148,22 @@ export function LiveView(props: LiveViewProps) {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [allSessions, setAllSessions] = useState<StoredLiveSession[]>([]);
   const [totalAttempts, setTotalAttempts] = useState(0);
+  const [omrCounts, setOmrCounts] = useState<{ scanCount: number; rosterBankCount: number }>({
+    scanCount: 0,
+    rosterBankCount: 0,
+  });
   const [confirmClearClass, setConfirmClearClass] = useState(false);
   const unsubscribeRef = useRef<(() => void) | null>(null);
 
   const refreshClassCounts = useCallback(async () => {
-    const [sessionsList, attemptsList] = await Promise.all([loadLiveSessions(), loadAllAttempts()]);
+    const [sessionsList, attemptsList, omr] = await Promise.all([
+      loadLiveSessions(),
+      loadAllAttempts(),
+      countAllOmrClassData(),
+    ]);
     setAllSessions(sessionsList);
     setTotalAttempts(attemptsList.length);
+    setOmrCounts(omr);
   }, []);
 
   const startLiveStream = useCallback((active: ActiveLiveSession) => {
@@ -169,10 +183,15 @@ export function LiveView(props: LiveViewProps) {
     let cancelled = false;
     async function restore() {
       try {
-        const [sessions, allSavedAttempts] = await Promise.all([loadLiveSessions(), loadAllAttempts()]);
+        const [sessions, allSavedAttempts, omr] = await Promise.all([
+          loadLiveSessions(),
+          loadAllAttempts(),
+          countAllOmrClassData(),
+        ]);
         if (cancelled) return;
         setAllSessions(sessions);
         setTotalAttempts(allSavedAttempts.length);
+        setOmrCounts(omr);
         // Restored results have no keys, so there is no session to reopen.
         const latest = sessions.filter((s) => !s.restored).sort((a, b) => b.created_at.localeCompare(a.created_at))[0];
         if (!latest || cancelled) return;
@@ -538,13 +557,15 @@ export function LiveView(props: LiveViewProps) {
         }
       }
 
-      // 2. Xóa toàn bộ attempts cục bộ; chỉ xóa record sessions nếu relay đã xác nhận (hoặc hết hạn).
+      // 2. Xóa toàn bộ attempts cục bộ, ảnh phiếu + danh sách lớp (mọi kho); chỉ xóa record sessions nếu relay đã xác nhận (hoặc hết hạn).
       await clearAllAttempts();
+      await clearAllOmrClassData();
       for (const id of deletedIds) {
         await deleteLiveSessionRecord(id);
       }
+      await props.onClassDataCleared?.();
 
-      // 3. Xóa trạng thái trong bộ nhớ nhất quán (không đụng 4 store kho đề).
+      // 3. Xóa trạng thái trong bộ nhớ nhất quán (không đụng kho câu hỏi hay đề đã lưu).
       setPulled([]);
       setConfirmClearClass(false);
       setConfirmDelete(false);
@@ -561,7 +582,11 @@ export function LiveView(props: LiveViewProps) {
         setSseStatus("idle");
         setProjectorMode(false);
       }
-      if (resolution.notice) setNotice(resolution.notice);
+      if (resolution.notice) {
+        setNotice(resolution.notice);
+      } else if (!resolution.error) {
+        setNotice("Đã xóa toàn bộ dữ liệu lớp (phiên thi, bài làm, ảnh phiếu và danh sách lớp) trên máy.");
+      }
       if (resolution.error) setError(resolution.error);
     } finally {
       setBusy(false);
@@ -683,85 +708,96 @@ export function LiveView(props: LiveViewProps) {
         )
       : null,
 
-    allSessions.length > 0 || totalAttempts > 0
-      ? h(
+    (() => {
+      const scanCount = props.omrScanCount ?? omrCounts.scanCount;
+      const rosterBankCount = props.omrRosterBankCount ?? omrCounts.rosterBankCount;
+      const hasClassData =
+        allSessions.length > 0 || totalAttempts > 0 || scanCount > 0 || rosterBankCount > 0;
+      if (!hasClassData) return null;
+      const summaryParts = [
+        `${allSessions.length} phiên`,
+        `${totalAttempts} bài làm`,
+        `${scanCount} ảnh phiếu`,
+        `${rosterBankCount} danh sách lớp`,
+      ].join(", ");
+      return h(
+        "div",
+        { className: "card", "data-testid": "class-data-card" },
+        h(
           "div",
-          { className: "card", "data-testid": "class-data-card" },
+          { className: "filter-bar" },
           h(
             "div",
-            { className: "filter-bar" },
+            null,
+            h("strong", null, "Dữ liệu lớp trên máy"),
             h(
+              "p",
+              { className: "page-desc", style: { margin: "2px 0 0" } },
+              `Đang lưu ${summaryParts}. Tách biệt với nút "Xóa kho" (không đụng kho câu hỏi hay đề đã lưu).`,
+            ),
+          ),
+          !confirmClearClass
+            ? h(
+                "button",
+                {
+                  type: "button",
+                  className: "btn btn-danger",
+                  disabled: busy,
+                  onClick: () => setConfirmClearClass(true),
+                },
+                "Xóa dữ liệu lớp",
+              )
+            : null,
+        ),
+        confirmClearClass
+          ? h(
               "div",
-              null,
-              h("strong", null, "Dữ liệu lớp trên máy"),
+              {
+                className: "banner banner-error",
+                role: "alertdialog",
+                "aria-labelledby": "clear-class-title",
+                "data-testid": "clear-class-dialog",
+                style: { marginTop: "12px", marginBottom: 0, flexDirection: "column", alignItems: "flex-start" },
+              },
+              h("strong", { id: "clear-class-title" }, "Xác nhận xóa dữ liệu lớp"),
               h(
                 "p",
-                { className: "page-desc", style: { margin: "2px 0 0" } },
-                `Đang lưu ${allSessions.length} phiên và ${totalAttempts} bài làm. Tách biệt với nút "Xóa kho" (không đụng kho câu hỏi).`,
+                { style: { margin: "4px 0" } },
+                `Sẽ xóa ${summaryParts} trên máy (gồm mọi kho và bảng bài giấy trong Báo cáo; đồng thời gửi yêu cầu xóa phiên chưa hết hạn trên relay). Kho câu hỏi và đề đã lưu sẽ được giữ nguyên.`,
               ),
-            ),
-            !confirmClearClass
-              ? h(
+              h(
+                "p",
+                { style: { margin: "4px 0" } },
+                "Hãy xuất báo cáo trước nếu cần giữ lại. Lưu ý ngoài tầm ứng dụng: tệp đã tải về máy (CSV/HTML), ảnh chụp màn hình và bản sao lưu hồ sơ trình duyệt không bị xóa.",
+              ),
+              h(
+                "div",
+                { className: "btn-row", style: { marginTop: "8px" } },
+                h(
                   "button",
                   {
                     type: "button",
-                    className: "btn btn-danger",
+                    className: "btn btn-danger btn-sm",
                     disabled: busy,
-                    onClick: () => setConfirmClearClass(true),
+                    onClick: () => void handleClearAllClassData(),
                   },
-                  "Xóa dữ liệu lớp",
-                )
-              : null,
-          ),
-          confirmClearClass
-            ? h(
-                "div",
-                {
-                  className: "banner banner-error",
-                  role: "alertdialog",
-                  "aria-labelledby": "clear-class-title",
-                  "data-testid": "clear-class-dialog",
-                  style: { marginTop: "12px", marginBottom: 0, flexDirection: "column", alignItems: "flex-start" },
-                },
-                h("strong", { id: "clear-class-title" }, "Xác nhận xóa dữ liệu lớp"),
-                h(
-                  "p",
-                  { style: { margin: "4px 0" } },
-                  `Sẽ xóa ${allSessions.length} phiên và ${totalAttempts} bài làm trên máy (đồng thời gửi yêu cầu xóa phiên chưa hết hạn trên relay). Kho câu hỏi sẽ được giữ nguyên.`,
+                  "Xác nhận xóa dữ liệu lớp",
                 ),
                 h(
-                  "p",
-                  { style: { margin: "4px 0" } },
-                  "Hãy xuất báo cáo trước nếu cần giữ lại. Lưu ý ngoài tầm ứng dụng: tệp đã tải về máy (CSV/HTML), ảnh chụp màn hình và bản sao lưu hồ sơ trình duyệt không bị xóa.",
+                  "button",
+                  {
+                    type: "button",
+                    className: "btn btn-sm",
+                    disabled: busy,
+                    onClick: () => setConfirmClearClass(false),
+                  },
+                  "Hủy",
                 ),
-                h(
-                  "div",
-                  { className: "btn-row", style: { marginTop: "8px" } },
-                  h(
-                    "button",
-                    {
-                      type: "button",
-                      className: "btn btn-danger btn-sm",
-                      disabled: busy,
-                      onClick: () => void handleClearAllClassData(),
-                    },
-                    "Xác nhận xóa dữ liệu lớp",
-                  ),
-                  h(
-                    "button",
-                    {
-                      type: "button",
-                      className: "btn btn-sm",
-                      disabled: busy,
-                      onClick: () => setConfirmClearClass(false),
-                    },
-                    "Hủy",
-                  ),
-                ),
-              )
-            : null,
-        )
-      : null,
+              ),
+            )
+          : null,
+      );
+    })(),
 
     error ? h("div", { className: "banner banner-error", role: "alert" }, h("span", null, error)) : null,
     corruptWarning ? h("div", { className: "banner banner-warning", role: "alert", "data-testid": "corrupt-warning" }, h("span", null, corruptWarning)) : null,
