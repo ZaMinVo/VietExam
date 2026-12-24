@@ -1,14 +1,23 @@
-import { createElement as h, useMemo, useState } from "react";
-import type { MixConfig, Question, QuestionId } from "@vietexam/core/schema";
+import { Suspense, createElement as h, lazy, useMemo, useState } from "react";
+import type { BlueprintCell, MixConfig, Question, QuestionId } from "@vietexam/core/schema";
 import { exportAnswerKey, exportExam, mixExam, type MixResult } from "../coreAdapter";
+import type { StoredExam } from "../storage";
+
+const BlueprintPanel = lazy(() =>
+  import("../bank/BlueprintPanel").then((mod) => ({ default: mod.BlueprintPanel })),
+);
 
 export interface MixViewProps {
+  bankId: string;
   questions: Question[];
   media: Record<string, Uint8Array>;
   config: MixConfig;
   result: MixResult | null;
+  exams: StoredExam[];
   onResultChange: (next: MixResult | null) => void;
   onConfigChange: (next: MixConfig) => void;
+  onSaveExam: (exam: StoredExam) => Promise<void>;
+  onDeleteExam: (examId: string) => Promise<void>;
   onGoToImport: () => void;
 }
 
@@ -42,6 +51,7 @@ function findMissingMedia(variantQuestions: Question[], media: Record<string, Ui
 export function MixView(props: MixViewProps) {
   const [mixError, setMixError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [activeBlueprint, setActiveBlueprint] = useState<BlueprintCell[] | undefined>(undefined);
   const result = props.result;
 
   const byId = useMemo(() => {
@@ -91,8 +101,19 @@ export function MixView(props: MixViewProps) {
     try {
       const mixed = mixExam(props.questions, props.config);
       props.onResultChange(mixed);
+      const saved: StoredExam = {
+        id: crypto.randomUUID(),
+        bank_id: props.bankId,
+        title: activeBlueprint ? `Đề ma trận (${props.config.seed})` : `Đề trộn (${props.config.seed})`,
+        ...(activeBlueprint ? { blueprint: activeBlueprint } : {}),
+        mix_config: props.config,
+        variants: mixed.variants,
+        answer_key: mixed.answerKey,
+        created_at: new Date().toISOString(),
+      };
+      void props.onSaveExam(saved);
       setNotice(
-        `Đã tạo ${mixed.variants.length} mã đề tất định với seed "${props.config.seed}" (mixExam của @vietexam/core).`,
+        `Đã tạo và lưu ${mixed.variants.length} mã đề tất định với mã trộn "${props.config.seed}".`,
       );
     } catch (err) {
       props.onResultChange(null);
@@ -214,6 +235,30 @@ export function MixView(props: MixViewProps) {
 
     mixError ? h("div", { className: "banner banner-error", role: "alert" }, h("span", null, mixError)) : null,
     notice ? h("div", { className: "banner banner-success", role: "status", "aria-live": "polite" }, h("span", null, notice)) : null,
+
+    h(
+      Suspense,
+      { fallback: h("div", { className: "card" }, h("p", { className: "muted" }, "Đang tải ma trận đề…")) },
+      h(BlueprintPanel, {
+        questions: props.questions,
+        seed: props.config.seed,
+        exams: props.exams,
+        onApplyDraw: (ids, blueprint) => {
+          setActiveBlueprint(blueprint);
+          updateConfig({ question_ids: ids, locked_tail: [] });
+        },
+        onLoadExam: (exam) => {
+          props.onConfigChange(exam.mix_config);
+          setActiveBlueprint(exam.blueprint);
+          props.onResultChange({
+            variants: exam.variants,
+            answerKey: exam.answer_key ?? { exam_id: exam.id, variants: {} },
+          });
+          setNotice(`Đã mở lại đề "${exam.title}".`);
+        },
+        onDeleteExam: props.onDeleteExam,
+      }),
+    ),
 
     h(
       "div",

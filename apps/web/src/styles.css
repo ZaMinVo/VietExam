@@ -988,6 +988,40 @@ textarea:focus-visible {
   color: #fff;
 }
 
+/* Gợi ý sao lưu (không dùng role=alert để không cắt ngang thông báo quan trọng) */
+.ve-backup-reminder {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  margin-bottom: 12px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  border: 1px solid #b7d7ec;
+  background: #f0f7fc;
+  color: #1c3a50;
+  font-size: 13.5px;
+}
+
+.ve-backup-reminder-text {
+  line-height: 1.45;
+}
+
+/* Thanh quản lý kho theo môn (B1) */
+.ve-bank-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 10px 14px;
+  margin-bottom: 14px;
+  background: var(--surface, #fff);
+  border: 1px solid var(--border, #dfdcd3);
+  border-radius: 10px;
+}
+
 /* Màn giáo viên trực tiếp (QR + màn chiếu chỉ hiện student_code) */
 .live-session-grid {
   display: grid;

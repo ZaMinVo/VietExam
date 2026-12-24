@@ -1,4 +1,4 @@
-import { createElement as h, useCallback, useEffect, useMemo, useState } from "react";
+import { Suspense, createElement as h, lazy, useCallback, useEffect, useMemo, useState } from "react";
 import { Alert, Button, ConfigProvider, Drawer, Grid, Layout, Menu } from "antd";
 import type { MenuProps } from "antd";
 import viVN from "antd/locale/vi_VN";
@@ -12,11 +12,17 @@ import {
   type MixResult,
 } from "./coreAdapter";
 import {
+  DEFAULT_BANK_ID,
   clearAllData,
+  createBank,
+  deleteBank,
+  deleteExam,
   deleteQuestion,
+  listBanks,
   loadAllMedia,
   loadAllQuestions,
   loadDuplicateDecisions,
+  loadExams,
   loadLastImportMeta,
   loadLiveSessions,
   loadMixConfig,
@@ -26,15 +32,24 @@ import {
   replaceQuestions,
   replaceWarnings,
   saveDuplicateDecisions,
+  saveExam,
   saveLastImportMeta,
   saveMixConfig,
   saveQuestion,
   saveQuestions,
+  updateBank,
+  type Bank,
+  type BankDetails,
   type DuplicateDecisionsMap,
   type LastImportMeta,
+  type StoredExam,
   type StoredWarning,
 } from "./storage";
 import { findOldTeacherSessions, TEACHER_RETENTION_DAYS } from "./retention";
+import { BankSwitcherBar } from "./bank/BankSwitcherBar";
+const BackupModal = lazy(() =>
+  import("./bank/BackupModal").then((mod) => ({ default: mod.BackupModal })),
+);
 import { BankView } from "./components/BankView";
 import { DuplicatesView } from "./components/DuplicatesView";
 import { ImportView } from "./components/ImportView";
@@ -56,10 +71,30 @@ const DEFAULT_MIX_CONFIG: MixConfig = {
   balance_topics: true,
 };
 
+const ACTIVE_BANK_STORAGE_KEY = "vietexam-active-bank-id";
+const BACKUP_REMINDER_KEY = "vietexam-backup-reminder-dismissed";
+
 export function TeacherApp() {
   const [activeTab, setActiveTab] = useState<TabId>("import");
   const [loading, setLoading] = useState(true);
   const [importing, setImporting] = useState(false);
+  const [banks, setBanks] = useState<Bank[]>([]);
+  const [activeBankId, setActiveBankId] = useState<string>(() => {
+    try {
+      return window.localStorage.getItem(ACTIVE_BANK_STORAGE_KEY) || DEFAULT_BANK_ID;
+    } catch {
+      return DEFAULT_BANK_ID;
+    }
+  });
+  const [exams, setExams] = useState<StoredExam[]>([]);
+  const [backupOpen, setBackupOpen] = useState(false);
+  const [showBackupReminder, setShowBackupReminder] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem(BACKUP_REMINDER_KEY) !== "1";
+    } catch {
+      return true;
+    }
+  });
   const [questions, setQuestions] = useState<Question[]>([]);
   const [media, setMedia] = useState<Record<string, Uint8Array>>({});
   const [warnings, setWarnings] = useState<StoredWarning[]>([]);
@@ -90,40 +125,59 @@ export function TeacherApp() {
     };
   }, []);
 
+  const loadBankData = useCallback(async (bankId: string) => {
+    const [loadedQuestions, loadedWarnings, loadedDecisions, loadedMeta, loadedConfig, loadedExams] =
+      await Promise.all([
+        loadAllQuestions(bankId),
+        loadWarnings(bankId),
+        loadDuplicateDecisions(bankId),
+        loadLastImportMeta(bankId),
+        loadMixConfig(bankId),
+        loadExams(bankId),
+      ]);
+    setQuestions(loadedQuestions);
+    setWarnings(loadedWarnings);
+    setDuplicateDecisions(loadedDecisions);
+    setLastImport(loadedMeta);
+    setExams(loadedExams);
+    setMixResult(null);
+    setPaperImport(null);
+    if (loadedConfig) {
+      const validIds = new Set(loadedQuestions.map((q) => q.id));
+      setMixConfig({
+        ...loadedConfig,
+        question_ids: loadedConfig.question_ids.filter((id) => validIds.has(id)),
+        locked_tail: loadedConfig.locked_tail.filter((id) => validIds.has(id)),
+      });
+    } else {
+      setMixConfig({
+        ...DEFAULT_MIX_CONFIG,
+        question_ids: loadedQuestions.map((q) => q.id),
+      });
+    }
+  }, []);
+
   useEffect(() => {
     let cancelled = false;
     async function hydrate() {
       try {
-        const [loadedQuestions, loadedMedia, loadedWarnings, loadedDecisions, loadedMeta, loadedConfig, loadedSessions] = await Promise.all([
-          loadAllQuestions(),
+        const [loadedBanks, loadedMedia, loadedSessions] = await Promise.all([
+          listBanks(),
           loadAllMedia(),
-          loadWarnings(),
-          loadDuplicateDecisions(),
-          loadLastImportMeta(),
-          loadMixConfig(),
           loadLiveSessions(),
         ]);
         if (cancelled) return;
-        setQuestions(loadedQuestions);
+        const visibleBanks = loadedBanks.filter((b) => !b.archived);
+        setBanks(visibleBanks);
         setMedia(loadedMedia);
-        setWarnings(loadedWarnings);
-        setDuplicateDecisions(loadedDecisions);
-        setLastImport(loadedMeta);
         setLiveSessionCount(loadedSessions.length);
         setOldSessionCount(findOldTeacherSessions(loadedSessions).length);
-        if (loadedConfig) {
-          const validIds = new Set(loadedQuestions.map((q) => q.id));
-          setMixConfig({
-            ...loadedConfig,
-            question_ids: loadedConfig.question_ids.filter((id) => validIds.has(id)),
-            locked_tail: loadedConfig.locked_tail.filter((id) => validIds.has(id)),
-          });
-        } else if (loadedQuestions.length > 0) {
-          setMixConfig({
-            ...DEFAULT_MIX_CONFIG,
-            question_ids: loadedQuestions.map((q) => q.id),
-          });
-        }
+
+        const resolvedBankId = visibleBanks.some((b) => b.id === activeBankId)
+          ? activeBankId
+          : (visibleBanks[0]?.id ?? DEFAULT_BANK_ID);
+        setActiveBankId(resolvedBankId);
+        await loadBankData(resolvedBankId);
       } catch (err) {
         if (!cancelled) {
           setGlobalError(
@@ -142,12 +196,93 @@ export function TeacherApp() {
     };
   }, []);
 
-  const persistMixConfig = useCallback((next: MixConfig) => {
-    setMixConfig(next);
-    void saveMixConfig(next).catch((err) => {
-      setGlobalError(err instanceof Error ? `Không thể lưu cấu hình trộn: ${err.message}` : "Không thể lưu cấu hình trộn.");
-    });
+  const handleSelectBank = useCallback(
+    (bankId: string) => {
+      setActiveBankId(bankId);
+      try {
+        window.localStorage.setItem(ACTIVE_BANK_STORAGE_KEY, bankId);
+      } catch {
+        // Bỏ qua nếu localStorage bị chặn.
+      }
+      setLoading(true);
+      setGlobalError(null);
+      void loadBankData(bankId)
+        .catch((err) => setGlobalError(err instanceof Error ? err.message : "Không thể chuyển kho."))
+        .finally(() => setLoading(false));
+    },
+    [loadBankData],
+  );
+
+  const handleCreateBank = useCallback(
+    async (details: BankDetails) => {
+      const created = await createBank(details);
+      const loaded = (await listBanks()).filter((b) => !b.archived);
+      setBanks(loaded);
+      handleSelectBank(created.id);
+    },
+    [handleSelectBank],
+  );
+
+  const handleRenameBank = useCallback(async (bankId: string, details: BankDetails) => {
+    await updateBank(bankId, details);
+    const loaded = (await listBanks()).filter((b) => !b.archived);
+    setBanks(loaded);
   }, []);
+
+  const handleDeleteBank = useCallback(
+    async (bankId: string) => {
+      await deleteBank(bankId);
+      const loaded = (await listBanks()).filter((b) => !b.archived);
+      setBanks(loaded);
+      handleSelectBank(DEFAULT_BANK_ID);
+    },
+    [handleSelectBank],
+  );
+
+  const handleRestored = useCallback(async () => {
+    const [loadedBanks, loadedMedia] = await Promise.all([listBanks(), loadAllMedia()]);
+    const visibleBanks = loadedBanks.filter((b) => !b.archived);
+    setBanks(visibleBanks);
+    setMedia(loadedMedia);
+    const nextId = visibleBanks.some((b) => b.id === activeBankId) ? activeBankId : DEFAULT_BANK_ID;
+    setActiveBankId(nextId);
+    await loadBankData(nextId);
+  }, [activeBankId, loadBankData]);
+
+  const handleSaveExam = useCallback(
+    async (exam: StoredExam) => {
+      await saveExam(exam);
+      setExams(await loadExams(activeBankId));
+    },
+    [activeBankId],
+  );
+
+  const handleDeleteExam = useCallback(
+    async (examId: string) => {
+      await deleteExam(examId);
+      setExams(await loadExams(activeBankId));
+    },
+    [activeBankId],
+  );
+
+  const dismissBackupReminder = useCallback(() => {
+    setShowBackupReminder(false);
+    try {
+      window.localStorage.setItem(BACKUP_REMINDER_KEY, "1");
+    } catch {
+      // Bỏ qua nếu localStorage bị chặn.
+    }
+  }, []);
+
+  const persistMixConfig = useCallback(
+    (next: MixConfig) => {
+      setMixConfig(next);
+      void saveMixConfig(next, activeBankId).catch((err) => {
+        setGlobalError(err instanceof Error ? `Không thể lưu cấu hình trộn: ${err.message}` : "Không thể lưu cấu hình trộn.");
+      });
+    },
+    [activeBankId],
+  );
 
   const applyImportResult = useCallback(
     async (fileName: string, bytes: Uint8Array, isDocx: boolean) => {
@@ -158,7 +293,7 @@ export function TeacherApp() {
         const result = docxResult ?? importCsv(bytes, fileName);
         const incomingMedia: Record<string, Uint8Array> = docxResult ? docxResult.media : {};
         const hasErrorSeverity = result.warnings.some((w) => w.severity === "error");
-        const storedWarnings = await replaceWarnings(result.warnings, fileName);
+        const storedWarnings = await replaceWarnings(result.warnings, fileName, activeBankId);
         setWarnings(storedWarnings);
 
         if (hasErrorSeverity) {
@@ -169,7 +304,7 @@ export function TeacherApp() {
             warningCount: result.warnings.length,
             rejected: true,
           };
-          await saveLastImportMeta(meta);
+          await saveLastImportMeta(meta, activeBankId);
           setLastImport(meta);
           return;
         }
@@ -187,13 +322,13 @@ export function TeacherApp() {
                 addedCount++;
               }
             }
-            await saveQuestions(result.questions);
+            await saveQuestions(result.questions, activeBankId);
             await mergeMedia(incomingMedia);
             setQuestions(mergedList);
             setMedia((prev) => ({ ...prev, ...incomingMedia }));
             const nextIds = Array.from(new Set([...mixConfig.question_ids, ...result.questions.map((q) => q.id)]));
             const nextConfig: MixConfig = { ...mixConfig, question_ids: nextIds };
-            await saveMixConfig(nextConfig);
+            await saveMixConfig(nextConfig, activeBankId);
             setMixConfig(nextConfig);
             setMixResult(null);
 
@@ -206,14 +341,14 @@ export function TeacherApp() {
               mode: "merge",
               addedCount,
             };
-            await saveLastImportMeta(meta);
+            await saveLastImportMeta(meta, activeBankId);
             setLastImport(meta);
             return;
           }
 
-          await replaceQuestions(result.questions);
+          await replaceQuestions(result.questions, activeBankId);
           await replaceMedia(incomingMedia);
-          await saveDuplicateDecisions({});
+          await saveDuplicateDecisions({}, activeBankId);
           setQuestions(result.questions);
           setMedia(incomingMedia);
           setDuplicateDecisions({});
@@ -223,7 +358,7 @@ export function TeacherApp() {
             question_ids: result.questions.map((q) => q.id),
             locked_tail: [],
           };
-          await saveMixConfig(nextConfig);
+          await saveMixConfig(nextConfig, activeBankId);
           setMixConfig(nextConfig);
         }
 
@@ -235,7 +370,7 @@ export function TeacherApp() {
           rejected: false,
           mode: "replace",
         };
-        await saveLastImportMeta(meta);
+        await saveLastImportMeta(meta, activeBankId);
         setLastImport(meta);
       } catch (err) {
         setGlobalError(err instanceof Error ? `Lỗi khi nhập tệp: ${err.message}` : "Lỗi khi nhập tệp.");
@@ -243,7 +378,7 @@ export function TeacherApp() {
         setImporting(false);
       }
     },
-    [importMode, mixConfig, questions],
+    [activeBankId, importMode, mixConfig, questions],
   );
 
   const handleImportSample = useCallback(async () => {
@@ -273,15 +408,15 @@ export function TeacherApp() {
       const target = questions.find((q) => q.id === id);
       if (!target) return;
       const updated: Question = { ...target, keep_option_order: !target.keep_option_order };
-      await saveQuestion(updated);
+      await saveQuestion(updated, activeBankId);
       setQuestions((prev) => prev.map((q) => (q.id === id ? updated : q)));
     },
-    [questions],
+    [activeBankId, questions],
   );
 
   const handleDeleteQuestion = useCallback(
     async (id: QuestionId) => {
-      await deleteQuestion(id);
+      await deleteQuestion(id, activeBankId);
       setQuestions((prev) => prev.filter((q) => q.id !== id));
       persistMixConfig({
         ...mixConfig,
@@ -289,16 +424,16 @@ export function TeacherApp() {
         locked_tail: mixConfig.locked_tail.filter((item) => item !== id),
       });
     },
-    [mixConfig, persistMixConfig],
+    [activeBankId, mixConfig, persistMixConfig],
   );
 
   const handleDecisionChange = useCallback(
     async (key: string, decision: DuplicatePair["decision"]) => {
       const next = { ...duplicateDecisions, [key]: decision };
-      await saveDuplicateDecisions(next);
+      await saveDuplicateDecisions(next, activeBankId);
       setDuplicateDecisions(next);
     },
-    [duplicateDecisions],
+    [activeBankId, duplicateDecisions],
   );
 
   const handleClearBank = useCallback(async () => {
@@ -654,6 +789,45 @@ export function TeacherApp() {
             ),
           ),
         ),
+        showBackupReminder
+          ? h(
+              "div",
+              {
+                role: "status",
+                "aria-label": "Gợi ý sao lưu dữ liệu",
+                "data-testid": "backup-reminder-banner",
+                className: "ve-backup-reminder",
+              },
+              h(
+                "span",
+                { className: "ve-backup-reminder-text" },
+                "Mẹo an toàn: Hãy sao lưu dữ liệu trước khi nâng cấp trình duyệt hoặc chuyển máy tính.",
+              ),
+              h(
+                "div",
+                { style: { display: "flex", alignItems: "center", gap: 8, flexShrink: 0 } },
+                h(
+                  Button,
+                  { size: "small", type: "primary", onClick: () => setBackupOpen(true) },
+                  "Sao lưu ngay",
+                ),
+                h(
+                  Button,
+                  { size: "small", type: "text", "aria-label": "Đóng gợi ý sao lưu", onClick: dismissBackupReminder },
+                  "×",
+                ),
+              ),
+            )
+          : null,
+        h(BankSwitcherBar, {
+          banks,
+          activeBankId,
+          onSelectBank: handleSelectBank,
+          onCreateBank: handleCreateBank,
+          onRenameBank: handleRenameBank,
+          onDeleteBank: handleDeleteBank,
+          onOpenBackup: () => setBackupOpen(true),
+        }),
         oldSessionCount > 0
           ? h(
               "div",
@@ -716,12 +890,16 @@ export function TeacherApp() {
           : null,
         activeTab === "mix"
           ? h(MixView, {
+              bankId: activeBankId,
               questions,
               media,
               config: mixConfig,
               result: mixResult,
+              exams,
               onResultChange: setMixResult,
               onConfigChange: persistMixConfig,
+              onSaveExam: handleSaveExam,
+              onDeleteExam: handleDeleteExam,
               onGoToImport: () => handleSelectTab("import"),
             })
           : null,
@@ -760,6 +938,18 @@ export function TeacherApp() {
         h("span", null, " · "),
         h("a", { href: "/terms.html", style: { color: "var(--accent, #1d4e6f)", fontWeight: 600 } }, "Điều khoản sử dụng"),
       ),
+
+      backupOpen
+        ? h(
+            Suspense,
+            { fallback: null },
+            h(BackupModal, {
+              open: backupOpen,
+              onClose: () => setBackupOpen(false),
+              onRestored: handleRestored,
+            }),
+          )
+        : null,
 
       isMobile
         ? h(

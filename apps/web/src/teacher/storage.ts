@@ -231,6 +231,32 @@ export async function updateBank(bankId: string, changes: Partial<BankDetails> &
   return next;
 }
 
+/** Xóa một kho câu hỏi cùng toàn bộ câu, cảnh báo, đề thi và cấu hình riêng của kho đó (không cho xóa Kho chung). */
+export async function deleteBank(bankId: string): Promise<void> {
+  if (bankId === DEFAULT_BANK_ID) throw new Error("Không thể xóa Kho chung.");
+  const db = await getDb();
+  const tx = db.transaction(["banks", "bank_questions", "exams", "warnings", "meta"], "readwrite");
+  await tx.objectStore("banks").delete(bankId);
+  const qStore = tx.objectStore("bank_questions");
+  for (const key of await qStore.index("by-bank").getAllKeys(bankId)) {
+    await qStore.delete(key);
+  }
+  const eStore = tx.objectStore("exams");
+  for (const key of await eStore.index("by-bank").getAllKeys(bankId)) {
+    await eStore.delete(key);
+  }
+  const wStore = tx.objectStore("warnings");
+  const allWarnings = await wStore.getAll();
+  for (const w of allWarnings) {
+    if (w.bank_id === bankId) await wStore.delete(w.id);
+  }
+  const mStore = tx.objectStore("meta");
+  for (const name of ["lastImport", "duplicateDecisions", "mixConfig"] as BankMetaName[]) {
+    await mStore.delete(metaKey(bankId, name));
+  }
+  await tx.done;
+}
+
 export async function loadAllQuestions(bankId: string = DEFAULT_BANK_ID): Promise<BankQuestion[]> {
   const db = await getDb();
   return db.getAllFromIndex("bank_questions", "by-bank", bankId);

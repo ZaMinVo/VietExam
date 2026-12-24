@@ -6,5 +6,5 @@ interface Output {
 export function build(config: {
   configFile: false;
   logLevel: "silent";
-  build: { write: false; minify: false; lib: { entry: string; formats: "iife"[]; name: string } };
+  build: { write: false; minify?: boolean; lib: { entry: string; formats: "iife"[]; name: string } };
 }): Promise<Output | Output[]>;

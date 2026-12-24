@@ -2,6 +2,7 @@ import { createElement as h, useMemo, useState } from "react";
 import type { Question, QuestionId, SearchHit } from "@vietexam/core/schema";
 import { buildIndex, search } from "../coreAdapter";
 import { renderIcon } from "../icons";
+import { formatLevelLabel } from "../bank/levels";
 
 export interface BankViewProps {
   loading: boolean;
@@ -15,12 +16,22 @@ export interface BankViewProps {
 
 export function BankView(props: BankViewProps) {
   const [topicFilter, setTopicFilter] = useState("all");
+  const [chapterFilter, setChapterFilter] = useState("all");
+  const [levelFilter, setLevelFilter] = useState("all");
   const [query, setQuery] = useState("");
   const [confirmClear, setConfirmClear] = useState(false);
 
   const topics = useMemo(() => {
     const set = new Set<string>();
     for (const q of props.questions) set.add(q.topic);
+    return Array.from(set).sort((a, b) => a.localeCompare(b, "vi"));
+  }, [props.questions]);
+
+  const chapters = useMemo(() => {
+    const set = new Set<string>();
+    for (const q of props.questions) {
+      if (q.chapter) set.add(q.chapter);
+    }
     return Array.from(set).sort((a, b) => a.localeCompare(b, "vi"));
   }, [props.questions]);
 
@@ -35,18 +46,29 @@ export function BankView(props: BankViewProps) {
   const { visible, hitMap } = useMemo(() => {
     const trimmed = query.trim();
     const map = new Map<QuestionId, SearchHit>();
+    let base: Question[];
     if (!trimmed && topicFilter === "all") {
-      return { visible: props.questions, hitMap: map };
+      base = props.questions;
+    } else {
+      const hits = search(searchIndex, trimmed, topicFilter === "all" ? {} : { topic: topicFilter });
+      base = [];
+      for (const hit of hits) {
+        map.set(hit.question_id, hit);
+        const q = byId.get(hit.question_id);
+        if (q) base.push(q);
+      }
     }
-    const hits = search(searchIndex, trimmed, topicFilter === "all" ? {} : { topic: topicFilter });
-    const list: Question[] = [];
-    for (const hit of hits) {
-      map.set(hit.question_id, hit);
-      const q = byId.get(hit.question_id);
-      if (q) list.push(q);
-    }
+    const list = base.filter((q) => {
+      if (chapterFilter !== "all") {
+        if (chapterFilter === "__none__" ? Boolean(q.chapter) : q.chapter !== chapterFilter) return false;
+      }
+      if (levelFilter !== "all") {
+        if (levelFilter === "__none__" ? Boolean(q.level) : q.level !== levelFilter) return false;
+      }
+      return true;
+    });
     return { visible: list, hitMap: map };
-  }, [byId, props.questions, query, searchIndex, topicFilter]);
+  }, [byId, chapterFilter, levelFilter, props.questions, query, searchIndex, topicFilter]);
 
   return h(
     "section",
@@ -163,10 +185,38 @@ export function BankView(props: BankViewProps) {
                       value: topicFilter,
                       onChange: (e: Event) => setTopicFilter((e.target as HTMLSelectElement).value),
                     },
-                    h("option", { value: "all" }, `Tất cả (${props.questions.length})`),
+                    h("option", { value: "all" }, `Tất cả chủ đề (${props.questions.length})`),
                     topics.map((topic) => h("option", { key: topic, value: topic }, topic)),
                   ),
-                  query.trim() || topicFilter !== "all"
+                  h(
+                    "select",
+                    {
+                      id: "chapter-filter",
+                      "aria-label": "Lọc theo chương",
+                      className: "ve-select-inline",
+                      value: chapterFilter,
+                      onChange: (e: Event) => setChapterFilter((e.target as HTMLSelectElement).value),
+                    },
+                    h("option", { value: "all" }, "Mọi chương"),
+                    chapters.map((ch) => h("option", { key: ch, value: ch }, ch)),
+                    h("option", { value: "__none__" }, "Chưa gán chương"),
+                  ),
+                  h(
+                    "select",
+                    {
+                      id: "level-filter",
+                      "aria-label": "Lọc theo mức độ",
+                      className: "ve-select-inline",
+                      value: levelFilter,
+                      onChange: (e: Event) => setLevelFilter((e.target as HTMLSelectElement).value),
+                    },
+                    h("option", { value: "all" }, "Mọi mức độ"),
+                    h("option", { value: "nhan_biet" }, "Nhận biết"),
+                    h("option", { value: "thong_hieu" }, "Thông hiểu"),
+                    h("option", { value: "van_dung" }, "Vận dụng"),
+                    h("option", { value: "__none__" }, "Chưa gán mức độ"),
+                  ),
+                  query.trim() || topicFilter !== "all" || chapterFilter !== "all" || levelFilter !== "all"
                     ? h(
                         "button",
                         {
@@ -175,6 +225,8 @@ export function BankView(props: BankViewProps) {
                           onClick: () => {
                             setQuery("");
                             setTopicFilter("all");
+                            setChapterFilter("all");
+                            setLevelFilter("all");
                           },
                         },
                         "Xóa lọc",
@@ -212,6 +264,8 @@ export function BankView(props: BankViewProps) {
                           { className: "ve-q-left" },
                           h("div", { className: "ve-q-num" }, `Câu ${idx + 1}`),
                           h("div", { className: "ve-q-topic" }, q.topic),
+                          q.chapter ? h("div", { className: "ve-q-topic", style: { fontSize: 11.5, opacity: 0.85 } }, q.chapter) : null,
+                          q.level ? h("div", { className: "ve-q-topic", style: { fontSize: 11.5, fontWeight: 600 } }, formatLevelLabel(q.level)) : null,
                         ),
                         h(
                           "div",
