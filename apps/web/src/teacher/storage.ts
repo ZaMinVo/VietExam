@@ -454,18 +454,25 @@ export async function countAllOmrClassData(): Promise<{ scanCount: number; roste
 export async function clearAllOmrClassData(): Promise<void> {
   const db = await getDb();
   const tx = db.transaction("meta", "readwrite");
-  const keys = await tx.store.getAllKeys();
-  for (const key of keys) {
-    const keyStr = String(key);
-    if (
-      keyStr.endsWith("/omrScans") ||
-      keyStr.endsWith("/omrRoster") ||
-      keyStr === ACTIVE_PHONE_SCAN_KEY
-    ) {
-      await tx.store.delete(key);
+  try {
+    const keys = await tx.store.getAllKeys();
+    for (const key of keys) {
+      const keyStr = String(key);
+      if (
+        keyStr.endsWith("/omrScans") ||
+        keyStr.endsWith("/omrRoster") ||
+        keyStr === ACTIVE_PHONE_SCAN_KEY
+      ) {
+        await tx.store.delete(key);
+      }
     }
+    await tx.done;
+  } catch (err) {
+    tx.done.catch(() => {
+      // Avoid unhandled AbortError when an aborted transaction rejects both the request and tx.done.
+    });
+    throw err;
   }
-  await tx.done;
 }
 
 const ACTIVE_PHONE_SCAN_KEY = "__omrActiveScanSession__";

@@ -475,11 +475,8 @@ export function TeacherApp() {
         setLiveSessionCount(sessions.length);
         setOldSessionCount(findOldTeacherSessions(sessions).length);
         setOmrClassNotice(null);
-        setOmrClassError(
-          err instanceof Error
-            ? `Không thể xóa dữ liệu lớp trên máy: ${err.message}`
-            : "Không thể xóa dữ liệu lớp trên máy.",
-        );
+        console.error("Failed to clear class data:", err);
+        setOmrClassError("Không thể xóa dữ liệu lớp trên máy. Vui lòng thử lại.");
       }
       throw err;
     }

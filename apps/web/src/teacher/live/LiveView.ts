@@ -595,11 +595,8 @@ export function LiveView(props: LiveViewProps) {
       setConfirmClearClass(false);
       await refreshClassCounts().catch(() => {});
       setNotice(null);
-      setError(
-        err instanceof Error
-          ? `Không thể xóa dữ liệu lớp trên máy: ${err.message}`
-          : "Không thể xóa dữ liệu lớp trên máy.",
-      );
+      console.error("Failed to clear class data:", err);
+      setError("Không thể xóa dữ liệu lớp trên máy. Vui lòng thử lại.");
     } finally {
       setBusy(false);
     }
