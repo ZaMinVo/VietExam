@@ -1028,6 +1028,7 @@ export function TeacherApp() {
           ? h(ReportView, {
               questions,
               mixResult,
+              exams,
               paperImport,
               onPaperImportChange: setPaperImport,
               onGoToImport: () => handleSelectTab("import"),

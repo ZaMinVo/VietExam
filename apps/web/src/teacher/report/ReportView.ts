@@ -12,7 +12,7 @@ import type {
   Question,
 } from "@vietexam/core/schema";
 import { readImportBytes, type MixResult } from "../coreAdapter";
-import { loadAttemptsForSession, loadLiveSessions, type StoredLiveSession } from "../storage";
+import { loadAttemptsForSession, loadLiveSessions, type StoredExam, type StoredLiveSession } from "../storage";
 import {
   buildReportHtml,
   formatFlagCode,
@@ -36,11 +36,14 @@ export interface PaperImport {
   events: AttemptEvent[];
   warnings: ParseWarning[];
   snapshot: PaperAnswerSnapshot;
+  /** Ánh xạ attempt_id -> id phiếu quét (ScannedItem.id) để nhận ra khi cùng 1 phiếu được sửa/gửi lại. */
+  attemptScanIds?: Record<string, string>;
 }
 
 export interface ReportViewProps {
   questions: Question[];
   mixResult: MixResult | null;
+  exams?: StoredExam[];
   paperImport: PaperImport | null;
   onPaperImportChange: (next: PaperImport | null) => void;
   onGoToImport: () => void;
@@ -87,16 +90,47 @@ function analyzePaperSnapshot(events: AttemptEvent[], snapshot: PaperAnswerSnaps
   return analyze(events, snapshot.answerKey, snapshot.questions, { variants: snapshot.variants });
 }
 
-function snapshotFromCurrentMix(questions: Question[], mixResult: MixResult | null): PaperAnswerSnapshot {
+function snapshotFromCurrentMix(
+  questions: Question[],
+  mixResult: MixResult | null,
+  exams: StoredExam[] = [],
+): PaperAnswerSnapshot {
   const mixed = mixResult && mixResult.variants.length > 0 ? mixResult : null;
-  const fallback = mixed ? null : buildDefaultVariantAndKey(questions);
-  const variants = mixed ? mixed.variants : [fallback!.variant];
-  const answerKey = mixed ? mixed.answerKey : fallback!.answerKey;
+  if (mixed) {
+    const matched =
+      exams.find((e) => e.answer_key?.exam_id === mixed.answerKey.exam_id) ??
+      exams.find((e) => {
+        if (!e.answer_key) return false;
+        const aKeys = Object.keys(e.answer_key.variants).sort();
+        const bKeys = Object.keys(mixed.answerKey.variants).sort();
+        if (aKeys.length !== bKeys.length || aKeys.some((k, i) => k !== bKeys[i])) return false;
+        return aKeys.every(
+          (k) => JSON.stringify(e.answer_key!.variants[k]) === JSON.stringify(mixed.answerKey.variants[k]),
+        );
+      });
+    if (matched && matched.answer_key) {
+      return {
+        examId: matched.id,
+        examTitle: matched.title,
+        variants: matched.variants.filter((v) => Boolean(matched.answer_key!.variants[v.variant_code])),
+        answerKey: matched.answer_key,
+        questions,
+      };
+    }
+    return {
+      examId: mixed.answerKey.exam_id,
+      examTitle: "Đề đang mở",
+      variants: mixed.variants,
+      answerKey: mixed.answerKey,
+      questions,
+    };
+  }
+  const fallback = buildDefaultVariantAndKey(questions);
   return {
-    examId: answerKey.exam_id,
-    examTitle: mixed ? "Đề đang mở" : "Mã đề mặc định 101",
-    variants,
-    answerKey,
+    examId: fallback.answerKey.exam_id,
+    examTitle: "Mã đề mặc định 101",
+    variants: [fallback.variant],
+    answerKey: fallback.answerKey,
     questions,
   };
 }
@@ -269,7 +303,7 @@ export function ReportView(props: ReportViewProps) {
     setLoadingReport(true);
     try {
       const bytes = await readImportBytes(file, false);
-      const snapshot = snapshotFromCurrentMix(props.questions, props.mixResult);
+      const snapshot = snapshotFromCurrentMix(props.questions, props.mixResult, props.exams);
       const parsed = importPaperAnswers(bytes, snapshot.answerKey, snapshot.variants, {
         answered_at: new Date().toISOString(),
       });
