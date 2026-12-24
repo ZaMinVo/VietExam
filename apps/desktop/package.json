@@ -11,6 +11,7 @@
     "build": "npm --prefix ../web run build && tsc -p tsconfig.build.json",
     "start": "npm run build && electron .",
     "pack:mac": "npm run build && electron-builder --config electron-builder.yml --mac dir --arm64 --publish never",
+    "pack:sandbox": "rm -rf release/mas-arm64 && npm run build && (electron-builder --config electron-builder.yml --mac mas --arm64 --publish never || test -d release/mas-arm64/VietExam.app) && sh scripts/sign-adhoc.sh release/mas-arm64/VietExam.app",
     "dist:mas": "npm run build && electron-builder --config electron-builder.yml --mac mas --universal --publish never",
     "dist:mac": "npm run build && electron-builder --config electron-builder.yml --mac dmg zip --arm64 --publish never",
     "dist:win": "npm run build && electron-builder --config electron-builder.yml --win nsis --x64 --publish never",
