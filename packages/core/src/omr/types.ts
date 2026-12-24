@@ -48,9 +48,9 @@ export interface ImageLike {
 }
 
 /**
- * Why a mark needs a teacher. faint: a light or partial mark; multiple: two or more full marks;
+ * Why a mark needs a teacher. faint: a light or partial mark, or ink in or around a bubble; multiple: two or more full marks;
  * erased: one full mark plus a trace in another bubble; missing: a code column left empty;
- * unaligned: the printed bubble is not where expected (bent paper, something covering it).
+ * unaligned: the printed bubble is not where expected (bent paper, a stain or something covering it).
  */
 export type DoubtReason = "faint" | "multiple" | "erased" | "missing" | "unaligned";
 
@@ -89,7 +89,7 @@ export interface ScannedSheet {
   corners: Point[];
 }
 
-export type ReadErrorCode = "BAD_IMAGE" | "MARKERS_NOT_FOUND" | "SHEET_NOT_FLAT";
+export type ReadErrorCode = "BAD_IMAGE" | "MARKERS_NOT_FOUND" | "SHEET_NOT_FLAT" | "MULTIPLE_SHEETS";
 
 export type ReadResult =
   | { ok: true; sheet: ScannedSheet }
