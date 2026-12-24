@@ -1254,3 +1254,234 @@ test("ADR 0008 fix 5: đang chọn A mà trộn thêm B trùng mã → cảnh b�
   await expect(page.getByTestId("report-attempts-table")).toBeVisible();
   expect(await getScoreForSbd(page, "000962")).toBe(10);
 });
+
+test("ADR 0008 r5-1a: 2 phiếu cùng SBD khác mã đề (101 và 102) trong 1 đợt → phải hỏi trùng, chọn 101 ra 10/10", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Nhập dữ liệu mẫu" }).click();
+  await expect(page.getByText(/Đã nạp.*câu/)).toBeVisible();
+
+  await page.getByRole("button", { name: /Trộn đề:/ }).click();
+  await page.locator("#mix-seed").fill("r5-fix1a");
+  await page.getByRole("button", { name: "Trộn đề thử" }).click();
+  await expect(page.getByText(/Đã tạo và lưu.*r5-fix1a/)).toBeVisible();
+
+  const exam101 = await getStoredExamKey(page, "r5-fix1a", "101");
+  const exam102 = await getStoredExamKey(page, "r5-fix1a", "102");
+
+  await page.getByRole("button", { name: /Cho thi:/ }).click();
+  await page.getByRole("button", { name: "Chấm phiếu" }).click();
+  await page.getByTestId("omr-open-print-btn").click();
+  const svgMarkup = await page.getByTestId("omr-sheet-preview").innerHTML();
+  await page.getByRole("dialog").locator(".ant-modal-footer").getByRole("button", { name: "Đóng" }).click();
+
+  const p101 = await renderSheetSvgToPng(page, svgMarkup, bubbleCoords(10, "000123", "101", exam101.key));
+  const p102 = await renderSheetSvgToPng(page, svgMarkup, bubbleCoords(10, "000123", "102", exam102.key));
+  await page.getByTestId("omr-file-input").setInputFiles([
+    { name: "sbd123-ma101.png", mimeType: "image/png", buffer: p101 },
+    { name: "sbd123-ma102.png", mimeType: "image/png", buffer: p102 },
+  ]);
+  await expect(page.locator("li", { hasText: "sbd123-ma101.png" }).getByText("Đã xác nhận")).toBeVisible();
+  await expect(page.locator("li", { hasText: "sbd123-ma102.png" }).getByText("Đã xác nhận")).toBeVisible();
+
+  await page.getByTestId("omr-send-to-report-btn").click();
+  const dupDialog = page.getByRole("dialog");
+  await expect(dupDialog).toBeVisible();
+  await expect(dupDialog).toContainText("sbd123-ma101.png");
+  await expect(dupDialog).toContainText("sbd123-ma102.png");
+  await expect(dupDialog).toContainText("Mã đề 101");
+  await expect(dupDialog).toContainText("Mã đề 102");
+
+  // Chọn phiếu mã 101 → Báo cáo 1 học sinh 10/10
+  await dupDialog.getByRole("radio", { name: /sbd123-ma101\.png/ }).check();
+  await dupDialog.getByRole("button", { name: /Áp dụng/i }).click();
+  await expect(page.getByTestId("report-attempts-table")).toBeVisible();
+  await expect(page.getByTestId("report-attempts-table").locator("tbody tr")).toHaveCount(1);
+  expect(await getScoreForSbd(page, "000123")).toBe(10);
+});
+
+test("ADR 0008 r5-1b: gửi 2 đợt cùng SBD khác mã đề (101 rồi 102) → đợt 2 phải hỏi trùng, chọn 102 ra 10/10", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Nhập dữ liệu mẫu" }).click();
+  await expect(page.getByText(/Đã nạp.*câu/)).toBeVisible();
+
+  await page.getByRole("button", { name: /Trộn đề:/ }).click();
+  await page.locator("#mix-seed").fill("r5-fix1b");
+  await page.getByRole("button", { name: "Trộn đề thử" }).click();
+  await expect(page.getByText(/Đã tạo và lưu.*r5-fix1b/)).toBeVisible();
+
+  const exam101 = await getStoredExamKey(page, "r5-fix1b", "101");
+  const exam102 = await getStoredExamKey(page, "r5-fix1b", "102");
+
+  await page.getByRole("button", { name: /Cho thi:/ }).click();
+  await page.getByRole("button", { name: "Chấm phiếu" }).click();
+  await page.getByTestId("omr-open-print-btn").click();
+  const svgMarkup = await page.getByTestId("omr-sheet-preview").innerHTML();
+  await page.getByRole("dialog").locator(".ant-modal-footer").getByRole("button", { name: "Đóng" }).click();
+
+  // Đợt 1: gửi 000123 mã 101
+  const p101 = await renderSheetSvgToPng(page, svgMarkup, bubbleCoords(10, "000123", "101", exam101.key));
+  await page.getByTestId("omr-file-input").setInputFiles({ name: "dot1-ma101.png", mimeType: "image/png", buffer: p101 });
+  await expect(page.locator("li", { hasText: "dot1-ma101.png" }).getByText("Đã xác nhận")).toBeVisible();
+  await page.getByTestId("omr-send-to-report-btn").click();
+  await expect(page.getByTestId("report-attempts-table")).toBeVisible();
+  expect(await getScoreForSbd(page, "000123")).toBe(10);
+
+  // Đợt 2: xóa dòng 101, gửi 000123 mã 102
+  await page.getByRole("button", { name: /Cho thi:/ }).click();
+  await page.getByRole("button", { name: "Chấm phiếu" }).click();
+  await page.locator("li", { hasText: "dot1-ma101.png" }).getByRole("button", { name: "Xóa" }).click();
+  const p102 = await renderSheetSvgToPng(page, svgMarkup, bubbleCoords(10, "000123", "102", exam102.key));
+  await page.getByTestId("omr-file-input").setInputFiles({ name: "dot2-ma102.png", mimeType: "image/png", buffer: p102 });
+  await expect(page.locator("li", { hasText: "dot2-ma102.png" }).getByText("Đã xác nhận")).toBeVisible();
+  await page.getByTestId("omr-send-to-report-btn").click();
+
+  const dupDialog = page.getByRole("dialog");
+  await expect(dupDialog).toBeVisible();
+  await expect(dupDialog).toContainText("Trong Báo cáo");
+  await expect(dupDialog).toContainText("dot2-ma102.png");
+  await dupDialog.getByRole("radio", { name: /dot2-ma102\.png/ }).check();
+  await dupDialog.getByRole("button", { name: /Áp dụng/i }).click();
+  await expect(page.getByTestId("report-attempts-table")).toBeVisible();
+  await expect(page.getByTestId("report-attempts-table").locator("tbody tr")).toHaveCount(1);
+  expect(await getScoreForSbd(page, "000123")).toBe(10);
+});
+
+test("ADR 0008 r5-2: sửa SBD phiếu đã gửi từ 000111 thành 000112 rồi gửi lại → Báo cáo chỉ còn 1 học sinh 000112", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Nhập dữ liệu mẫu" }).click();
+  await expect(page.getByText(/Đã nạp.*câu/)).toBeVisible();
+
+  await page.getByRole("button", { name: /Trộn đề:/ }).click();
+  await page.locator("#mix-seed").fill("r5-fix2");
+  await page.getByRole("button", { name: "Trộn đề thử" }).click();
+  await expect(page.getByText(/Đã tạo và lưu.*r5-fix2/)).toBeVisible();
+
+  const exam101 = await getStoredExamKey(page, "r5-fix2", "101");
+
+  await page.getByRole("button", { name: /Cho thi:/ }).click();
+  await page.getByRole("button", { name: "Chấm phiếu" }).click();
+  await page.getByTestId("omr-open-print-btn").click();
+  const svgMarkup = await page.getByTestId("omr-sheet-preview").innerHTML();
+  await page.getByRole("dialog").locator(".ant-modal-footer").getByRole("button", { name: "Đóng" }).click();
+
+  const p1 = await renderSheetSvgToPng(page, svgMarkup, bubbleCoords(10, "000111", "101", exam101.key));
+  await page.getByTestId("omr-file-input").setInputFiles({ name: "sua-sbd.png", mimeType: "image/png", buffer: p1 });
+  const row = page.locator("li", { hasText: "sua-sbd.png" });
+  await expect(row.getByText("Đã xác nhận")).toBeVisible();
+
+  await page.getByTestId("omr-send-to-report-btn").click();
+  await expect(page.getByTestId("report-attempts-table")).toBeVisible();
+  expect(await getScoreForSbd(page, "000111")).toBe(10);
+
+  // Quay lại, sửa SBD thành 000112 rồi gửi lại
+  await page.getByRole("button", { name: /Cho thi:/ }).click();
+  await page.getByRole("button", { name: "Chấm phiếu" }).click();
+  await row.getByRole("button", { name: "Xem lại" }).click();
+  const reviewDialog = page.getByRole("dialog");
+  await expect(reviewDialog).toBeVisible();
+  const sbdInput = reviewDialog.getByLabel(/Số báo danh/i);
+  await sbdInput.fill("000112");
+  await reviewDialog.getByRole("button", { name: "Xác nhận phiếu" }).click();
+  await expect(reviewDialog).toBeHidden();
+
+  await page.getByTestId("omr-send-to-report-btn").click();
+  await expect(page.getByTestId("report-attempts-table")).toBeVisible();
+  await expect(page.getByTestId("report-attempts-table").locator("tbody tr")).toHaveCount(1);
+  expect(await getScoreForSbd(page, "000112")).toBe(10);
+});
+
+test("ADR 0008 r5-3: đang bị chặn vì đề mới, chọn đề B trong ô → xác nhận cả đợt chờ cho B, điểm theo B", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Nhập dữ liệu mẫu" }).click();
+  await expect(page.getByText(/Đã nạp.*câu/)).toBeVisible();
+
+  await page.getByRole("button", { name: /Trộn đề:/ }).click();
+  await page.locator("#mix-seed").fill("r5-fix3-A");
+  await page.getByRole("button", { name: "Trộn đề thử" }).click();
+  await expect(page.getByText(/Đã tạo và lưu.*r5-fix3-A/)).toBeVisible();
+
+  await page.getByRole("button", { name: /Cho thi:/ }).click();
+  await page.getByRole("button", { name: "Chấm phiếu" }).click();
+  await expect(page.getByTestId("omr-exam-select")).toBeVisible();
+
+  await page.getByRole("button", { name: /Trộn đề:/ }).click();
+  await page.locator("#mix-seed").fill("r5-fix3-B");
+  await page.getByRole("button", { name: "Trộn đề thử" }).click();
+  await expect(page.getByText(/Đã tạo và lưu.*r5-fix3-B/)).toBeVisible();
+  const examB = await getStoredExamKey(page, "r5-fix3-B", "101");
+
+  await page.getByRole("button", { name: /Cho thi:/ }).click();
+  await page.getByRole("button", { name: "Chấm phiếu" }).click();
+  await page.getByTestId("omr-open-print-btn").click();
+  const svgMarkup = await page.getByTestId("omr-sheet-preview").innerHTML();
+  await page.getByRole("dialog").locator(".ant-modal-footer").getByRole("button", { name: "Đóng" }).click();
+
+  const pB = await renderSheetSvgToPng(page, svgMarkup, bubbleCoords(10, "000200", "101", examB.key));
+  await page.getByTestId("omr-file-input").setInputFiles({ name: "chon-B-dot.png", mimeType: "image/png", buffer: pB });
+  const row = page.locator("li", { hasText: "chon-B-dot.png" });
+  await expect(row).toContainText(/Chờ xác nhận đề/i);
+  await expect(page.getByTestId("omr-send-to-report-btn")).toBeDisabled();
+
+  // Chọn đề B trực tiếp trong ô "Chấm theo đề" → cả đợt chờ được xác nhận theo B
+  await page.getByTestId("omr-exam-select").locator(".ant-select").click();
+  await page.locator(".ant-select-item-option", { hasText: "r5-fix3-B" }).click();
+  await expect(row.getByText("Đã xác nhận")).toBeVisible();
+  await expect(page.getByTestId("omr-send-to-report-btn")).toBeEnabled();
+
+  await page.getByTestId("omr-send-to-report-btn").click();
+  await expect(page.getByTestId("report-attempts-table")).toBeVisible();
+  expect(await getScoreForSbd(page, "000200")).toBe(10);
+});
+
+test("ADR 0008 r5-4: xóa đề đang chọn thì phiếu gắn đề đó trở về chưa gắn đề và bị chặn với thông báo rõ", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Nhập dữ liệu mẫu" }).click();
+  await expect(page.getByText(/Đã nạp.*câu/)).toBeVisible();
+
+  await page.getByRole("button", { name: /Trộn đề:/ }).click();
+  await page.locator("#mix-seed").fill("r5-fix4-A");
+  await page.getByRole("button", { name: "Trộn đề thử" }).click();
+  await expect(page.getByText(/Đã tạo và lưu.*r5-fix4-A/)).toBeVisible();
+  const examA = await getStoredExamKey(page, "r5-fix4-A", "101");
+
+  await page.getByRole("button", { name: /Cho thi:/ }).click();
+  await page.getByRole("button", { name: "Chấm phiếu" }).click();
+  await page.getByTestId("omr-open-print-btn").click();
+  const svgMarkup = await page.getByTestId("omr-sheet-preview").innerHTML();
+  await page.getByRole("dialog").locator(".ant-modal-footer").getByRole("button", { name: "Đóng" }).click();
+
+  // Trộn thêm đề B cùng mã 101 rồi xác nhận phiếu theo đề A
+  await page.getByRole("button", { name: /Trộn đề:/ }).click();
+  await page.locator("#mix-seed").fill("r5-fix4-B");
+  await page.getByRole("button", { name: "Trộn đề thử" }).click();
+  await expect(page.getByText(/Đã tạo và lưu.*r5-fix4-B/)).toBeVisible();
+
+  await page.getByRole("button", { name: /Cho thi:/ }).click();
+  await page.getByRole("button", { name: "Chấm phiếu" }).click();
+  const pA = await renderSheetSvgToPng(page, svgMarkup, bubbleCoords(10, "000111", "101", examA.key));
+  await page.getByTestId("omr-file-input").setInputFiles({ name: "deA-bi-xoa.png", mimeType: "image/png", buffer: pA });
+  const row = page.locator("li", { hasText: "deA-bi-xoa.png" });
+  await expect(row).toContainText(/Chờ xác nhận đề/i);
+  await page.getByTestId("omr-confirm-exam-batch-btn").click();
+  await expect(row.getByText("Đã xác nhận")).toBeVisible();
+
+  // Xóa đề A ở bước Trộn đề
+  await page.getByRole("button", { name: /Trộn đề:/ }).click();
+  const savedHeader = page.getByText(/Đề đã tạo trong kho|Đề đã lưu/).first();
+  if (await savedHeader.isVisible().catch(() => false)) {
+    await savedHeader.click();
+  }
+  const rowA = page.locator("tr", { hasText: "r5-fix4-A" });
+  await rowA.getByRole("button", { name: "Xóa" }).click();
+  const pop = page.locator(".ant-popover:visible");
+  if (await pop.isVisible().catch(() => false)) {
+    await pop.getByRole("button", { name: /Xóa/i }).click();
+  }
+  await expect(rowA).toBeHidden();
+
+  // Quay lại Chấm phiếu: phiếu gắn đề A đã xóa phải bị chặn, thông báo rõ đề đã bị xóa
+  await page.getByRole("button", { name: /Cho thi:/ }).click();
+  await page.getByRole("button", { name: "Chấm phiếu" }).click();
+  await expect(row).toContainText(/Đề đã bị xóa/i);
+  await expect(page.getByTestId("omr-send-to-report-btn")).toBeDisabled();
+});

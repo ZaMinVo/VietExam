@@ -61,6 +61,7 @@ interface SavedVariantEntry {
 interface DuplicateOption {
   optionId: string;
   sourceLabel: string;
+  variantCode: string;
   scannedAt?: string;
   thumbnailUrl: string;
   score: number | null;
@@ -73,7 +74,6 @@ interface DuplicateOption {
 interface DuplicateGroupEntry {
   key: string;
   studentCode: string;
-  variantCode: string;
   options: DuplicateOption[];
 }
 
@@ -214,8 +214,8 @@ function countUncertainAnswers(sheet: ScannedSheet): number {
   return sheet.answers.filter(answerNeedsReview).length;
 }
 
-function attemptKey(studentCode: string, variantCode: string): string {
-  return `${normalizeStudentCode(studentCode)}::${variantCode.trim()}`;
+function sbdKey(studentCode: string): string {
+  return normalizeStudentCode(studentCode);
 }
 
 let nextItemId = 1;
@@ -275,10 +275,14 @@ export function ScanView(props: ScanViewProps) {
   const cleanSelectedExamId = normalizeStoredExamId(selectedExamId) ?? "";
 
   const effectiveExamId = useMemo(() => {
-    if (cleanSelectedExamId && examsById.has(cleanSelectedExamId)) return cleanSelectedExamId;
+    if (cleanSelectedExamId) {
+      return examsById.has(cleanSelectedExamId) ? cleanSelectedExamId : "";
+    }
     if (examsWithKey.length === 1) return examsWithKey[0]!.id;
     return "";
   }, [cleanSelectedExamId, examsById, examsWithKey]);
+
+  const selectedExamDeleted = Boolean(cleanSelectedExamId && !examsById.has(cleanSelectedExamId));
 
   // Nếu kho chỉ có đúng 1 đề khi mở tab Chấm phiếu, lưu lại id đề đó để khi trộn thêm đề mới
   // không tự rơi về "Chưa chọn đề" và vẫn hiện cảnh báo trùng mã.
@@ -290,14 +294,14 @@ export function ScanView(props: ScanViewProps) {
 
   const examOptions = useMemo(() => {
     const opts: { value: string; label: string }[] = [];
-    if (examsWithKey.length > 1) {
+    if (examsWithKey.length > 1 || selectedExamDeleted) {
       opts.push({ value: "", label: "— Chưa chọn đề —" });
     }
     for (const exam of examsWithKey) {
       opts.push({ value: exam.id, label: `${exam.title} · ${formatExamTime(exam.created_at)}` });
     }
     return opts;
-  }, [examsWithKey]);
+  }, [examsWithKey, selectedExamDeleted]);
 
   const { map: savedVariantMap, ambiguousCodes: ambiguousVariantSet } = useMemo(
     () => buildSavedVariantMap(effectiveExamId, examsWithKey),
@@ -373,6 +377,7 @@ export function ScanView(props: ScanViewProps) {
           variantAmbiguous: false,
           examMismatch: false,
           legacyExam: false,
+          boundExamDeleted: false,
           rosterMismatch: false,
           resolvedExamId: undefined as string | undefined,
         };
@@ -382,22 +387,23 @@ export function ScanView(props: ScanViewProps) {
       const variant = (item.confirmed?.variantCode ?? item.sheet.variantCode.value ?? "").trim();
       const legacyExam = item.examId === LEGACY_CURRENT_EXAM_ID;
       const itemExamId = normalizeStoredExamId(item.examId);
+      const boundExamDeleted = Boolean(itemExamId && !examsById.has(itemExamId));
       const itemExam = itemExamId ? examsById.get(itemExamId) : undefined;
 
       // Nếu phiếu đã gắn examId cụ thể còn tồn tại trong kho thì kiểm tra mã đề theo chính đề đó
       // (không bị đánh dấu mơ hồ khi giáo viên trộn thêm đề mới).
       const hasBoundExam = Boolean(itemExam?.answer_key?.variants[variant]);
-      const variantAmbiguous = !hasBoundExam && variant.length > 0 && ambiguousVariantSet.has(variant);
-      const variantKnown = hasBoundExam || (!variantAmbiguous && variant.length > 0 && savedVariantMap.has(variant));
+      const variantAmbiguous = !boundExamDeleted && !hasBoundExam && variant.length > 0 && ambiguousVariantSet.has(variant);
+      const variantKnown = !boundExamDeleted && (hasBoundExam || (!variantAmbiguous && variant.length > 0 && savedVariantMap.has(variant)));
       const examMismatch = Boolean(
-        itemExamId && cleanSelectedExamId && itemExamId !== cleanSelectedExamId,
+        !boundExamDeleted && itemExamId && cleanSelectedExamId && itemExamId !== cleanSelectedExamId,
       );
       const rosterMismatch =
         normalizedRosterSet !== null &&
         (sbdNorm.length === 0 || !normalizedRosterSet.has(sbdNorm));
 
       let status: ScanItemStatus;
-      if (item.awaitingExamConfirm || legacyExam || variantAmbiguous || !variantKnown || examMismatch) {
+      if (item.awaitingExamConfirm || legacyExam || boundExamDeleted || variantAmbiguous || !variantKnown || examMismatch) {
         status = "needs_review";
       } else if (item.manualConfirmed && item.confirmed) {
         status = "confirmed";
@@ -408,7 +414,7 @@ export function ScanView(props: ScanViewProps) {
       } else {
         status = "needs_review";
       }
-      const resolvedExamId = itemExamId ?? savedVariantMap.get(variant)?.examId;
+      const resolvedExamId = boundExamDeleted ? undefined : (itemExamId ?? savedVariantMap.get(variant)?.examId);
       return {
         status,
         sbdRaw,
@@ -418,6 +424,7 @@ export function ScanView(props: ScanViewProps) {
         variantAmbiguous,
         examMismatch,
         legacyExam,
+        boundExamDeleted,
         rosterMismatch,
         resolvedExamId,
       };
@@ -636,8 +643,8 @@ export function ScanView(props: ScanViewProps) {
   const duplicateBatchKeys = useMemo(() => {
     const counts = new Map<string, number>();
     for (const d of derived) {
-      if (d.meta.status === "error" || !d.meta.sbdNorm || !d.meta.variant) continue;
-      const key = attemptKey(d.meta.sbdNorm, d.meta.variant);
+      if (d.meta.status === "error" || !d.meta.sbdNorm) continue;
+      const key = sbdKey(d.meta.sbdNorm);
       counts.set(key, (counts.get(key) ?? 0) + 1);
     }
     const dups = new Set<string>();
@@ -654,31 +661,31 @@ export function ScanView(props: ScanViewProps) {
     return { total: items.length, confirmed, needsReview, errors };
   }, [derived, items.length]);
 
-  const handleExamSelectChange = useCallback(
-    (nextExamId: string) => {
-      if (nextExamId === effectiveExamId) return;
-      const hasConfirmedFromOtherExam = items.some(
-        (item) => item.confirmed !== null && item.examId !== nextExamId,
-      );
-      if (hasConfirmedFromOtherExam) {
-        setPendingExamSwitch(nextExamId);
-        return;
+  const settleWaitingItemsForExam = useCallback(
+    (list: ScannedItem[], targetExamId: string): ScannedItem[] => {
+      if (!targetExamId) {
+        return list.map((item) =>
+          item.awaitingExamConfirm ? { ...item, awaitingExamConfirm: false } : item,
+        );
       }
-      onSelectedExamIdChange(nextExamId);
-    },
-    [effectiveExamId, items, onSelectedExamIdChange],
-  );
-
-  const confirmExamBatch = useCallback(() => {
-    if (!effectiveExamId) return;
-    onItemsChange(props.bankId, (prev) =>
-      prev.map((item) => {
-        if (!item.awaitingExamConfirm) return item;
+      const { map: targetVariantMap, ambiguousCodes: targetAmbiguous } = buildSavedVariantMap(
+        targetExamId,
+        examsWithKey,
+      );
+      return list.map((item) => {
+        const isWaitingBatch = Boolean(item.awaitingExamConfirm);
+        const isUnboundPending =
+          !item.errorCode &&
+          item.sheet !== null &&
+          item.confirmed === null &&
+          !item.manualConfirmed &&
+          !item.examId;
+        if (!isWaitingBatch && !isUnboundPending) return item;
         if (!item.sheet) return { ...item, awaitingExamConfirm: false };
         const hasReviewAnswers = item.sheet.answers.some(answerNeedsReview);
         const rawSettled = hasReviewAnswers ? null : (confirmedFromScan(item.sheet) ?? null);
         const code = rawSettled?.variantCode.trim() ?? "";
-        const variantEntry = code && !ambiguousVariantSet.has(code) ? savedVariantMap.get(code) : undefined;
+        const variantEntry = code && !targetAmbiguous.has(code) ? targetVariantMap.get(code) : undefined;
         const variantKnown = Boolean(variantEntry);
         const sbdNorm = rawSettled ? normalizeStudentCode(rawSettled.studentCode) : "";
         const rosterMismatch =
@@ -693,31 +700,61 @@ export function ScanView(props: ScanViewProps) {
           confirmed: settled,
           examId: settled && variantEntry ? variantEntry.examId : undefined,
         };
-      }),
-    );
-  }, [effectiveExamId, onItemsChange, props.bankId, ambiguousVariantSet, savedVariantMap, normalizedRosterSet]);
+      });
+    },
+    [examsWithKey, normalizedRosterSet],
+  );
+
+  const handleExamSelectChange = useCallback(
+    (nextExamId: string) => {
+      if (nextExamId === effectiveExamId) return;
+      const hasConfirmedFromOtherExam = items.some(
+        (item) => item.confirmed !== null && item.examId !== nextExamId,
+      );
+      if (hasConfirmedFromOtherExam) {
+        setPendingExamSwitch(nextExamId);
+        return;
+      }
+      onSelectedExamIdChange(nextExamId);
+      const hasWaiting = items.some(
+        (item) =>
+          item.awaitingExamConfirm ||
+          (!item.errorCode && item.sheet !== null && item.confirmed === null && !item.manualConfirmed && !item.examId),
+      );
+      if (hasWaiting && nextExamId) {
+        onItemsChange(props.bankId, (prev) => settleWaitingItemsForExam(prev, nextExamId));
+      }
+    },
+    [effectiveExamId, items, onSelectedExamIdChange, onItemsChange, props.bankId, settleWaitingItemsForExam],
+  );
+
+  const confirmExamBatch = useCallback(() => {
+    if (!effectiveExamId) return;
+    onItemsChange(props.bankId, (prev) => settleWaitingItemsForExam(prev, effectiveExamId));
+  }, [effectiveExamId, onItemsChange, props.bankId, settleWaitingItemsForExam]);
 
   const confirmExamSwitch = useCallback(() => {
     if (pendingExamSwitch === null) return;
     const nextExamId = pendingExamSwitch;
     setPendingExamSwitch(null);
     onSelectedExamIdChange(nextExamId);
-    onItemsChange(props.bankId, (prev) =>
-      prev.map((item) => {
+    onItemsChange(props.bankId, (prev) => {
+      const cleared = prev.map((item) => {
         if (!item.confirmed || item.examId === nextExamId) {
-          return item.awaitingExamConfirm ? { ...item, awaitingExamConfirm: false } : item;
+          return item;
         }
         return {
           ...item,
-          status: "needs_review",
+          status: "needs_review" as ScanItemStatus,
           confirmed: null,
           examId: undefined,
           manualConfirmed: false,
           awaitingExamConfirm: false,
         };
-      }),
-    );
-  }, [pendingExamSwitch, onSelectedExamIdChange, onItemsChange, props.bankId]);
+      });
+      return settleWaitingItemsForExam(cleared, nextExamId);
+    });
+  }, [pendingExamSwitch, onSelectedExamIdChange, onItemsChange, props.bankId, settleWaitingItemsForExam]);
 
   const finalizeReportMerge = useCallback(
     (merge: PendingReportMerge, choices: Record<string, string>) => {
@@ -737,7 +774,7 @@ export function ScanView(props: ScanViewProps) {
       }
 
       const uniqueStudents = new Set(
-        resolvedEvents.map((e) => attemptKey(e.student_code, e.variant_code)),
+        resolvedEvents.map((e) => sbdKey(e.student_code)),
       ).size;
       props.onApplyPaperImport({
         fileName: `Chấm phiếu (${uniqueStudents} phiếu)`,
@@ -759,13 +796,16 @@ export function ScanView(props: ScanViewProps) {
       incomingWarnings: ParseWarning[],
       existingSameExam: PaperImport | null,
     ) => {
+      // ADR 0008 (Sửa đổi 24/12): khóa trùng là SBD (bất kể mã đề); gửi lại cùng ScannedItem.id
+      // thì bỏ bản cũ của phiếu đó ở mọi SBD (kể cả khi SBD đã sửa).
+      const allIncomingScanIds = new Set(incomingSheets.map((s) => s.item.id));
       const groupedIncoming = new Map<
         string,
         Array<{ item: ScannedItem & { confirmed: ConfirmedSheet }; events: AttemptEvent[] }>
       >();
       for (const r of incomingSheets) {
         const first = r.events[0]!;
-        const key = attemptKey(first.student_code, first.variant_code);
+        const key = sbdKey(first.student_code);
         const list = groupedIncoming.get(key) ?? [];
         list.push(r);
         groupedIncoming.set(key, list);
@@ -782,7 +822,11 @@ export function ScanView(props: ScanViewProps) {
         }
         for (const list of byAttempt.values()) {
           const first = list[0]!;
-          const key = attemptKey(first.student_code, first.variant_code);
+          const prevScanId = existingScanIds[first.attempt_id];
+          if (prevScanId && allIncomingScanIds.has(prevScanId)) {
+            continue;
+          }
+          const key = sbdKey(first.student_code);
           const sheetsForKey = groupedExisting.get(key) ?? [];
           sheetsForKey.push(list);
           groupedExisting.set(key, sheetsForKey);
@@ -806,21 +850,16 @@ export function ScanView(props: ScanViewProps) {
       }
 
       for (const [key, inSheets] of groupedIncoming.entries()) {
-        const incomingIds = new Set(inSheets.map((s) => s.item.id));
-        const exSheets = (groupedExisting.get(key) ?? []).filter((events) => {
-          const attemptId = events[0]?.attempt_id;
-          const prevScanId = attemptId ? existingScanIds[attemptId] : undefined;
-          // Cùng 1 phiếu quét được sửa/gửi lại → thay bằng bản mới, không coi là trùng.
-          return !(prevScanId && incomingIds.has(prevScanId));
-        });
+        const exSheets = groupedExisting.get(key) ?? [];
         const options: DuplicateOption[] = [];
         for (let i = 0; i < exSheets.length; i++) {
           const events = exSheets[i]!;
-          const attemptId = events[0]?.attempt_id;
-          const prevScanId = attemptId ? existingScanIds[attemptId] : undefined;
+          const first = events[0]!;
+          const prevScanId = existingScanIds[first.attempt_id];
           options.push({
             optionId: `existing-${i}`,
             sourceLabel: "Trong Báo cáo",
+            variantCode: first.variant_code,
             thumbnailUrl: "",
             score: computeSingleScore(events, existingSameExam!.snapshot),
             maxScore: events.length,
@@ -831,9 +870,11 @@ export function ScanView(props: ScanViewProps) {
         }
         for (let i = 0; i < inSheets.length; i++) {
           const entry = inSheets[i]!;
+          const first = entry.events[0]!;
           options.push({
             optionId: `incoming-${entry.item.id}-${i}`,
             sourceLabel: entry.item.fileName,
+            variantCode: first.variant_code,
             scannedAt: entry.item.scannedAt,
             thumbnailUrl: entry.item.thumbnailUrl,
             score: computeSingleScore(entry.events, snapshot),
@@ -857,7 +898,6 @@ export function ScanView(props: ScanViewProps) {
           duplicateGroups.push({
             key,
             studentCode: first.student_code,
-            variantCode: first.variant_code,
             options,
           });
         }
@@ -1286,8 +1326,7 @@ export function ScanView(props: ScanViewProps) {
               const isDupInBatch =
                 meta.status !== "error" &&
                 meta.sbdNorm.length > 0 &&
-                meta.variant.length > 0 &&
-                duplicateBatchKeys.has(attemptKey(meta.sbdNorm, meta.variant));
+                duplicateBatchKeys.has(sbdKey(meta.sbdNorm));
 
               return h(
                 "li",
@@ -1315,7 +1354,9 @@ export function ScanView(props: ScanViewProps) {
                                 ? "Chờ xác nhận đề đang chấm"
                                 : meta.legacyExam
                                   ? "Phiếu cũ chưa gắn đề — cần chọn đề & xác nhận lại"
-                                  : meta.variantAmbiguous
+                                  : meta.boundExamDeleted
+                                    ? "Đề đã bị xóa — cần chọn đề khác & xác nhận lại"
+                                    : meta.variantAmbiguous
                                     ? `Mã đề ${meta.variant} có ở nhiều đề đã lưu`
                                     : meta.examMismatch
                                       ? "Đề đã đổi — cần xác nhận lại"
@@ -1329,7 +1370,7 @@ export function ScanView(props: ScanViewProps) {
                           )
                         : h(Tag, { color: "error" }, "Không đọc được"),
                     isDupInBatch
-                      ? h(Tag, { color: "orange" }, "Trùng SBD + mã đề")
+                      ? h(Tag, { color: "orange" }, "Trùng SBD")
                       : null,
                     meta.status !== "error" && meta.rosterMismatch && meta.sbdRaw
                       ? h(Tag, { color: "volcano" }, `SBD ${meta.sbdRaw} không khớp danh sách`)
@@ -1340,7 +1381,13 @@ export function ScanView(props: ScanViewProps) {
                   ),
                   meta.status === "error"
                     ? h("p", { className: "ve-omr-error-msg" }, item.errorMessage)
-                    : meta.variantAmbiguous
+                    : meta.boundExamDeleted
+                      ? h(
+                          "p",
+                          { className: "ve-omr-error-msg" },
+                          "Đề gắn với phiếu này đã bị xóa — hãy chọn đề khác ở mục \"Chấm theo đề\" và xác nhận lại.",
+                        )
+                      : meta.variantAmbiguous
                       ? h(
                           "p",
                           { className: "ve-omr-error-msg" },
@@ -1496,7 +1543,7 @@ export function ScanView(props: ScanViewProps) {
       Modal,
       {
         open: pendingMerge !== null,
-        title: "Phát hiện phiếu trùng SBD và mã đề",
+        title: "Phát hiện phiếu trùng SBD",
         width: 680,
         onCancel: () => {
           setPendingMerge(null);
@@ -1534,7 +1581,7 @@ export function ScanView(props: ScanViewProps) {
             h(
               "p",
               { style: { margin: 0 } },
-              `Có ${pendingMerge.duplicateGroups.length} nhóm phiếu trùng SBD + mã đề. Chọn đúng 1 phiếu cho mỗi nhóm:`,
+              `Có ${pendingMerge.duplicateGroups.length} nhóm phiếu trùng SBD. Chọn đúng 1 phiếu cho mỗi nhóm:`,
             ),
             pendingMerge.duplicateGroups.map((group) =>
               h(
@@ -1553,7 +1600,7 @@ export function ScanView(props: ScanViewProps) {
                 h(
                   "div",
                   { style: { display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" } },
-                  h("strong", null, `SBD ${group.studentCode} · Mã đề ${group.variantCode}`),
+                  h("strong", null, `SBD ${group.studentCode}`),
                   h(Tag, { color: "orange" }, `${group.options.length} phiếu trùng`),
                 ),
                 h(
@@ -1588,6 +1635,7 @@ export function ScanView(props: ScanViewProps) {
                           h(
                             "span",
                             { className: "ve-omr-hint" },
+                            `Mã đề ${opt.variantCode} · `,
                             opt.score !== null ? `Điểm: ${opt.score}/${opt.maxScore} · ` : "",
                             opt.summary,
                             opt.scannedAt ? ` · ${formatExamTime(opt.scannedAt)}` : "",
