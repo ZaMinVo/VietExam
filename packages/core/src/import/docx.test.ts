@@ -214,7 +214,8 @@ describe("importDocx: hostile files", () => {
     const bomb = docx(good, { files: { "word/media/big.bin": new Uint8Array(101 * 1024 * 1024) } });
     expect(bomb.byteLength).toBeLessThan(1024 * 1024);
     rejected(bomb, "ZIP_BOMB");
-  });
+    // Building the 101 MB bomb is CPU work: about 1 s, 6 s seen on a loaded CI runner.
+  }, 30_000);
 
   it("rejects a bomb that understates its size", () => {
     const zip = docx(p("x".repeat(21 * 1024 * 1024)));
