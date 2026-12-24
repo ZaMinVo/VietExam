@@ -1,3 +1,4 @@
+import { Buffer } from "node:buffer";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -334,5 +335,85 @@ describe("relay: security boundaries", () => {
     expect(preflight.headers.get("access-control-allow-headers")).toContain("authorization");
     const other = await call("OPTIONS", "/sessions", undefined, undefined, { origin: "https://evil.example" });
     expect(other.headers.get("access-control-allow-origin")).toBeNull();
+  });
+});
+
+describe("relay: scan sessions (chấm phiếu)", () => {
+  const KB = 1024;
+  async function createScan() {
+    const res = await call("POST", "/sessions", {
+      kind: "scan",
+      exam_ciphertext: "ZXhhbQ==",
+      ends_at: new Date(now + HOUR).toISOString(),
+    });
+    expect(res.status).toBe(200);
+    return (await res.json()) as { session_id: string; teacher_token: string; join_url_base: string };
+  }
+
+  it("sends the phone to /c and says what kind the session is, leaving quiz replies unchanged", async () => {
+    const scan = await createScan();
+    expect(scan.join_url_base).toBe("http://localhost:4173/c");
+    expect(await (await call("GET", `/sessions/${scan.session_id}`)).json()).toEqual({
+      kind: "scan",
+      status: "open",
+      exam_ciphertext: "ZXhhbQ==",
+      reveal_ciphertext: null,
+    });
+    const quiz = await createSession();
+    expect(quiz.join_url_base).toBe("http://localhost:4173/s");
+    expect(await (await call("GET", `/sessions/${quiz.session_id}`)).json()).not.toHaveProperty("kind");
+  });
+
+  it("rejects an unknown kind", async () => {
+    for (const kind of ["exam", 1, null]) {
+      const res = await call("POST", "/sessions", { kind, exam_ciphertext: "ZXhhbQ==", ends_at: new Date(now + HOUR).toISOString() });
+      expect(res.status).toBe(400);
+    }
+    expect(rows("sessions")).toBe(0);
+  });
+
+  it("takes a sheet with a 60 KB thumbnail, which a quiz attempt may not be", async () => {
+    // 60 KB ảnh + 8 KB kết quả đọc, qua hai lớp base64 và phần iv/tag của AES-GCM.
+    const plain = JSON.stringify({ v: 1, thumb: Buffer.alloc(60 * KB, 7).toString("base64"), sheet: "x".repeat(8 * KB) });
+    const data = Buffer.alloc(plain.length + 28, 1).toString("base64");
+    expect(data.length).toBeGreaterThan(64 * KB);
+
+    const scan = await createScan();
+    expect((await put(scan.session_id, 1, 1, true, data)).status).toBe(200);
+    expect((await pull(scan)).items[0]!.ciphertext).toBe(data);
+    expect((await put(scan.session_id, 2, 1, true, "A".repeat(128 * KB))).status).toBe(413);
+
+    const quiz = await createSession();
+    expect((await put(quiz.session_id, 1, 1, true, data)).status).toBe(413);
+  });
+
+  it("only takes finished sheets", async () => {
+    const scan = await createScan();
+    expect((await put(scan.session_id, 1, 1, false)).status).toBe(400);
+    expect(rows("attempts")).toBe(0);
+  });
+
+  it("delivers each queued sheet once, however often the phone resends it after being offline", async () => {
+    const scan = await createScan();
+    for (const n of [1, 2, 3]) await put(scan.session_id, n, 1, true);
+    now += 5 * 60_000;
+    for (const n of [1, 2, 3, 4]) expect((await put(scan.session_id, n, 1, true)).status).toBe(200);
+    expect((await pull(scan)).items.map((i) => i.attempt_id)).toEqual([1, 2, 3, 4].map(attempt));
+    const ack = await call("POST", `/sessions/${scan.session_id}/ack`, { attempt_ids: [{ attempt_id: attempt(1), seq: 1 }] }, scan.teacher_token);
+    expect(await ack.json()).toEqual({ deleted: 1 });
+    await put(scan.session_id, 1, 1, true);
+    expect((await pull(scan)).items.map((i) => i.attempt_id)).toEqual([2, 3, 4].map(attempt));
+  });
+
+  it("upgrades a database written before session kinds, keeping its sessions as quizzes", async () => {
+    const old = await createSession();
+    await relay.close();
+    const db = new DatabaseSync(join(dir, "relay.sqlite"));
+    db.exec("ALTER TABLE sessions DROP COLUMN kind");
+    db.close();
+    await start();
+    expect((await put(old.session_id, 1, 1, false)).status).toBe(200);
+    expect(await (await call("GET", `/sessions/${old.session_id}`)).json()).not.toHaveProperty("kind");
+    expect((await createScan()).session_id).toBeTruthy();
   });
 });
