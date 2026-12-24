@@ -10,10 +10,15 @@ current() { tail -n 1 "$releases" 2>/dev/null || true; }
 previous() { tail -n 2 "$releases" 2>/dev/null | head -n 1; }
 up() { RELAY_TAG="$1" docker compose up -d --no-build --wait --wait-timeout "${WAIT_SECONDS:-60}"; }
 
+# Versions from before the web image existed cannot be started by this script.
+web_missing() { ! docker image inspect "vietexam-web:$1" >/dev/null 2>&1; }
+by_hand() { echo "No web image for $1. Go back by hand: git checkout $1 && deploy/deploy.sh" >&2; }
+
 if [ "${1:-}" = rollback ]; then
   [ "$(wc -l < "$releases" 2>/dev/null || echo 0)" -ge 2 ] || { echo "No earlier version to roll back to." >&2; exit 1; }
   target=$(previous)
-  docker image inspect "vietexam-relay:$target" "vietexam-web:$target" >/dev/null
+  if web_missing "$target"; then by_hand "$target"; exit 1; fi
+  docker image inspect "vietexam-relay:$target" >/dev/null
   up "$target"
   sed '$d' "$releases" > "$releases.tmp" && mv "$releases.tmp" "$releases"
   echo "Rolled back to $target."
@@ -33,7 +38,11 @@ if up "$tag"; then
 else
   echo "Version $tag did not become healthy." >&2
   if [ -n "$old" ]; then
-    up "$old" && echo "Restored $old." >&2
+    if web_missing "$old"; then
+      by_hand "$old"
+    else
+      up "$old" && echo "Restored $old." >&2
+    fi
   fi
   exit 1
 fi

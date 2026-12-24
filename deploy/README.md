@@ -35,6 +35,7 @@ Relay không có secret cấu hình sẵn: token giáo viên được sinh khi t
 - Ảnh cũ nằm trên máy chủ. Đừng `docker image prune -a`, nếu không sẽ mất đường quay lại.
 - Dữ liệu trong volume `relay-data` được giữ nguyên khi đổi bản. Nếu một bản sau này đổi cấu trúc bảng, phải xét riêng.
 - `rollback` đổi cả ảnh relay và ảnh web (gồm `Caddyfile`), không đổi `compose.yaml`; muốn đổi tệp này thì checkout commit cũ rồi chạy `deploy.sh`.
+- Lần nâng cấp đầu tiên từ bản chưa có ảnh web không có rollback hay tự khôi phục: `git checkout <commit cũ> && deploy/deploy.sh` (`deploy.sh` in sẵn lệnh này). Dữ liệu relay nằm trong volume nên được giữ.
 
 ## Log và dữ liệu
 
