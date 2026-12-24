@@ -557,13 +557,16 @@ export function LiveView(props: LiveViewProps) {
         }
       }
 
-      // 2. Xóa toàn bộ attempts cục bộ, ảnh phiếu + danh sách lớp (mọi kho); chỉ xóa record sessions nếu relay đã xác nhận (hoặc hết hạn).
+      // 2. Hủy mọi lượt đọc/lưu OMR đang chạy và xóa ảnh phiếu + danh sách lớp trước, rồi xóa attempts/sessions.
+      if (props.onClassDataCleared) {
+        await props.onClassDataCleared();
+      } else {
+        await clearAllOmrClassData();
+      }
       await clearAllAttempts();
-      await clearAllOmrClassData();
       for (const id of deletedIds) {
         await deleteLiveSessionRecord(id);
       }
-      await props.onClassDataCleared?.();
 
       // 3. Xóa trạng thái trong bộ nhớ nhất quán (không đụng kho câu hỏi hay đề đã lưu).
       setPulled([]);
