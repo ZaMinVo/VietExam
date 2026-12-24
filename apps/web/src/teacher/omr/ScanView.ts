@@ -31,6 +31,8 @@ export interface ScannedItem {
   manualConfirmed?: boolean;
   /** Phiếu được quét sau khi có đề mới trùng mã đề; chờ giáo viên xác nhận đề đang chấm cho cả đợt. */
   awaitingExamConfirm?: boolean;
+  /** Phiếu đã bị hủy xác nhận do đổi đề; không bao giờ được tự duyệt lại — chỉ giáo viên bấm xác nhận. */
+  needsManualReconfirm?: boolean;
   errorCode: ReadErrorCode | null;
   errorMessage: string | null;
 }
@@ -98,6 +100,21 @@ const LEGACY_CURRENT_EXAM_ID = "__current__";
 function normalizeStoredExamId(examId: string | undefined): string | undefined {
   if (!examId || examId === LEGACY_CURRENT_EXAM_ID) return undefined;
   return examId;
+}
+
+/**
+ * Điều kiện duy nhất cho phép tự xác nhận lại một phiếu khi chọn/xác nhận đề.
+ * - Phiếu lỗi, thiếu dữ liệu ảnh, phiếu cũ "__current__", hoặc phiếu đã bị hủy xác nhận do đổi đề
+ *   (needsManualReconfirm) KHÔNG BAO GIỜ được tự duyệt.
+ * - Chỉ tự duyệt phiếu đang chờ xác nhận đề cả đợt (awaitingExamConfirm) hoặc phiếu quét khi chưa
+ *   gắn đề và chưa từng được xác nhận.
+ */
+function canAutoSettleForExam(item: ScannedItem): boolean {
+  if (item.errorCode || item.sheet === null) return false;
+  if (item.examId === LEGACY_CURRENT_EXAM_ID) return false;
+  if (item.needsManualReconfirm) return false;
+  if (item.awaitingExamConfirm) return true;
+  return item.confirmed === null && !item.manualConfirmed && !item.examId;
 }
 
 function formatExamTime(iso: string): string {
@@ -403,7 +420,15 @@ export function ScanView(props: ScanViewProps) {
         (sbdNorm.length === 0 || !normalizedRosterSet.has(sbdNorm));
 
       let status: ScanItemStatus;
-      if (item.awaitingExamConfirm || legacyExam || boundExamDeleted || variantAmbiguous || !variantKnown || examMismatch) {
+      if (
+        item.needsManualReconfirm ||
+        item.awaitingExamConfirm ||
+        legacyExam ||
+        boundExamDeleted ||
+        variantAmbiguous ||
+        !variantKnown ||
+        examMismatch
+      ) {
         status = "needs_review";
       } else if (item.manualConfirmed && item.confirmed) {
         status = "confirmed";
@@ -626,6 +651,7 @@ export function ScanView(props: ScanViewProps) {
                 examId: entry?.examId ?? (effectiveExamId || undefined),
                 manualConfirmed: true,
                 awaitingExamConfirm: false,
+                needsManualReconfirm: false,
               }
             : item,
         ),
@@ -673,17 +699,11 @@ export function ScanView(props: ScanViewProps) {
         examsWithKey,
       );
       return list.map((item) => {
-        const isWaitingBatch = Boolean(item.awaitingExamConfirm);
-        const isUnboundPending =
-          !item.errorCode &&
-          item.sheet !== null &&
-          item.confirmed === null &&
-          !item.manualConfirmed &&
-          !item.examId;
-        if (!isWaitingBatch && !isUnboundPending) return item;
-        if (!item.sheet) return { ...item, awaitingExamConfirm: false };
-        const hasReviewAnswers = item.sheet.answers.some(answerNeedsReview);
-        const rawSettled = hasReviewAnswers ? null : (confirmedFromScan(item.sheet) ?? null);
+        if (!canAutoSettleForExam(item)) {
+          return item.awaitingExamConfirm ? { ...item, awaitingExamConfirm: false } : item;
+        }
+        const hasReviewAnswers = item.sheet!.answers.some(answerNeedsReview);
+        const rawSettled = hasReviewAnswers ? null : (confirmedFromScan(item.sheet!) ?? null);
         const code = rawSettled?.variantCode.trim() ?? "";
         const variantEntry = code && !targetAmbiguous.has(code) ? targetVariantMap.get(code) : undefined;
         const variantKnown = Boolean(variantEntry);
@@ -709,19 +729,18 @@ export function ScanView(props: ScanViewProps) {
     (nextExamId: string) => {
       if (nextExamId === effectiveExamId) return;
       const hasConfirmedFromOtherExam = items.some(
-        (item) => item.confirmed !== null && item.examId !== nextExamId,
+        (item) =>
+          item.confirmed !== null &&
+          !item.needsManualReconfirm &&
+          item.examId !== LEGACY_CURRENT_EXAM_ID &&
+          item.examId !== nextExamId,
       );
       if (hasConfirmedFromOtherExam) {
         setPendingExamSwitch(nextExamId);
         return;
       }
       onSelectedExamIdChange(nextExamId);
-      const hasWaiting = items.some(
-        (item) =>
-          item.awaitingExamConfirm ||
-          (!item.errorCode && item.sheet !== null && item.confirmed === null && !item.manualConfirmed && !item.examId),
-      );
-      if (hasWaiting && nextExamId) {
+      if (nextExamId && items.some(canAutoSettleForExam)) {
         onItemsChange(props.bankId, (prev) => settleWaitingItemsForExam(prev, nextExamId));
       }
     },
@@ -740,16 +759,23 @@ export function ScanView(props: ScanViewProps) {
     onSelectedExamIdChange(nextExamId);
     onItemsChange(props.bankId, (prev) => {
       const cleared = prev.map((item) => {
-        if (!item.confirmed || item.examId === nextExamId) {
+        if (
+          !item.confirmed ||
+          item.needsManualReconfirm ||
+          item.examId === LEGACY_CURRENT_EXAM_ID ||
+          item.examId === nextExamId
+        ) {
           return item;
         }
         return {
           ...item,
           status: "needs_review" as ScanItemStatus,
-          confirmed: null,
+          // Giữ item.confirmed để không mất phần sửa tay (SBD, câu trả lời) khi đổi đề;
+          // đánh dấu needsManualReconfirm để không bao giờ tự duyệt lại.
           examId: undefined,
           manualConfirmed: false,
           awaitingExamConfirm: false,
+          needsManualReconfirm: true,
         };
       });
       return settleWaitingItemsForExam(cleared, nextExamId);
@@ -1260,7 +1286,7 @@ export function ScanView(props: ScanViewProps) {
                 type: "warning",
                 showIcon: true,
                 title: `Có đề mới cùng mã ${newerOverlappingExam.overlapCodes.join(", ")}: ${newerOverlappingExam.newer.title} — đang chấm theo ${newerOverlappingExam.selected.title}.`,
-                action: items.some((i) => i.awaitingExamConfirm)
+                action: items.some((i) => i.awaitingExamConfirm && canAutoSettleForExam(i))
                   ? h(
                       Button,
                       {
@@ -1352,7 +1378,9 @@ export function ScanView(props: ScanViewProps) {
                               ? "Chặn chấm — cần xác nhận SBD/mã đề"
                               : item.awaitingExamConfirm
                                 ? "Chờ xác nhận đề đang chấm"
-                                : meta.legacyExam
+                                : item.needsManualReconfirm
+                                  ? "Đề đã đổi — cần xác nhận lại"
+                                  : meta.legacyExam
                                   ? "Phiếu cũ chưa gắn đề — cần chọn đề & xác nhận lại"
                                   : meta.boundExamDeleted
                                     ? "Đề đã bị xóa — cần chọn đề khác & xác nhận lại"
