@@ -435,6 +435,35 @@ export async function saveOmrRoster(rosterText: string, bankId: string = DEFAULT
   await db.put("meta", { key: `${bankId}/omrRoster`, value: rosterText });
 }
 
+export async function countAllOmrClassData(): Promise<{ scanCount: number; rosterBankCount: number }> {
+  const db = await getDb();
+  const entries = await db.getAll("meta");
+  let scanCount = 0;
+  let rosterBankCount = 0;
+  for (const entry of entries) {
+    if (entry.key.endsWith("/omrScans") && Array.isArray(entry.value)) {
+      scanCount += entry.value.length;
+    } else if (entry.key.endsWith("/omrRoster") && typeof entry.value === "string" && entry.value.trim().length > 0) {
+      rosterBankCount += 1;
+    }
+  }
+  return { scanCount, rosterBankCount };
+}
+
+/** Xóa toàn bộ ảnh phiếu (omrScans) và danh sách lớp (omrRoster) ở mọi kho; không đụng câu hỏi hay đề đã lưu. */
+export async function clearAllOmrClassData(): Promise<void> {
+  const db = await getDb();
+  const tx = db.transaction("meta", "readwrite");
+  const keys = await tx.store.getAllKeys();
+  for (const key of keys) {
+    const keyStr = String(key);
+    if (keyStr.endsWith("/omrScans") || keyStr.endsWith("/omrRoster")) {
+      await tx.store.delete(key);
+    }
+  }
+  await tx.done;
+}
+
 export async function loadOmrRoster(bankId: string = DEFAULT_BANK_ID): Promise<string> {
   const db = await getDb();
   const value = (await db.get("meta", `${bankId}/omrRoster`))?.value;

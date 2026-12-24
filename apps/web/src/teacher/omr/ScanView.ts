@@ -42,7 +42,12 @@ export interface ScanViewProps {
   questions: Question[];
   exams: StoredExam[];
   items: ScannedItem[];
-  onItemsChange: (bankId: string, updater: ScannedItem[] | ((prev: ScannedItem[]) => ScannedItem[])) => boolean;
+  onItemsChange: (
+    bankId: string,
+    updater: ScannedItem[] | ((prev: ScannedItem[]) => ScannedItem[]),
+    expectedEpoch?: number,
+  ) => boolean;
+  getOmrEpoch?: () => number;
   isBankDeleted?: (bankId: string) => boolean;
   rosterText: string;
   onRosterTextChange: (text: string) => void;
@@ -464,9 +469,11 @@ export function ScanView(props: ScanViewProps) {
       source: "file" | "camera",
       image: { width: number; height: number; data: Uint8ClampedArray | Uint8Array },
       thumbnailUrl: string,
+      jobEpoch?: number,
     ) => {
       const output = await readSheetInWorker(image);
       if (props.isBankDeleted?.(targetBankId)) return;
+      if (jobEpoch !== undefined && props.getOmrEpoch && props.getOmrEpoch() !== jobEpoch) return;
       const id = nextScanId();
       const scannedAt = new Date().toISOString();
       if (!output.result.ok) {
@@ -483,7 +490,7 @@ export function ScanView(props: ScanViewProps) {
           errorCode: output.result.error.code,
           errorMessage: output.result.error.message,
         };
-        onItemsChange(targetBankId, (prev) => [entry, ...prev]);
+        onItemsChange(targetBankId, (prev) => [entry, ...prev], jobEpoch);
         return;
       }
       const sheet = output.result.sheet;
@@ -514,7 +521,7 @@ export function ScanView(props: ScanViewProps) {
         errorCode: null,
         errorMessage: null,
       };
-      onItemsChange(targetBankId, (prev) => [entry, ...prev]);
+      onItemsChange(targetBankId, (prev) => [entry, ...prev], jobEpoch);
     },
     [onItemsChange, props, savedVariantMap, ambiguousVariantSet, normalizedRosterSet, newerOverlappingExam],
   );
@@ -523,34 +530,42 @@ export function ScanView(props: ScanViewProps) {
     async (fileList: FileList | null) => {
       if (!fileList || fileList.length === 0) return;
       const jobBankId = props.bankId;
+      const jobEpoch = props.getOmrEpoch?.();
+      const isStale = () =>
+        Boolean(props.isBankDeleted?.(jobBankId)) ||
+        (jobEpoch !== undefined && props.getOmrEpoch !== undefined && props.getOmrEpoch() !== jobEpoch);
       setNotice(null);
       setScanning(true);
       try {
         for (const file of Array.from(fileList)) {
-          if (props.isBankDeleted?.(jobBankId)) break;
+          if (isStale()) break;
           try {
             const decoded = await decodeFileToSheetImage(file);
-            if (props.isBankDeleted?.(jobBankId)) break;
-            await appendReadResult(jobBankId, file.name, "file", decoded.image, decoded.thumbnailUrl);
+            if (isStale()) break;
+            await appendReadResult(jobBankId, file.name, "file", decoded.image, decoded.thumbnailUrl, jobEpoch);
           } catch (err) {
-            if (props.isBankDeleted?.(jobBankId)) break;
+            if (isStale()) break;
             const id = nextScanId();
-            const ok = onItemsChange(jobBankId, (prev) => [
-              {
-                id,
-                fileName: file.name,
-                source: "file",
-                scannedAt: new Date().toISOString(),
-                status: "error",
-                elapsedMs: 0,
-                thumbnailUrl: "",
-                sheet: null,
-                confirmed: null,
-                errorCode: "BAD_IMAGE",
-                errorMessage: err instanceof Error ? err.message : "Không đọc được tệp ảnh này.",
-              },
-              ...prev,
-            ]);
+            const ok = onItemsChange(
+              jobBankId,
+              (prev) => [
+                {
+                  id,
+                  fileName: file.name,
+                  source: "file",
+                  scannedAt: new Date().toISOString(),
+                  status: "error",
+                  elapsedMs: 0,
+                  thumbnailUrl: "",
+                  sheet: null,
+                  confirmed: null,
+                  errorCode: "BAD_IMAGE",
+                  errorMessage: err instanceof Error ? err.message : "Không đọc được tệp ảnh này.",
+                },
+                ...prev,
+              ],
+              jobEpoch,
+            );
             if (!ok) break;
           }
         }
@@ -621,14 +636,15 @@ export function ScanView(props: ScanViewProps) {
     }
     setCameraBlankWarning(false);
     const jobBankId = props.bankId;
+    const jobEpoch = props.getOmrEpoch?.();
     setScanning(true);
     try {
       const label = `Camera ${new Date().toLocaleTimeString("vi-VN")}`;
-      await appendReadResult(jobBankId, label, "camera", frame.image, frame.thumbnailUrl);
+      await appendReadResult(jobBankId, label, "camera", frame.image, frame.thumbnailUrl, jobEpoch);
     } finally {
       setScanning(false);
     }
-  }, [appendReadResult, props.bankId]);
+  }, [appendReadResult, props]);
 
   const handleRemoveItem = useCallback(
     (id: string) => {

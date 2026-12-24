@@ -22,6 +22,8 @@ import {
   loadAllMedia,
   loadAllQuestions,
   loadDuplicateDecisions,
+  clearAllOmrClassData,
+  countAllOmrClassData,
   loadExams,
   loadLastImportMeta,
   loadLiveSessions,
@@ -122,6 +124,7 @@ export function TeacherApp() {
   const activeBankIdRef = useRef(activeBankId);
   const omrCacheRef = useRef<Map<string, ScannedItem[]>>(new Map());
   const omrQueueRef = useRef<Map<string, Promise<void>>>(new Map());
+  const omrEpochRef = useRef(0);
   const deletedBanksRef = useRef<Set<string>>(new Set());
   const [globalError, setGlobalError] = useState<string | null>(null);
 
@@ -130,6 +133,13 @@ export function TeacherApp() {
   }, [activeBankId]);
   const [oldSessionCount, setOldSessionCount] = useState(0);
   const [liveSessionCount, setLiveSessionCount] = useState(0);
+  const [omrClassCounts, setOmrClassCounts] = useState<{ scanCount: number; rosterBankCount: number }>({
+    scanCount: 0,
+    rosterBankCount: 0,
+  });
+  const [confirmClearOmrClass, setConfirmClearOmrClass] = useState(false);
+  const [omrClassNotice, setOmrClassNotice] = useState<string | null>(null);
+  const [omrClassError, setOmrClassError] = useState<string | null>(null);
   const [isOnline, setIsOnline] = useState<boolean>(() =>
     typeof navigator === "undefined" ? true : navigator.onLine,
   );
@@ -149,6 +159,7 @@ export function TeacherApp() {
   }, []);
 
   const loadBankData = useCallback(async (bankId: string) => {
+    const readEpoch = omrEpochRef.current;
     const [
       loadedQuestions,
       loadedWarnings,
@@ -170,17 +181,22 @@ export function TeacherApp() {
       loadOmrRoster(bankId),
       loadOmrExamId(bankId),
     ]);
+    const omrStillValid = readEpoch === omrEpochRef.current;
     // Đọc từ bộ nhớ đệm nếu có đợt quét nền đang ghi dở cho kho này.
-    const resolvedScans = omrCacheRef.current.get(bankId) ?? loadedOmrScans;
-    omrCacheRef.current.set(bankId, resolvedScans);
+    const resolvedScans = omrStillValid ? (omrCacheRef.current.get(bankId) ?? loadedOmrScans) : [];
+    if (omrStillValid) {
+      omrCacheRef.current.set(bankId, resolvedScans);
+    }
     if (activeBankIdRef.current !== bankId) return;
     setQuestions(loadedQuestions);
     setWarnings(loadedWarnings);
     setDuplicateDecisions(loadedDecisions);
     setLastImport(loadedMeta);
     setExams(loadedExams);
-    setOmrItems(resolvedScans);
-    setOmrRosterText(loadedOmrRoster);
+    if (omrStillValid) {
+      setOmrItems(resolvedScans);
+      setOmrRosterText(loadedOmrRoster);
+    }
     setOmrExamId(loadedOmrExamId);
     setMixResult(null);
     setPaperImport(null);
@@ -203,10 +219,11 @@ export function TeacherApp() {
     let cancelled = false;
     async function hydrate() {
       try {
-        const [loadedBanks, loadedMedia, loadedSessions] = await Promise.all([
+        const [loadedBanks, loadedMedia, loadedSessions, loadedOmrCounts] = await Promise.all([
           listBanks(),
           loadAllMedia(),
           loadLiveSessions(),
+          countAllOmrClassData(),
         ]);
         if (cancelled) return;
         const visibleBanks = loadedBanks.filter((b) => !b.archived);
@@ -214,6 +231,7 @@ export function TeacherApp() {
         setMedia(loadedMedia);
         setLiveSessionCount(loadedSessions.length);
         setOldSessionCount(findOldTeacherSessions(loadedSessions).length);
+        setOmrClassCounts(loadedOmrCounts);
 
         const resolvedBankId = visibleBanks.some((b) => b.id === activeBankId)
           ? activeBankId
@@ -322,11 +340,23 @@ export function TeacherApp() {
     }
   }, []);
 
+  const getOmrEpoch = useCallback(() => omrEpochRef.current, []);
+
   const handleOmrItemsChange = useCallback(
-    (targetBankId: string, updater: ScannedItem[] | ((prev: ScannedItem[]) => ScannedItem[])): boolean => {
+    (
+      targetBankId: string,
+      updater: ScannedItem[] | ((prev: ScannedItem[]) => ScannedItem[]),
+      expectedEpoch?: number,
+    ): boolean => {
       if (deletedBanksRef.current.has(targetBankId)) return false;
+      if (expectedEpoch !== undefined && expectedEpoch !== omrEpochRef.current) return false;
+      const writeEpoch = omrEpochRef.current;
       const current = omrCacheRef.current.get(targetBankId) ?? [];
       const next = typeof updater === "function" ? updater(current) : updater;
+      if (next.length > 0) {
+        setOmrClassNotice(null);
+        setOmrClassError(null);
+      }
       omrCacheRef.current.set(targetBankId, next);
       if (targetBankId === activeBankIdRef.current) {
         setOmrItems(next);
@@ -335,10 +365,16 @@ export function TeacherApp() {
       const queued = prevWrite
         .then(async () => {
           if (deletedBanksRef.current.has(targetBankId)) return;
+          if (writeEpoch !== omrEpochRef.current) return;
           const saved = await saveOmrScans(next, targetBankId);
+          if (writeEpoch !== omrEpochRef.current) return;
           if (!saved) {
             deletedBanksRef.current.add(targetBankId);
             omrCacheRef.current.delete(targetBankId);
+          }
+          const updatedCounts = await countAllOmrClassData();
+          if (writeEpoch === omrEpochRef.current) {
+            setOmrClassCounts(updatedCounts);
           }
         })
         .catch(() => {
@@ -354,11 +390,71 @@ export function TeacherApp() {
 
   const handleOmrRosterChange = useCallback(
     (text: string) => {
+      const writeEpoch = omrEpochRef.current;
+      if (text.trim().length > 0) {
+        setOmrClassNotice(null);
+        setOmrClassError(null);
+      }
       setOmrRosterText(text);
-      void saveOmrRoster(text, activeBankIdRef.current).catch(() => {});
+      void saveOmrRoster(text, activeBankIdRef.current)
+        .then(() => countAllOmrClassData())
+        .then((counts) => {
+          if (writeEpoch === omrEpochRef.current) {
+            setOmrClassCounts(counts);
+          }
+        })
+        .catch(() => {});
     },
     [],
   );
+
+  const handleClassDataCleared = useCallback(async () => {
+    // Tăng thế hệ ngay lập tức để mọi lượt đọc/lưu OMR bắt đầu trước đó bị hủy/bỏ kết quả.
+    const clearEpoch = ++omrEpochRef.current;
+    const pendingWrites = Array.from(omrQueueRef.current.values());
+    setConfirmClearOmrClass(false);
+    setOmrClassNotice(null);
+    setOmrClassError(null);
+    if (pendingWrites.length > 0) {
+      await Promise.allSettled(pendingWrites);
+    }
+    try {
+      await clearAllOmrClassData();
+    } catch (err) {
+      const bankId = activeBankIdRef.current;
+      const [dbItems, dbRoster, omr, sessions] = await Promise.all([
+        loadOmrScans<ScannedItem>(bankId).catch(() => omrCacheRef.current.get(bankId) ?? []),
+        loadOmrRoster(bankId).catch(() => ""),
+        countAllOmrClassData().catch(() => ({ scanCount: 0, rosterBankCount: 0 })),
+        loadLiveSessions().catch(() => []),
+      ]);
+      if (clearEpoch === omrEpochRef.current) {
+        omrCacheRef.current.set(bankId, dbItems);
+        setOmrItems(dbItems);
+        setOmrRosterText(dbRoster);
+        setOmrClassCounts(omr);
+        setLiveSessionCount(sessions.length);
+        setOldSessionCount(findOldTeacherSessions(sessions).length);
+        setOmrClassNotice(null);
+        setOmrClassError(
+          err instanceof Error
+            ? `Không thể xóa dữ liệu lớp trên máy: ${err.message}`
+            : "Không thể xóa dữ liệu lớp trên máy.",
+        );
+      }
+      throw err;
+    }
+    if (clearEpoch !== omrEpochRef.current) return;
+    omrCacheRef.current.clear();
+    setOmrItems([]);
+    setOmrRosterText("");
+    setPaperImport(null);
+    const [sessions, omr] = await Promise.all([loadLiveSessions(), countAllOmrClassData()]);
+    if (clearEpoch !== omrEpochRef.current) return;
+    setLiveSessionCount(sessions.length);
+    setOldSessionCount(findOldTeacherSessions(sessions).length);
+    setOmrClassCounts(omr);
+  }, []);
 
   const handleOmrExamIdChange = useCallback(
     (examId: string) => {
@@ -998,6 +1094,9 @@ export function TeacherApp() {
               questions,
               mixResult,
               onGoToImport: () => handleSelectTab("import"),
+              omrScanCount: omrClassCounts.scanCount,
+              omrRosterBankCount: omrClassCounts.rosterBankCount,
+              onClassDataCleared: handleClassDataCleared,
             })
           : null,
         activeTab === "scan"
@@ -1010,6 +1109,7 @@ export function TeacherApp() {
                 exams,
                 items: omrItems,
                 onItemsChange: handleOmrItemsChange,
+                getOmrEpoch,
                 isBankDeleted: isOmrBankDeleted,
                 rosterText: omrRosterText,
                 onRosterTextChange: handleOmrRosterChange,
@@ -1033,6 +1133,140 @@ export function TeacherApp() {
               onPaperImportChange: setPaperImport,
               onGoToImport: () => handleSelectTab("import"),
             })
+          : null,
+        (activeTab === "scan" || activeTab === "report") && omrClassError
+          ? h(
+              "div",
+              {
+                className: "banner banner-error",
+                role: "alert",
+                "data-testid": "class-data-error",
+                style: { marginTop: "16px", marginBottom: 0 },
+              },
+              h("span", null, omrClassError),
+              h(
+                "button",
+                {
+                  type: "button",
+                  className: "btn btn-sm",
+                  "aria-label": "Đóng thông báo lỗi",
+                  onClick: () => setOmrClassError(null),
+                },
+                "×",
+              ),
+            )
+          : null,
+        (activeTab === "scan" || activeTab === "report") && omrClassNotice
+          ? h(
+              "div",
+              {
+                className: "banner banner-success",
+                role: "status",
+                "aria-live": "polite",
+                "data-testid": "class-data-notice",
+                style: { marginTop: "16px", marginBottom: 0 },
+              },
+              h("span", null, omrClassNotice),
+              h(
+                "button",
+                {
+                  type: "button",
+                  className: "btn btn-sm",
+                  "aria-label": "Đóng thông báo",
+                  onClick: () => setOmrClassNotice(null),
+                },
+                "×",
+              ),
+            )
+          : null,
+        (activeTab === "scan" || activeTab === "report") &&
+        (omrClassCounts.scanCount > 0 ||
+          omrClassCounts.rosterBankCount > 0 ||
+          Boolean(paperImport && paperImport.events.length > 0))
+          ? h(
+              "div",
+              { className: "card", "data-testid": "class-data-card", style: { marginTop: "16px" } },
+              h(
+                "div",
+                { className: "filter-bar" },
+                h(
+                  "div",
+                  null,
+                  h("strong", null, "Dữ liệu lớp trên máy"),
+                  h(
+                    "p",
+                    { className: "page-desc", style: { margin: "2px 0 0" } },
+                    `Đang lưu ${omrClassCounts.scanCount} ảnh phiếu và ${omrClassCounts.rosterBankCount} danh sách lớp (mọi kho). Không đụng kho câu hỏi hay đề đã lưu.`,
+                  ),
+                ),
+                !confirmClearOmrClass
+                  ? h(
+                      "button",
+                      {
+                        type: "button",
+                        className: "btn btn-danger",
+                        onClick: () => setConfirmClearOmrClass(true),
+                      },
+                      "Xóa dữ liệu lớp",
+                    )
+                  : null,
+              ),
+              confirmClearOmrClass
+                ? h(
+                    "div",
+                    {
+                      className: "banner banner-error",
+                      role: "alertdialog",
+                      "aria-labelledby": "clear-omr-class-title",
+                      "data-testid": "clear-class-dialog",
+                      style: { marginTop: "12px", marginBottom: 0, flexDirection: "column", alignItems: "flex-start" },
+                    },
+                    h("strong", { id: "clear-omr-class-title" }, "Xác nhận xóa dữ liệu lớp"),
+                    h(
+                      "p",
+                      { style: { margin: "4px 0" } },
+                      `Sẽ xóa ${omrClassCounts.scanCount} ảnh phiếu, ${omrClassCounts.rosterBankCount} danh sách lớp ở mọi kho và bảng bài giấy trong Báo cáo. Kho câu hỏi và đề đã lưu sẽ được giữ nguyên.`,
+                    ),
+                    liveSessionCount > 0
+                      ? h(
+                          "p",
+                          { style: { margin: "4px 0" } },
+                          `Hiện còn ${liveSessionCount} phiên thi trực tiếp — để xóa cả phiên trên relay, vui lòng mở mục Trực tiếp.`,
+                        )
+                      : null,
+                    h(
+                      "div",
+                      { className: "btn-row", style: { marginTop: "8px" } },
+                      h(
+                        "button",
+                        {
+                          type: "button",
+                          className: "btn btn-danger btn-sm",
+                          onClick: () => {
+                          void handleClassDataCleared()
+                            .then(() => {
+                              setOmrClassNotice("Đã xóa ảnh phiếu, danh sách lớp ở mọi kho và bảng bài giấy.");
+                            })
+                            .catch(() => {
+                              // Lỗi đã được hiển thị qua banner class-data-error và đồng bộ lại từ IndexedDB.
+                            });
+                        },
+                        },
+                        "Xác nhận xóa dữ liệu lớp",
+                      ),
+                      h(
+                        "button",
+                        {
+                          type: "button",
+                          className: "btn btn-sm",
+                          onClick: () => setConfirmClearOmrClass(false),
+                        },
+                        "Hủy",
+                      ),
+                    ),
+                  )
+                : null,
+            )
           : null,
       ),
 
