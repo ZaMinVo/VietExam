@@ -729,6 +729,8 @@ test("ADR 0008 (1): trộn A, trộn B → tải lại → chọn A → gửi đ
 
   const p1 = await renderSheetSvgToPng(page, svgMarkup, bubbleCoords(10, "000101", "101", keyA));
   await page.getByTestId("omr-file-input").setInputFiles({ name: "a-1.png", mimeType: "image/png", buffer: p1 });
+  await expect(page.locator("li", { hasText: "a-1.png" }).getByText(/Chờ xác nhận đề/i)).toBeVisible();
+  await page.getByTestId("omr-confirm-exam-batch-btn").click();
   await expect(page.locator("li", { hasText: "a-1.png" }).getByText("Đã xác nhận")).toBeVisible();
 
   await page.getByTestId("omr-send-to-report-btn").click();
@@ -740,6 +742,8 @@ test("ADR 0008 (1): trộn A, trộn B → tải lại → chọn A → gửi đ
   await page.getByRole("button", { name: "Chấm phiếu" }).click();
   const p2 = await renderSheetSvgToPng(page, svgMarkup, bubbleCoords(10, "000102", "101", halfWrongA));
   await page.getByTestId("omr-file-input").setInputFiles({ name: "a-2.png", mimeType: "image/png", buffer: p2 });
+  await expect(page.locator("li", { hasText: "a-2.png" }).getByText(/Chờ xác nhận đề/i)).toBeVisible();
+  await page.getByTestId("omr-confirm-exam-batch-btn").click();
   await expect(page.locator("li", { hasText: "a-2.png" }).getByText("Đã xác nhận")).toBeVisible();
 
   await page.getByTestId("omr-send-to-report-btn").click();
@@ -968,6 +972,8 @@ test("ADR 0008 (6): bảng bài giấy chỉ thuộc một đề — gửi đợ
 
   const pA = await renderSheetSvgToPng(page, svgMarkup, bubbleCoords(10, "000601", "101", examA.key));
   await page.getByTestId("omr-file-input").setInputFiles({ name: "deA.png", mimeType: "image/png", buffer: pA });
+  await expect(page.locator("li", { hasText: "deA.png" }).getByText(/Chờ xác nhận đề/i)).toBeVisible();
+  await page.getByTestId("omr-confirm-exam-batch-btn").click();
   await expect(page.locator("li", { hasText: "deA.png" }).getByText("Đã xác nhận")).toBeVisible();
   await page.getByTestId("omr-send-to-report-btn").click();
   await expect(page.getByTestId("report-attempts-table")).toBeVisible();
