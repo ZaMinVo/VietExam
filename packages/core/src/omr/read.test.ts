@@ -267,7 +267,9 @@ describe("readSheet never passes these silently", PHOTO_TESTS, () => {
         expectNoSilentError(sheet, marks);
       }
     }
-  });
+    // Nine photos, three of them 3024x4032: about 9 s on CI, 19 s under load here; CI runners have
+    // run CPU-bound tests 7x slower than usual.
+  }, 60_000);
 
   it.each([
     ["of the same size", 0.9, 0.9],
@@ -320,7 +322,9 @@ describe("readSheet on random sheets", () => {
   }, 120_000);
 });
 
-describe("readSheet errors", () => {
+// The corner case draws a photo and tries every candidate frame: about 1.2 s alone, 10-15 s measured
+// on a machine with four busy processes per core.
+describe("readSheet errors", PHOTO_TESTS, () => {
   const notFound = { ok: false, error: { code: "MARKERS_NOT_FOUND", message: expect.stringContaining("4 ô vuông đen") } };
 
   it("asks for all four corners when one is out of sight", () => {
