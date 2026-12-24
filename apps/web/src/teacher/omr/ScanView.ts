@@ -11,7 +11,7 @@ import {
   normalizeStudentCode,
   readSheetInWorker,
 } from "./omrClient";
-import { ScanReviewModal } from "./ScanReviewModal";
+import { answerNeedsReview, ScanReviewModal } from "./ScanReviewModal";
 import { SheetPrintModal } from "./SheetPrintModal";
 
 export interface ScanViewProps {
@@ -67,7 +67,7 @@ function parseExpectedSbds(text: string): string[] {
 }
 
 function countUncertainAnswers(sheet: ScannedSheet): number {
-  return sheet.answers.filter((a) => a.uncertain).length;
+  return sheet.answers.filter(answerNeedsReview).length;
 }
 
 let nextItemId = 1;
@@ -154,7 +154,8 @@ export function ScanView(props: ScanViewProps) {
         return;
       }
       const sheet = output.result.sheet;
-      const settled = confirmedFromScan(sheet) ?? null;
+      const hasReviewAnswers = sheet.answers.some(answerNeedsReview);
+      const settled = hasReviewAnswers ? null : (confirmedFromScan(sheet) ?? null);
       const entry: ScannedItem = {
         id,
         fileName,

@@ -26,6 +26,11 @@ const REASON_LABELS: Record<DoubtReason, string> = {
 
 const DIGITS = /^\d{1,64}$/;
 
+/** Câu cần giáo viên xem lại: bộ đọc báo không chắc HOẶC câu bỏ trống (tránh đọc sai im lặng). */
+export function answerNeedsReview(ans: ScannedSheet["answers"][number]): boolean {
+  return ans.uncertain || ans.selected === null;
+}
+
 export function ScanReviewModal(props: ScanReviewModalProps) {
   const { sheet, initialConfirmed } = props;
   const [studentCode, setStudentCode] = useState("");
@@ -45,15 +50,23 @@ export function ScanReviewModal(props: ScanReviewModalProps) {
     setStudentCode(sheet.studentCode.value ?? "");
     setVariantCode(sheet.variantCode.value ?? "");
     setAnswers(sheet.answers.map((a) => a.selected));
-    setSettled(sheet.answers.map((a) => !a.uncertain));
+    setSettled(sheet.answers.map((a) => !answerNeedsReview(a)));
   }, [props.open, sheet, initialConfirmed]);
 
   const uncertainIndexes = useMemo(() => {
     if (!sheet) return [];
     return sheet.answers
-      .map((a, idx) => (a.uncertain ? idx : -1))
+      .map((a, idx) => (answerNeedsReview(a) ? idx : -1))
       .filter((idx) => idx >= 0);
   }, [sheet]);
+
+  const unsettledBlankIndexes = useMemo(
+    () =>
+      uncertainIndexes.filter(
+        (idx) => answers[idx] === null && !(settled[idx] ?? false),
+      ),
+    [uncertainIndexes, answers, settled],
+  );
 
   const unresolvedCount = useMemo(
     () => settled.filter((ok) => !ok).length,
@@ -86,6 +99,17 @@ export function ScanReviewModal(props: ScanReviewModalProps) {
     setSettled((prev) => {
       const next = [...prev];
       next[idx] = true;
+      return next;
+    });
+  };
+
+  const confirmAllBlanks = () => {
+    if (unsettledBlankIndexes.length === 0) return;
+    setSettled((prev) => {
+      const next = [...prev];
+      for (const idx of unsettledBlankIndexes) {
+        next[idx] = true;
+      }
       return next;
     });
   };
@@ -217,12 +241,32 @@ export function ScanReviewModal(props: ScanReviewModalProps) {
             ? h(
                 "section",
                 { className: "ve-omr-uncertain-section", "aria-label": "Các câu cần xác nhận" },
-                h("h3", { className: "ve-omr-subtitle" }, `Câu cần xác nhận (${uncertainIndexes.length})`),
+                h(
+                  "div",
+                  { style: { display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 8, marginBottom: 8 } },
+                  h("h3", { className: "ve-omr-subtitle", style: { margin: 0 } }, `Câu cần xác nhận (${uncertainIndexes.length})`),
+                  unsettledBlankIndexes.length > 0
+                    ? h(
+                        Button,
+                        {
+                          size: "small",
+                          "data-testid": "omr-confirm-all-blanks",
+                          onClick: confirmAllBlanks,
+                          style: { minHeight: 44 },
+                        },
+                        `Xác nhận tất cả câu trống (${unsettledBlankIndexes.length})`,
+                      )
+                    : null,
+                ),
                 uncertainIndexes.map((idx) => {
                   const ans = sheet.answers[idx]!;
                   const picked = answers[idx] ?? null;
                   const isSettled = settled[idx] ?? false;
-                  const reasonText = ans.reason ? REASON_LABELS[ans.reason] : "Không chắc";
+                  const reasonText = ans.reason
+                    ? REASON_LABELS[ans.reason]
+                    : ans.selected === null
+                      ? "Bỏ trống — cần xác nhận"
+                      : "Không chắc";
                   return h(
                     "div",
                     {

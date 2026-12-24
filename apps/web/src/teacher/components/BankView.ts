@@ -105,7 +105,7 @@ export function BankView(props: BankViewProps) {
                         void props.onClearBank();
                       },
                     },
-                    "Xác nhận xóa hết",
+                    "Xác nhận xóa câu của kho này",
                   ),
                   h(
                     "button",

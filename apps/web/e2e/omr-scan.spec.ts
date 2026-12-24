@@ -201,3 +201,62 @@ test("OMR: in phiếu A4 → đọc phiếu trống/đã tô/nhầm 2 ô → xá
   await expect(page.getByTestId("no-timing-note")).toBeVisible();
   await expect(page.getByText(/Chấm phiếu \(2 phiếu\)/)).toBeAttached();
 });
+
+test("OMR: phiếu có câu bỏ trống không được tự xác nhận và không chuyển sang Báo cáo trước khi xác nhận", async ({ page }) => {
+  await page.goto("/");
+
+  // 1) Tải đề mẫu (10 câu hợp lệ)
+  await page.getByRole("button", { name: "Nhập dữ liệu mẫu" }).click();
+  await expect(page.getByText(/Đã nạp.*câu/)).toBeVisible();
+
+  // 2) Chuyển sang Cho thi → Chấm phiếu và lấy SVG thật
+  await page.getByRole("button", { name: /Cho thi:/ }).click();
+  await page.getByRole("button", { name: "Chấm phiếu" }).click();
+  await expect(page.getByTestId("scan-view")).toBeVisible();
+
+  await page.getByTestId("omr-open-print-btn").click();
+  const preview = page.getByTestId("omr-sheet-preview");
+  await expect(preview).toBeVisible();
+  const svgMarkup = await preview.innerHTML();
+  await page.getByRole("dialog").locator(".ant-modal-footer").getByRole("button", { name: "Đóng" }).click();
+  await expect(page.getByRole("dialog")).toBeHidden();
+
+  // 3) Render phiếu SBD 000201, Mã đề 101 bỏ trống câu 2 và câu 5
+  const answersWithBlanks = ["A", null, "C", "D", null, "A", "B", "C", "D", "A"];
+  const blankAnswersPng = await renderSheetSvgToPng(
+    page,
+    svgMarkup,
+    bubbleCoords(10, "000201", "101", answersWithBlanks),
+  );
+  await page.getByTestId("omr-file-input").setInputFiles({
+    name: "phieu-000201-bo-trong.png",
+    mimeType: "image/png",
+    buffer: blankAnswersPng,
+  });
+
+  const row = page.locator("li", { hasText: "phieu-000201-bo-trong.png" });
+  await expect(row).toBeVisible();
+  // Phải ở trạng thái Cần xác nhận (không tự duyệt!) và không cho chuyển sang Báo cáo
+  await expect(row.getByText(/Cần xác nhận 2 câu/)).toBeVisible();
+  const sendBtn = page.getByTestId("omr-send-to-report-btn");
+  await expect(sendBtn).toBeDisabled();
+
+  // 4) Mở modal xác nhận: 2 câu trống hiện rõ, nút "Xác nhận phiếu" bị khóa trước khi chủ động xác nhận
+  await row.getByRole("button", { name: "Xác nhận" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByTestId("omr-uncertain-q-2")).toBeVisible();
+  await expect(dialog.getByTestId("omr-uncertain-q-5")).toBeVisible();
+  await expect(dialog.getByRole("button", { name: /Còn 2 câu chưa xác nhận/ })).toBeDisabled();
+
+  // 5) Chủ động bấm "Xác nhận tất cả câu trống (2)" → mở khóa nút "Xác nhận phiếu"
+  await dialog.getByTestId("omr-confirm-all-blanks").click();
+  await dialog.getByRole("button", { name: "Xác nhận phiếu" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(row.getByText("Đã xác nhận")).toBeVisible();
+
+  // 6) Giờ mới chuyển được sang Báo cáo
+  await expect(sendBtn).toBeEnabled();
+  await expect(sendBtn).toContainText("Chuyển 1 phiếu sang Báo cáo");
+  await sendBtn.click();
+  await expect(page.getByTestId("no-timing-note")).toBeVisible();
+});

@@ -7,6 +7,13 @@ const BlueprintPanel = lazy(() =>
   import("../bank/BlueprintPanel").then((mod) => ({ default: mod.BlueprintPanel })),
 );
 
+/** Ma trận đã rút: chỉ còn đúng khi ở cùng kho và bộ câu đang chọn vẫn là bộ đã rút. */
+export interface MatrixDraw {
+  bankId: string;
+  ids: QuestionId[];
+  cells: BlueprintCell[];
+}
+
 export interface MixViewProps {
   bankId: string;
   questions: Question[];
@@ -14,6 +21,8 @@ export interface MixViewProps {
   config: MixConfig;
   result: MixResult | null;
   exams: StoredExam[];
+  draw: MatrixDraw | null;
+  onDrawChange: (next: MatrixDraw | null) => void;
   onResultChange: (next: MixResult | null) => void;
   onConfigChange: (next: MixConfig) => void;
   onSaveExam: (exam: StoredExam) => Promise<void>;
@@ -51,7 +60,6 @@ function findMissingMedia(variantQuestions: Question[], media: Record<string, Ui
 export function MixView(props: MixViewProps) {
   const [mixError, setMixError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [activeBlueprint, setActiveBlueprint] = useState<BlueprintCell[] | undefined>(undefined);
   const result = props.result;
 
   const byId = useMemo(() => {
@@ -62,6 +70,13 @@ export function MixView(props: MixViewProps) {
 
   const selectedSet = useMemo(() => new Set(props.config.question_ids), [props.config.question_ids]);
   const lockedSet = useMemo(() => new Set(props.config.locked_tail), [props.config.locked_tail]);
+  const { draw } = props;
+  const activeBlueprint =
+    draw && draw.bankId === props.bankId && draw.ids.length === selectedSet.size && draw.ids.every((id) => selectedSet.has(id))
+      ? draw.cells
+      : undefined;
+  const setDraw = (ids: QuestionId[], cells: BlueprintCell[] | undefined) =>
+    props.onDrawChange(cells ? { bankId: props.bankId, ids, cells } : null);
 
   const updateConfig = (patch: Partial<MixConfig>) => {
     props.onConfigChange({ ...props.config, ...patch });
@@ -72,8 +87,6 @@ export function MixView(props: MixViewProps) {
       ? props.config.question_ids.filter((item) => item !== id)
       : [...props.config.question_ids, id];
     const nextLocked = props.config.locked_tail.filter((item) => nextIds.includes(item));
-    // Chọn tay thì bộ câu không còn đúng ma trận đã rút.
-    setActiveBlueprint(undefined);
     updateConfig({ question_ids: nextIds, locked_tail: nextLocked });
   };
 
@@ -179,6 +192,23 @@ export function MixView(props: MixViewProps) {
     }
   };
 
+  const blueprintPanel = (onLoadExam: (exam: StoredExam) => void) =>
+    h(
+      Suspense,
+      { fallback: h("div", { className: "card" }, h("p", { className: "muted" }, "Đang tải ma trận đề…")) },
+      h(BlueprintPanel, {
+        questions: props.questions,
+        seed: props.config.seed,
+        exams: props.exams,
+        onApplyDraw: (ids, blueprint) => {
+          setDraw(ids, blueprint);
+          updateConfig({ question_ids: ids, locked_tail: [] });
+        },
+        onLoadExam,
+        onDeleteExam: props.onDeleteExam,
+      }),
+    );
+
   if (props.questions.length === 0) {
     return h(
       "section",
@@ -204,6 +234,10 @@ export function MixView(props: MixViewProps) {
           h("button", { type: "button", className: "btn btn-primary", onClick: props.onGoToImport }, "Đi tới Nhập tệp"),
         ),
       ),
+      notice ? h("div", { className: "banner banner-info", role: "status" }, h("span", null, notice)) : null,
+      props.exams.length > 0
+        ? blueprintPanel(() => setNotice("Kho đang trống, hãy nhập lại câu hỏi trước khi mở đề."))
+        : null,
     );
   }
 
@@ -238,29 +272,15 @@ export function MixView(props: MixViewProps) {
     mixError ? h("div", { className: "banner banner-error", role: "alert" }, h("span", null, mixError)) : null,
     notice ? h("div", { className: "banner banner-success", role: "status", "aria-live": "polite" }, h("span", null, notice)) : null,
 
-    h(
-      Suspense,
-      { fallback: h("div", { className: "card" }, h("p", { className: "muted" }, "Đang tải ma trận đề…")) },
-      h(BlueprintPanel, {
-        questions: props.questions,
-        seed: props.config.seed,
-        exams: props.exams,
-        onApplyDraw: (ids, blueprint) => {
-          setActiveBlueprint(blueprint);
-          updateConfig({ question_ids: ids, locked_tail: [] });
-        },
-        onLoadExam: (exam) => {
-          props.onConfigChange(exam.mix_config);
-          setActiveBlueprint(exam.blueprint);
-          props.onResultChange({
-            variants: exam.variants,
-            answerKey: exam.answer_key ?? { exam_id: exam.id, variants: {} },
-          });
-          setNotice(`Đã mở lại đề "${exam.title}".`);
-        },
-        onDeleteExam: props.onDeleteExam,
-      }),
-    ),
+    blueprintPanel((exam) => {
+      props.onConfigChange(exam.mix_config);
+      setDraw(exam.mix_config.question_ids, exam.blueprint);
+      props.onResultChange({
+        variants: exam.variants,
+        answerKey: exam.answer_key ?? { exam_id: exam.id, variants: {} },
+      });
+      setNotice(`Đã mở lại đề "${exam.title}".`);
+    }),
 
     h(
       "div",
@@ -336,10 +356,7 @@ export function MixView(props: MixViewProps) {
           {
             type: "button",
             className: "btn",
-            onClick: () => {
-              setActiveBlueprint(undefined);
-              updateConfig({ question_ids: props.questions.map((q) => q.id) });
-            },
+            onClick: () => updateConfig({ question_ids: props.questions.map((q) => q.id) }),
           },
           "Chọn tất cả câu",
         ),
@@ -348,10 +365,7 @@ export function MixView(props: MixViewProps) {
           {
             type: "button",
             className: "btn",
-            onClick: () => {
-              setActiveBlueprint(undefined);
-              updateConfig({ question_ids: [], locked_tail: [] });
-            },
+            onClick: () => updateConfig({ question_ids: [], locked_tail: [] }),
           },
           "Bỏ chọn tất cả",
         ),

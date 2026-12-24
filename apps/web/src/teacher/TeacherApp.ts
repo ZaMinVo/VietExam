@@ -57,7 +57,7 @@ const ScanView = lazy(() =>
 import { BankView } from "./components/BankView";
 import { DuplicatesView } from "./components/DuplicatesView";
 import { ImportView } from "./components/ImportView";
-import { MixView } from "./components/MixView";
+import { MixView, type MatrixDraw } from "./components/MixView";
 import { WarningsView } from "./components/WarningsView";
 import { LiveView } from "./live/LiveView";
 import { ReportView, type PaperImport } from "./report/ReportView";
@@ -107,6 +107,7 @@ export function TeacherApp() {
   const [mixResult, setMixResult] = useState<MixResult | null>(null);
   const [lastImport, setLastImport] = useState<LastImportMeta | null>(null);
   const [mixConfig, setMixConfig] = useState<MixConfig>(DEFAULT_MIX_CONFIG);
+  const [matrixDraw, setMatrixDraw] = useState<MatrixDraw | null>(null);
   const [paperImport, setPaperImport] = useState<PaperImport | null>(null);
   const [globalError, setGlobalError] = useState<string | null>(null);
   const [oldSessionCount, setOldSessionCount] = useState(0);
@@ -886,6 +887,10 @@ export function TeacherApp() {
           : null,
         activeTab === "mix"
           ? h(MixView, {
+              // Đổi kho thì bỏ hết trạng thái tạm của tab (số câu trong ma trận, thông báo).
+              key: activeBankId,
+              draw: matrixDraw,
+              onDrawChange: setMatrixDraw,
               bankId: activeBankId,
               questions,
               media,
