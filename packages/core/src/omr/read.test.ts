@@ -160,6 +160,30 @@ describe("readSheet on doubtful marks", PHOTO_TESTS, () => {
     expect(readSheet(image)).toMatchObject({ ok: false, error: { code: "SHEET_NOT_FLAT" } });
   });
 
+  /** A dark square on a light desk, beside the sheet and a little bigger than a corner marker. */
+  const onTheDesk = (image: ImageLike, x: number, y: number, side = 46): ImageLike => {
+    // The stand-in desk is grey 70; a light one keeps the patch a shape of its own.
+    for (let i = 0; i < image.data.length; i += 4) if (image.data[i] === 70) image.data.fill(170, i, i + 3);
+    for (let dy = 0; dy < side; dy++) {
+      for (let dx = 0; dx < side; dx++) image.data.set([5, 5, 5, 255], ((y + dy) * image.width + x + dx) * 4);
+    }
+    return image;
+  };
+  const DESK = { width: 1600, height: 1600 };
+
+  it("is not fooled into a bent sheet by a dark patch on the desk", () => {
+    const marks = filledSheet("desk-patch");
+    const sheet = readSheet(onTheDesk(photograph(marks, DESK), 1327, 1432));
+    if (!sheet.ok) throw new Error(sheet.error.code);
+    expectExact(sheet.sheet, marks);
+  });
+
+  it("still asks to flatten a hidden check mark when there is a patch on the desk", () => {
+    const shot = { ...DESK, cover: [{ x: 90, y: 142, width: 12, height: 12, gray: 235 }] };
+    const image = onTheDesk(photograph(filledSheet("desk-hidden"), shot), 1327, 1432);
+    expect(readSheet(image)).toMatchObject({ ok: false, error: { code: "SHEET_NOT_FLAT" } });
+  });
+
   it("does not report a covered bubble as a certain blank", () => {
     const marks = filledSheet("covered");
     // A strip of paper lying over questions 1–3.

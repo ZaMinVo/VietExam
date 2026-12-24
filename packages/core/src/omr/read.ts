@@ -227,9 +227,14 @@ function candidateQuads(blobs: readonly Blob[]): Blob[][] {
   return quads.sort((p, q) => q.area - p.area).map((q) => q.points);
 }
 
-/** The first of these quads that reads as a VietExam sheet. */
+/**
+ * The first of these quads that reads as a VietExam sheet and lies flat, else the first that reads
+ * at all. Something square on the desk can pass for a corner marker and still leave the code row
+ * readable, and then only the check marks show that the corners were wrong.
+ */
 function frameOf(gray: Gray, quads: readonly Blob[][]): (Frame & { quad: Blob[]; flat: boolean }) | undefined {
   const { markers, checkMarks } = sheetLayout(1);
+  let bent: (Frame & { quad: Blob[]; flat: boolean }) | undefined;
   for (const quad of quads) {
     // Four ways up: the layout code only reads in the right one.
     for (let turn = 0; turn < 4; turn++) {
@@ -241,10 +246,12 @@ function frameOf(gray: Gray, quads: readonly Blob[][]): (Frame & { quad: Blob[];
       const { sample, flat } = unbend(plane, black, checkMarks);
       const count = readLayoutCode(sample, black);
       if (count === undefined) continue;
-      return { sample, black, layout: sheetLayout(count), corners, quad, flat };
+      const frame = { sample, black, layout: sheetLayout(count), corners, quad, flat };
+      if (flat) return frame;
+      bent ??= frame;
     }
   }
-  return undefined;
+  return bent;
 }
 
 function inside(quad: readonly Point[], p: Point): boolean {
