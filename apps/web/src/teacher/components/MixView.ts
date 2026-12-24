@@ -72,6 +72,8 @@ export function MixView(props: MixViewProps) {
       ? props.config.question_ids.filter((item) => item !== id)
       : [...props.config.question_ids, id];
     const nextLocked = props.config.locked_tail.filter((item) => nextIds.includes(item));
+    // Chọn tay thì bộ câu không còn đúng ma trận đã rút.
+    setActiveBlueprint(undefined);
     updateConfig({ question_ids: nextIds, locked_tail: nextLocked });
   };
 
@@ -334,7 +336,10 @@ export function MixView(props: MixViewProps) {
           {
             type: "button",
             className: "btn",
-            onClick: () => updateConfig({ question_ids: props.questions.map((q) => q.id) }),
+            onClick: () => {
+              setActiveBlueprint(undefined);
+              updateConfig({ question_ids: props.questions.map((q) => q.id) });
+            },
           },
           "Chọn tất cả câu",
         ),
@@ -343,7 +348,10 @@ export function MixView(props: MixViewProps) {
           {
             type: "button",
             className: "btn",
-            onClick: () => updateConfig({ question_ids: [], locked_tail: [] }),
+            onClick: () => {
+              setActiveBlueprint(undefined);
+              updateConfig({ question_ids: [], locked_tail: [] });
+            },
           },
           "Bỏ chọn tất cả",
         ),

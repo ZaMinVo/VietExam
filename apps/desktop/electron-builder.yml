@@ -30,6 +30,9 @@ electronFuses:
   grantFileProtocolExtraPrivileges: false
   resetAdHocDarwinSignature: true
 afterPack: build/afterPack.mjs
+extraResources:
+  - from: build/PrivacyInfo.xcprivacy
+    to: PrivacyInfo.xcprivacy
 mac:
   category: public.app-category.education
   hardenedRuntime: true

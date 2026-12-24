@@ -95,3 +95,33 @@ describe("importCsv", () => {
     expect(warnings.map((w) => [w.code, w.severity])).toEqual([["UNKNOWN_FORMAT", "error"]]);
   });
 });
+
+describe("importCsv: cột tùy chọn chapter/level", () => {
+  const run = (text: string) => importCsv(new TextEncoder().encode(text), "a.csv");
+
+  it("đọc chương và mức độ, cả tên cột tiếng Việt", () => {
+    const { questions, warnings } = run(
+      "question,A,B,answer,Chương,Mức độ\nq1,x,y,A,Số học,Nhận biết\nq2,x,y,A, Đại số ,TH\nq3,x,y,A,,van_dung\nq4,x,y,A,,VDC",
+    );
+    expect(questions.map((q) => [q.chapter, q.level])).toEqual([
+      ["Số học", "nhan_biet"],
+      ["Đại số", "thong_hieu"],
+      [undefined, "van_dung"],
+      [undefined, "van_dung"],
+    ]);
+    expect(warnings).toEqual([]);
+  });
+
+  it("mức độ lạ: giữ câu, bỏ mức độ và báo lại", () => {
+    const { questions, warnings } = run("question,A,B,answer,level\nq1,x,y,A,khó");
+    expect(questions).toHaveLength(1);
+    expect(questions[0]!.level).toBeUndefined();
+    expect(warnings).toMatchObject([{ severity: "info", locator: "row 2" }]);
+  });
+
+  it("CSV cũ không có cột thì không thêm trường", () => {
+    const [q] = run("question,A,B,answer\nq1,x,y,A").questions;
+    expect(q).not.toHaveProperty("chapter");
+    expect(q).not.toHaveProperty("level");
+  });
+});

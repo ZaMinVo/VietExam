@@ -13,7 +13,7 @@ import {
 } from "./coreAdapter";
 import {
   DEFAULT_BANK_ID,
-  clearAllData,
+  clearBank,
   createBank,
   deleteBank,
   deleteExam,
@@ -45,6 +45,7 @@ import {
   type StoredExam,
   type StoredWarning,
 } from "./storage";
+import { mergeImported } from "./mergeImport";
 import { findOldTeacherSessions, TEACHER_RETENTION_DAYS } from "./retention";
 import { BankSwitcherBar } from "./bank/BankSwitcherBar";
 const BackupModal = lazy(() =>
@@ -315,19 +316,10 @@ export function TeacherApp() {
         if (result.questions.length > 0) {
           const shouldMerge = questions.length > 0 && importMode === "merge";
           if (shouldMerge) {
-            const existingById = new Map(questions.map((q) => [q.id, q]));
-            let addedCount = 0;
-            const mergedList = [...questions];
-            for (const q of result.questions) {
-              if (!existingById.has(q.id)) {
-                existingById.set(q.id, q);
-                mergedList.push(q);
-                addedCount++;
-              }
-            }
-            await saveQuestions(result.questions, activeBankId);
+            const { merged, saved, addedCount } = mergeImported(questions, result.questions);
+            await saveQuestions(saved, activeBankId);
             await mergeMedia(incomingMedia);
-            setQuestions(mergedList);
+            setQuestions(merged);
             setMedia((prev) => ({ ...prev, ...incomingMedia }));
             const nextIds = Array.from(new Set([...mixConfig.question_ids, ...result.questions.map((q) => q.id)]));
             const nextConfig: MixConfig = { ...mixConfig, question_ids: nextIds };
@@ -440,16 +432,15 @@ export function TeacherApp() {
   );
 
   const handleClearBank = useCallback(async () => {
-    await clearAllData();
+    await clearBank(activeBankId);
     setQuestions([]);
-    setMedia({});
     setWarnings([]);
     setDuplicateDecisions({});
     setMixResult(null);
     setLastImport(null);
     setPaperImport(null);
     setMixConfig(DEFAULT_MIX_CONFIG);
-  }, []);
+  }, [activeBankId]);
 
   const hasErrorWarnings = useMemo(
     () => warnings.some((w) => w.severity === "error"),
