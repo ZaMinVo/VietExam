@@ -61,10 +61,15 @@ test("P2 điểm 5: từ chối PNG giả JPEG và JPEG > 4000 px trước khi g
   });
   try {
     const relayBase = `http://127.0.0.1:${relay.port}`;
+    await page.route(`${WEB_ORIGIN}/v1/**`, async (route) => {
+      const target = route.request().url().replace(WEB_ORIGIN, relayBase);
+      const resp = await route.fetch({ url: target });
+      await route.fulfill({ response: resp });
+    });
     await page.goto("/");
     await page.getByRole("button", { name: /Cho thi:/ }).click();
     await page.getByRole("button", { name: "Chấm phiếu" }).click();
-    await page.getByTestId("phone-scan-relay-input").fill(relayBase);
+    await page.getByTestId("phone-scan-relay-input").fill(WEB_ORIGIN);
     await page.getByTestId("phone-scan-start-btn").click();
     const joinLink = await page.getByTestId("phone-scan-link-input").inputValue();
     const sessionId = decodeURIComponent(new URL(joinLink).pathname.replace(/^\/c\//, ""));
@@ -143,21 +148,28 @@ test("P2 điểm 6: đóng lỗi 500 giữ token để thử lại; nạp phiên
   });
   try {
     const relayBase = `http://127.0.0.1:${relay.port}`;
+    await page.route(`${WEB_ORIGIN}/v1/**`, async (route) => {
+      const target = route.request().url().replace(WEB_ORIGIN, relayBase);
+      const resp = await route.fetch({ url: target });
+      await route.fulfill({ response: resp });
+    });
     await page.goto("/");
     await page.getByRole("button", { name: /Cho thi:/ }).click();
     await page.getByRole("button", { name: "Chấm phiếu" }).click();
-    await page.getByTestId("phone-scan-relay-input").fill(relayBase);
+    await page.getByTestId("phone-scan-relay-input").fill(WEB_ORIGIN);
     await page.getByTestId("phone-scan-start-btn").click();
     await expect(page.getByTestId("phone-scan-link-input")).toBeVisible();
 
     // Giả lập relay trả 500 khi đóng phiên → phải giữ phiên & token trên máy.
     let failClose = true;
-    await page.route(`${relayBase}/v1/sessions/*/close`, async (route) => {
+    await page.route(`${WEB_ORIGIN}/v1/sessions/*/close`, async (route) => {
       if (failClose) {
         await route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ error: "boom" }) });
         return;
       }
-      await route.continue();
+      const target = route.request().url().replace(WEB_ORIGIN, relayBase);
+      const resp = await route.fetch({ url: target });
+      await route.fulfill({ response: resp });
     });
 
     await page.getByTestId("phone-scan-close-btn").click();

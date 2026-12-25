@@ -24,11 +24,16 @@ async function makeTinyJpeg(page: Page, color = "#224466"): Promise<Buffer> {
 }
 
 async function createScanSession(page: Page, relayBase: string): Promise<{ joinLink: string; sessionId: string; keyStr: string }> {
+  await page.route(`${WEB_ORIGIN}/v1/**`, async (route) => {
+    const target = route.request().url().replace(WEB_ORIGIN, relayBase);
+    const resp = await route.fetch({ url: target });
+    await route.fulfill({ response: resp });
+  });
   await page.goto("/");
   await page.getByRole("button", { name: /Cho thi:/ }).click();
   await page.getByRole("button", { name: "Chấm phiếu" }).click();
   await expect(page.getByTestId("phone-scan-panel")).toBeVisible();
-  await page.getByTestId("phone-scan-relay-input").fill(relayBase);
+  await page.getByTestId("phone-scan-relay-input").fill(WEB_ORIGIN);
   await page.getByTestId("phone-scan-start-btn").click();
   const linkInput = page.getByTestId("phone-scan-link-input");
   await expect(linkInput).toBeVisible();
