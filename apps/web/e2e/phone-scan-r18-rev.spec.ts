@@ -168,19 +168,19 @@ test.describe("1b: ack và tiến cursor theo rev từng phiếu", () => {
       // Ghi nhận các request after=... và body ack từ máy giáo viên.
       const afterQueries: string[] = [];
       const ackBodies: Array<{ attempt_ids: Array<{ attempt_id: string; seq: number }> }> = [];
-      await context.unroute(/\/attempts(\?|$)/);
-      await context.route(/\/attempts(\?|$)/, async (route) => {
-        const u = new URL(route.request().url());
-        afterQueries.push(u.searchParams.get("after") ?? "");
-        await route.continue();
-      });
+      // Cài lỗi ghi và interceptor trước khi mở lại route /attempts để tránh lượt kéo tự động lọt vào khe.
+      await installFailOnceOnFile(page, "rev-2.jpg");
       await context.route(/\/ack$/, async (route) => {
         const raw = route.request().postData() ?? "{}";
         ackBodies.push(JSON.parse(raw) as { attempt_ids: Array<{ attempt_id: string; seq: number }> });
         await route.continue();
       });
+      await context.route(/\/attempts(\?|$)/, async (route) => {
+        const u = new URL(route.request().url());
+        afterQueries.push(u.searchParams.get("after") ?? "");
+        await route.continue();
+      });
 
-      await installFailOnceOnFile(page, "rev-2.jpg");
       await page.getByTestId("phone-scan-pull-btn").click();
 
       await expect(page.getByTestId("phone-scan-panel")).toContainText("Chưa lưu được", { timeout: 15_000 });
@@ -247,7 +247,8 @@ test.describe("1b: ack và tiến cursor theo rev từng phiếu", () => {
       await expect(phonePage.getByTestId("scanner-sent-count")).toContainText("3 đã gửi", { timeout: 15_000 });
 
       // Giả lập relay cũ: bỏ trường rev khỏi từng item trong GET /attempts.
-      await context.unroute(/\/attempts(\?|$)/);
+      // Cài lỗi ghi trước khi mở lại route /attempts (route mới đăng ký sau ghi đè route abort).
+      await installFailOnceOnFile(page, "old-2.jpg");
       await context.route(/\/attempts(\?|$)/, async (route) => {
         const resp = await route.fetch();
         const json = (await resp.json()) as { items: Array<Record<string, unknown>>; cursor: string };
@@ -262,7 +263,6 @@ test.describe("1b: ack và tiến cursor theo rev từng phiếu", () => {
         await route.fulfill({ response: resp, json: stripped });
       });
 
-      await installFailOnceOnFile(page, "old-2.jpg");
       await page.getByTestId("phone-scan-pull-btn").click();
       await expect(page.getByTestId("phone-scan-panel")).toContainText("Chưa lưu được", { timeout: 15_000 });
 
