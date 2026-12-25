@@ -16,6 +16,16 @@ import {
 } from "./storage";
 import type { StudentAttemptRecord, StudentExamPayload, StudentRevealPayload } from "./types";
 
+const OPTION_LABELS = "ABCDEF";
+
+function optionPositionLabel(options: readonly { id: OptionId }[], optionId: OptionId): string {
+  const index = options.findIndex((o) => o.id === optionId);
+  if (index >= 0 && index < OPTION_LABELS.length) {
+    return OPTION_LABELS[index]!;
+  }
+  return optionId;
+}
+
 function renderBlocks(blocks: RichBlock[]): string {
   return blocks.map((b) => b.text).join(" ");
 }
@@ -833,7 +843,7 @@ export function StudentApp() {
                           h(
                             "p",
                             { className: "page-desc" },
-                            `Bạn chọn: ${ev?.selected ?? "—"} · Đáp án đúng: ${ans?.correct.join(", ") ?? "—"} · Thời gian: ${formatDuration(ev?.time_spent_ms ?? 0)}`,
+                            `Bạn chọn: ${ev?.selected ? optionPositionLabel(q.options, ev.selected) : "—"} · Đáp án đúng: ${ans?.correct.map((id) => optionPositionLabel(q.options, id)).join(", ") ?? "—"} · Thời gian: ${formatDuration(ev?.time_spent_ms ?? 0)}`,
                           ),
                           ans?.explanation
                             ? h(
@@ -935,8 +945,9 @@ export function StudentApp() {
                   h(
                     "div",
                     { className: "student-options", role: "radiogroup", "aria-label": `Đáp án câu ${activeQuestion.position}` },
-                    activeQuestion.options.map((opt) => {
+                    activeQuestion.options.map((opt, index) => {
                       const selected = activeEvent?.selected === opt.id;
+                      const label = OPTION_LABELS[index] ?? opt.id;
                       return h(
                         "button",
                         {
@@ -947,7 +958,7 @@ export function StudentApp() {
                           className: `student-option${selected ? " is-selected" : ""}`,
                           onClick: () => void handleSelectOption(activeQuestion.id, opt.id),
                         },
-                        h("span", { className: "student-option-key" }, opt.id),
+                        h("span", { className: "student-option-key" }, label),
                         h("span", null, renderBlocks(opt.content)),
                       );
                     }),
