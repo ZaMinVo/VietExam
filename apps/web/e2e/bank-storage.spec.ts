@@ -427,4 +427,69 @@ test.describe("sao lưu và khôi phục", () => {
     expect(restoredOld.restored).toBe(true);
     await ctx2.close();
   });
+
+  test("khôi phục thay thế giữ nguyên omrScans, omrRoster, omrExamId và chỉ thay thế BANK_META", async ({ page }) => {
+    await blank(page);
+    await seedV3(page);
+    await load(page);
+    const bytes = await backupBytes(page, false);
+
+    // Tạo dữ liệu mới + OMR (không nằm trong bản sao lưu) rồi khôi phục "replace".
+    const got = await page.evaluate(async (b) => {
+      const ve = window.ve;
+      const [first] = await ve.loadAllQuestions();
+      await ve.saveQuestion({ ...first!, topic: "chỉnh sửa tạm" });
+      await ve.saveMixConfig({
+        variant_count: 9,
+        seed: "temp-seed",
+        question_ids: ["q1"],
+        locked_tail: [],
+        shuffle_options: false,
+        balance_topics: false,
+      });
+      await ve.saveOmrScans([{ id: "scan-1", fileName: "phieu-1.jpg" }], "default");
+      await ve.saveOmrRoster("HS01,Nguyen Van A", "default");
+      await ve.saveOmrExamId("exam-omr-1", "default");
+      const extraBank = await ve.createBank({ subject: "Hóa", grade: "12", school_year: "2026–2027" });
+      await ve.saveMixConfig(
+        {
+          variant_count: 5,
+          seed: "hoa-seed",
+          question_ids: [],
+          locked_tail: [],
+          shuffle_options: true,
+          balance_topics: false,
+        },
+        extraBank.id,
+      );
+      await ve.saveOmrScans([{ id: "scan-hoa", fileName: "phieu-hoa.jpg" }], extraBank.id);
+
+      const { backup } = await ve.readBackup(new Blob([new Uint8Array(b)]));
+      await ve.restoreBackup(backup, "replace");
+
+      return {
+        banks: (await ve.listBanks()).map((bank) => bank.id),
+        topics: (await ve.loadAllQuestions()).map((q) => q.topic),
+        mixConfig: await ve.loadMixConfig("default"),
+        extraMixConfig: await ve.loadMixConfig(extraBank.id),
+        omrScans: await ve.loadOmrScans("default"),
+        omrRoster: await ve.loadOmrRoster("default"),
+        omrExamId: await ve.loadOmrExamId("default"),
+        extraOmrScans: await ve.loadOmrScans(extraBank.id),
+      };
+    }, bytes);
+
+    // Dữ liệu ngân hàng đề và BANK_META được thay đúng theo bản sao lưu.
+    expect(got.banks).toEqual(["default"]);
+    expect(got.topics).toEqual(["Tin học", "Tin học"]);
+    expect(got.mixConfig?.seed).not.toBe("temp-seed");
+    expect(got.mixConfig?.question_ids).toEqual(["q1", "q2"]);
+    expect(got.extraMixConfig).toBeNull();
+
+    // Dữ liệu OMR (không có trong bản sao lưu) phải còn nguyên.
+    expect(got.omrScans).toEqual([{ id: "scan-1", fileName: "phieu-1.jpg" }]);
+    expect(got.omrRoster).toBe("HS01,Nguyen Van A");
+    expect(got.omrExamId).toBe("exam-omr-1");
+    expect(got.extraOmrScans).toEqual([{ id: "scan-hoa", fileName: "phieu-hoa.jpg" }]);
+  });
 });
