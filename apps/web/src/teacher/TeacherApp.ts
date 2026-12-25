@@ -326,10 +326,18 @@ export function TeacherApp() {
     }
     omrCacheRef.current.clear();
     omrQueueRef.current.clear();
-    const [loadedBanks, loadedMedia] = await Promise.all([listBanks(), loadAllMedia()]);
+    const [loadedBanks, loadedMedia, loadedSessions, loadedOmrCounts] = await Promise.all([
+      listBanks(),
+      loadAllMedia(),
+      loadLiveSessions(),
+      countAllOmrClassData(),
+    ]);
     const visibleBanks = loadedBanks.filter((b) => !b.archived);
     setBanks(visibleBanks);
     setMedia(loadedMedia);
+    setLiveSessionCount(loadedSessions.length);
+    setOldSessionCount(findOldTeacherSessions(loadedSessions).length);
+    setOmrClassCounts(loadedOmrCounts);
     const nextId = visibleBanks.some((b) => b.id === activeBankId) ? activeBankId : DEFAULT_BANK_ID;
     setActiveBankId(nextId);
     await loadBankData(nextId);

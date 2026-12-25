@@ -291,8 +291,15 @@ export async function restoreBackup(backup: Backup, mode: "merge" | "replace"): 
     "readwrite",
   );
   if (mode === "replace") {
-    for (const name of ["banks", "bank_questions", "exams", "media", "meta", "warnings"] as const) {
+    for (const name of ["banks", "bank_questions", "exams", "media", "warnings"] as const) {
       await tx.objectStore(name).clear();
+    }
+    // `meta` also holds data that backups never contain (OMR scans/roster/exam link, active phone scan, v3 keys).
+    const metaStore = tx.objectStore("meta");
+    for (const key of await metaStore.getAllKeys()) {
+      if (typeof key === "string" && BANK_META.some((name) => key.endsWith(`/${name}`))) {
+        await metaStore.delete(key);
+      }
     }
   }
   for (const bank of backup.banks) {
