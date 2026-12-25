@@ -52,6 +52,7 @@ export interface LiveViewProps {
   omrScanCount?: number;
   omrRosterBankCount?: number;
   onClassDataCleared?: () => Promise<void> | void;
+  onSessionsChange?: (sessions: StoredLiveSession[]) => void;
 }
 
 function buildExamAndReveal(
@@ -154,6 +155,8 @@ export function LiveView(props: LiveViewProps) {
   });
   const [confirmClearClass, setConfirmClearClass] = useState(false);
   const unsubscribeRef = useRef<(() => void) | null>(null);
+  const onSessionsChangeRef = useRef(props.onSessionsChange);
+  onSessionsChangeRef.current = props.onSessionsChange;
 
   const refreshClassCounts = useCallback(async () => {
     const [sessionsList, attemptsList, omr] = await Promise.all([
@@ -164,6 +167,7 @@ export function LiveView(props: LiveViewProps) {
     setAllSessions(sessionsList);
     setTotalAttempts(attemptsList.length);
     setOmrCounts(omr);
+    onSessionsChangeRef.current?.(sessionsList);
   }, []);
 
   const startLiveStream = useCallback((active: ActiveLiveSession) => {
@@ -192,6 +196,7 @@ export function LiveView(props: LiveViewProps) {
         setAllSessions(sessions);
         setTotalAttempts(allSavedAttempts.length);
         setOmrCounts(omr);
+        onSessionsChangeRef.current?.(sessions);
         // Restored results have no keys, so there is no session to reopen.
         const latest = sessions.filter((s) => !s.restored).sort((a, b) => b.created_at.localeCompare(a.created_at))[0];
         if (!latest || cancelled) return;

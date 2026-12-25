@@ -51,6 +51,7 @@ import {
   type DuplicateDecisionsMap,
   type LastImportMeta,
   type StoredExam,
+  type StoredLiveSession,
   type StoredWarning,
 } from "./storage";
 import { mergeImported } from "./mergeImport";
@@ -555,6 +556,11 @@ export function TeacherApp() {
       phoneScan.closeRemoteInBackground(sessionToClose);
     }
   }, [phoneScan.closeLocalOnly, phoneScan.closeRemoteInBackground]);
+
+  const handleLiveSessionsChange = useCallback((sessions: StoredLiveSession[]) => {
+    setLiveSessionCount(sessions.length);
+    setOldSessionCount(findOldTeacherSessions(sessions).length);
+  }, []);
 
   const handleOmrExamIdChange = useCallback(
     (examId: string) => {
@@ -1219,6 +1225,7 @@ export function TeacherApp() {
               omrScanCount: omrClassCounts.scanCount,
               omrRosterBankCount: omrClassCounts.rosterBankCount,
               onClassDataCleared: handleClassDataCleared,
+              onSessionsChange: handleLiveSessionsChange,
             })
           : null,
         activeTab === "scan"
