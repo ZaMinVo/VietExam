@@ -14,9 +14,13 @@ import type {
 import { readImportBytes, type MixResult } from "../coreAdapter";
 import { loadAttemptsForSession, loadLiveSessions, type StoredExam, type StoredLiveSession } from "../storage";
 import {
+  buildQuestionPositions,
   buildReportHtml,
+  findMatchingLiveVariants,
   formatFlagCode,
   formatMetric,
+  formatQuestionDisplay,
+  formatQuestionLabel,
   formatWilson,
   isPaperReport,
 } from "./reportHtml";
@@ -352,12 +356,59 @@ export function ReportView(props: ReportViewProps) {
     setExportNotice(`Đã tải tệp CSV (${table === "items" ? "theo câu" : "theo học sinh"}).`);
   };
 
+  const questionStems = useMemo(() => {
+    const activeQuestions =
+      source === "paper" ? paperImport?.snapshot.questions ?? props.questions : props.questions;
+    const map: Record<string, string> = {};
+    for (const q of activeQuestions) {
+      const text = q.stem.map((b) => b.text).join(" ").replace(/\s+/g, " ").trim();
+      if (text && text !== q.id) {
+        map[q.id] = text;
+      }
+    }
+    return map;
+  }, [paperImport?.snapshot.questions, props.questions, source]);
+
+  const questionPositions = useMemo(() => {
+    if (!report) {
+      return { variantCodes: [], byQuestion: {} };
+    }
+    const activeCodes = report.attempts.map((a) => a.variant_code);
+    if (source === "paper") {
+      return buildQuestionPositions(paperImport?.snapshot.variants ?? [], activeCodes);
+    }
+    const target = sessions.find((s) => s.session_id === selectedSessionId);
+    if (!target) {
+      return { variantCodes: [], byQuestion: {} };
+    }
+    const sessionQuestionIds = Array.from(
+      new Set([
+        ...Object.keys(target.reveal_payload.answers),
+        ...liveEvents.map((e) => e.question_id),
+      ]),
+    );
+    const matchedVariants = findMatchingLiveVariants(
+      target,
+      sessionQuestionIds,
+      props.mixResult,
+      props.exams ?? [],
+    );
+    return buildQuestionPositions(
+      matchedVariants,
+      activeCodes.length > 0 ? activeCodes : [target.variant_code],
+    );
+  }, [liveEvents, paperImport?.snapshot.variants, props.exams, props.mixResult, report, selectedSessionId, sessions, source]);
+
+  const variantCount = questionPositions.variantCodes.length;
+
   const handleExportHtml = () => {
     if (!report) return;
     const bytes = buildReportHtml(report, {
       title: "Báo cáo phân tích VietExam",
       sourceLabel: activeSourceLabel,
       generatedAt: new Date().toLocaleString("vi-VN"),
+      questionStems,
+      questionPositions,
     });
     downloadBytes(bytes, "vietexam-bao-cao.html", "text/html;charset=utf-8");
     setExportNotice("Đã tải tệp HTML tự chứa.");
@@ -635,7 +686,15 @@ export function ReportView(props: ReportViewProps) {
                         h(
                           "span",
                           null,
-                          ` ${w.question_id ? `[${w.question_id}] ` : ""}${w.message}`,
+                          ` ${
+                            w.question_id
+                              ? `[${formatQuestionLabel(w.question_id, {
+                                  positions: questionPositions.byQuestion[w.question_id],
+                                  variantCount,
+                                  stem: questionStems[w.question_id],
+                                })}] `
+                              : ""
+                          }${w.message}`,
                         ),
                       ),
                     ),
@@ -682,10 +741,29 @@ export function ReportView(props: ReportViewProps) {
                         .sort(([a], [b]) => a.localeCompare(b))
                         .map(([opt, count]) => `${opt}: ${count}`)
                         .join(" · ");
+                      const display = formatQuestionDisplay(item.question_id, {
+                        positions: questionPositions.byQuestion[item.question_id],
+                        variantCount,
+                        stem: questionStems[item.question_id],
+                      });
                       return h(
                         "tr",
                         { key: item.question_id },
-                        h("td", { className: "mono" }, item.question_id),
+                        h(
+                          "td",
+                          {
+                            className: display.isFallbackId ? "mono" : undefined,
+                            title: item.question_id,
+                          },
+                          display.text,
+                          display.subline
+                            ? h(
+                                "div",
+                                { className: "filter-note", style: { marginTop: "2px", fontSize: "12px" } },
+                                display.subline,
+                              )
+                            : null,
+                        ),
                         h("td", { className: "mono" }, `${item.n} / ${item.blank_count} / ${item.correct_count}`),
                         h("td", null, formatMetric(item.p)),
                         h("td", null, formatWilson(item.p_low, item.p_high)),

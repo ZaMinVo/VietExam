@@ -1,4 +1,4 @@
-import type { AnalysisReport, Metric, NullReason } from "@vietexam/core/schema";
+import type { AnalysisReport, ExamVariant, Metric, NullReason } from "@vietexam/core/schema";
 
 const NULL_TEXT: Record<NullReason, string> = {
   INSUFFICIENT_N: "không đủ dữ liệu",
@@ -50,16 +50,157 @@ export function isPaperReport(report: AnalysisReport): boolean {
   );
 }
 
+export interface QuestionPositionEntry {
+  variantCode: string;
+  position: number;
+}
+
+export interface QuestionPositionMap {
+  /** Danh sách mã đề duy nhất có mặt trong nguồn báo cáo (đã sắp xếp). */
+  variantCodes: string[];
+  /** Ánh xạ question_id -> vị trí trong từng mã đề đang có mặt. */
+  byQuestion: Record<string, QuestionPositionEntry[]>;
+}
+
+export interface QuestionLabelInfo {
+  number?: number;
+  positions?: QuestionPositionEntry[];
+  variantCount?: number;
+  stem?: string;
+}
+
+export interface QuestionDisplayLabel {
+  /** Dòng chính: "Câu n: <stem>", "<stem>", hoặc mã gốc nếu câu bị xóa khỏi kho. */
+  text: string;
+  /** Dòng phụ khi có nhiều mã đề: "101: câu 13 · 102: câu 5". */
+  subline?: string;
+  /** True khi phải lùi về question_id gốc (thiếu stem hoặc stub stem === question_id). */
+  isFallbackId: boolean;
+}
+
+export function buildQuestionPositions(
+  variants: readonly ExamVariant[],
+  activeVariantCodes: readonly string[],
+): QuestionPositionMap {
+  const variantCodes = Array.from(new Set(activeVariantCodes.filter(Boolean))).sort((a, b) =>
+    a.localeCompare(b, undefined, { numeric: true }),
+  );
+  const byQuestion: Record<string, QuestionPositionEntry[]> = {};
+  for (const code of variantCodes) {
+    const variant = variants.find((v) => v.variant_code === code);
+    if (!variant) continue;
+    for (const item of variant.items) {
+      const list = byQuestion[item.question_id] ?? [];
+      list.push({ variantCode: code, position: item.position });
+      byQuestion[item.question_id] = list;
+    }
+  }
+  return { variantCodes, byQuestion };
+}
+
+function sameQuestionSet(variant: ExamVariant, qIds: ReadonlySet<string>): boolean {
+  if (variant.items.length !== qIds.size) return false;
+  return variant.items.every((item) => qIds.has(item.question_id));
+}
+
+function variantOrderSignature(variant: ExamVariant): string {
+  return [...variant.items]
+    .sort((a, b) => a.position - b.position)
+    .map((item) => `${item.position}:${item.question_id}`)
+    .join("|");
+}
+
+/**
+ * Tìm đúng ExamVariant tương ứng với phiên trực tiếp đã lưu (không đoán nếu mơ hồ).
+ * Ưu tiên: exam_id -> mixResult đang mở (khớp tập câu hỏi) -> exams đã lưu (duy nhất 1 thứ tự).
+ */
+export function findMatchingLiveVariants(
+  session: { variant_code: string; exam_id?: string },
+  sessionQuestionIds: readonly string[],
+  mixResult: { variants: readonly ExamVariant[] } | null,
+  exams: readonly { id: string; variants: readonly ExamVariant[] }[],
+): ExamVariant[] {
+  if (session.exam_id) {
+    const byId = exams
+      .find((e) => e.id === session.exam_id)
+      ?.variants.find((v) => v.variant_code === session.variant_code);
+    if (byId) return [byId];
+  }
+
+  const qSet = new Set(sessionQuestionIds);
+  if (qSet.size === 0) return [];
+
+  const fromMix = mixResult?.variants.find(
+    (v) => v.variant_code === session.variant_code && sameQuestionSet(v, qSet),
+  );
+  if (fromMix) return [fromMix];
+
+  const matchingStored: ExamVariant[] = [];
+  for (const exam of exams) {
+    for (const v of exam.variants) {
+      if (v.variant_code === session.variant_code && sameQuestionSet(v, qSet)) {
+        matchingStored.push(v);
+      }
+    }
+  }
+  if (matchingStored.length === 0) return [];
+  const firstSig = variantOrderSignature(matchingStored[0]!);
+  if (matchingStored.every((v) => variantOrderSignature(v) === firstSig)) {
+    return [matchingStored[0]!];
+  }
+  return [];
+}
+
+export function formatQuestionDisplay(
+  questionId: string,
+  info?: QuestionLabelInfo,
+  maxLen = 80,
+): QuestionDisplayLabel {
+  const normalized = info?.stem?.replace(/\s+/g, " ").trim() ?? "";
+  if (!normalized || normalized === questionId.trim()) {
+    return { text: questionId, isFallbackId: true };
+  }
+  const preview =
+    normalized.length <= maxLen ? normalized : `${normalized.slice(0, maxLen).trimEnd()}…`;
+
+  const positions = info?.positions;
+  if (positions && positions.length > 0) {
+    const effectiveVariantCount = info?.variantCount ?? positions.length;
+    if (effectiveVariantCount === 1 && positions.length === 1) {
+      return { text: `Câu ${positions[0]!.position}: ${preview}`, isFallbackId: false };
+    }
+    const subline = positions.map((p) => `${p.variantCode}: câu ${p.position}`).join(" · ");
+    return { text: preview, subline, isFallbackId: false };
+  }
+
+  if (info?.number) {
+    return { text: `Câu ${info.number}: ${preview}`, isFallbackId: false };
+  }
+  return { text: preview, isFallbackId: false };
+}
+
+export function formatQuestionLabel(
+  questionId: string,
+  info?: QuestionLabelInfo,
+  maxLen = 80,
+): string {
+  const display = formatQuestionDisplay(questionId, info, maxLen);
+  return display.subline ? `${display.text} (${display.subline})` : display.text;
+}
+
 export interface ReportHtmlMeta {
   title: string;
   sourceLabel: string;
   generatedAt: string;
+  questionStems?: Record<string, string>;
+  questionPositions?: QuestionPositionMap;
 }
 
 export function buildReportHtml(report: AnalysisReport, meta: ReportHtmlMeta): Uint8Array {
   const paper = isPaperReport(report);
   const flaggedItems = report.items.filter((i) => i.flags.length > 0).length;
   const reviewAttempts = report.attempts.filter((a) => a.needs_review).length;
+  const variantCount = meta.questionPositions?.variantCodes.length;
 
   const itemRows = report.items
     .map((item) => {
@@ -73,8 +214,16 @@ export function buildReportHtml(report: AnalysisReport, meta: ReportHtmlMeta): U
           : item.flags
               .map((f) => `${escapeHtml(formatFlagCode(f.code))}: ${escapeHtml(f.reason)}`)
               .join("<br>");
+      const display = formatQuestionDisplay(item.question_id, {
+        positions: meta.questionPositions?.byQuestion[item.question_id],
+        variantCount,
+        stem: meta.questionStems?.[item.question_id],
+      });
+      const cellContent = display.subline
+        ? `${escapeHtml(display.text)}<div class="q-sub">${escapeHtml(display.subline)}</div>`
+        : escapeHtml(display.text);
       return `<tr>
-        <td class="mono">${escapeHtml(item.question_id)}</td>
+        <td class="${display.isFallbackId ? "mono" : ""}">${cellContent}</td>
         <td>${item.n} / ${item.blank_count} / ${item.correct_count}</td>
         <td>${escapeHtml(formatMetric(item.p))}</td>
         <td>${escapeHtml(formatWilson(item.p_low, item.p_high))}</td>
@@ -111,10 +260,16 @@ export function buildReportHtml(report: AnalysisReport, meta: ReportHtmlMeta): U
           <h2>Cảnh báo dữ liệu</h2>
           <ul>
             ${report.warnings
-              .map(
-                (w) =>
-                  `<li><strong>${escapeHtml(w.code)}</strong>${w.question_id ? ` (${escapeHtml(w.question_id)})` : ""}: ${escapeHtml(w.message)}</li>`,
-              )
+              .map((w) => {
+                const qLabel = w.question_id
+                  ? formatQuestionLabel(w.question_id, {
+                      positions: meta.questionPositions?.byQuestion[w.question_id],
+                      variantCount,
+                      stem: meta.questionStems?.[w.question_id],
+                    })
+                  : "";
+                return `<li><strong>${escapeHtml(w.code)}</strong>${w.question_id ? ` (${escapeHtml(qLabel)})` : ""}: ${escapeHtml(w.message)}</li>`;
+              })
               .join("\n")}
           </ul>
         </section>`
@@ -146,6 +301,7 @@ export function buildReportHtml(report: AnalysisReport, meta: ReportHtmlMeta): U
     th { background: #faf9f5; font-weight: 600; }
     tr { break-inside: avoid; }
     .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
+    .q-sub { color: #526071; font-size: 12px; margin-top: 2px; }
     @media print {
       body { margin: 0; max-width: none; padding: 0; }
       .stat, .card { break-inside: avoid; }
