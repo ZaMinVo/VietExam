@@ -511,6 +511,13 @@ export async function loadActivePhoneScanSession(): Promise<StoredPhoneScanSessi
   ) {
     return null;
   }
+  if (typeof s.expiresAt === "string" && s.expiresAt.length > 0) {
+    const expMs = Date.parse(s.expiresAt);
+    if (Number.isFinite(expMs) && expMs <= Date.now()) {
+      await db.delete("meta", ACTIVE_PHONE_SCAN_KEY);
+      return null;
+    }
+  }
   return {
     sessionId: s.sessionId,
     teacherToken: s.teacherToken,

@@ -19,8 +19,10 @@ import {
   defaultRelayUrl,
   deleteLiveSession,
   pullAttempts,
+  RelayHttpError,
   subscribeLiveCounts,
 } from "../live/relayTeacherClient";
+import { assertSameOriginJoinUrl, validateJpegBytesAndDimensions } from "./imageValidation";
 import type { LiveCounts } from "../live/types";
 import {
   clearActivePhoneScanSession,
@@ -318,8 +320,10 @@ export function usePhoneScanSession(opts: UsePhoneScanSessionOptions): PhoneScan
         let readThrew = false;
         let readErrMessage = "";
         try {
-          const { decodeFileToSheetImage } = await import("./omrClient");
           const bytes = base64ToBytes(decodedPayload.imageBase64);
+          // Điểm 5: kiểm magic bytes JPEG + kích thước header TRƯỚC khi giải nén.
+          validateJpegBytesAndDimensions(bytes);
+          const { decodeFileToSheetImage } = await import("./omrClient");
           const safeBytes = new Uint8Array(bytes.byteLength);
           safeBytes.set(bytes);
           const file = new File([safeBytes], decodedPayload.fileName, { type: "image/jpeg" });
@@ -599,7 +603,9 @@ export function usePhoneScanSession(opts: UsePhoneScanSessionOptions): PhoneScan
           exam_ciphertext: examCiphertext,
           ends_at: endsAt,
         });
-        const link = joinUrl(`${created.join_url_base.replace(/\/+$/, "")}/${created.session_id}`, keyString);
+        // Điểm 4: từ chối join_url_base khác origin với relayBase người dùng nhập.
+        const verifiedJoinBase = assertSameOriginJoinUrl(created.join_url_base, trimmedRelay);
+        const link = joinUrl(`${verifiedJoinBase}/${created.session_id}`, keyString);
         const next: StoredPhoneScanSession = {
           sessionId: created.session_id,
           teacherToken: created.teacher_token,
@@ -670,24 +676,37 @@ export function usePhoneScanSession(opts: UsePhoneScanSessionOptions): PhoneScan
     if (!active) return;
     setClosing(true);
     setError(null);
+    let alreadyGone = false;
     try {
       await closeLiveSession(active.relayBase, active.sessionId, active.teacherToken);
-    } catch {
-      // Vẫn xóa khóa+token khỏi máy nếu phiên đã hết hạn trên relay.
-    } finally {
-      stopStreamRef.current?.();
-      stopStreamRef.current = null;
-      cursorRef.current = "";
-      seenSeqRef.current = new Map();
-      pullAgainRef.current = false;
-      sessionRef.current = null;
-      setSession(null);
-      setCounts({ joined: 0, submitted: 0 });
-      setStreamStatus("idle");
-      await persistSession(null);
-      setClosing(false);
-      setNotice("Đã đóng phiên nhận ảnh và xóa khóa khỏi máy tính.");
+    } catch (err) {
+      if (err instanceof RelayHttpError && err.status === 404) {
+        alreadyGone = true;
+      } else {
+        setClosing(false);
+        const reason = err instanceof Error ? err.message : "lỗi kết nối";
+        setError(
+          `Chưa đóng được phiên trên máy chủ (${reason}). Khóa phiên vẫn được giữ trên máy để bạn thử lại.`,
+        );
+        return;
+      }
     }
+    stopStreamRef.current?.();
+    stopStreamRef.current = null;
+    cursorRef.current = "";
+    seenSeqRef.current = new Map();
+    pullAgainRef.current = false;
+    sessionRef.current = null;
+    setSession(null);
+    setCounts({ joined: 0, submitted: 0 });
+    setStreamStatus("idle");
+    await persistSession(null);
+    setClosing(false);
+    setNotice(
+      alreadyGone
+        ? "Phiên không còn trên máy chủ (404); đã xóa khóa khỏi máy tính."
+        : "Đã đóng phiên nhận ảnh và xóa khóa khỏi máy tính.",
+    );
   }, [persistSession]);
 
   const deleteSession = useCallback(async () => {
@@ -697,22 +716,26 @@ export function usePhoneScanSession(opts: UsePhoneScanSessionOptions): PhoneScan
     setError(null);
     try {
       await deleteLiveSession(active.relayBase, active.sessionId, active.teacherToken);
-    } catch {
-      // Vẫn xóa khóa+token trên máy nếu phiên đã hết hạn.
-    } finally {
-      stopStreamRef.current?.();
-      stopStreamRef.current = null;
-      cursorRef.current = "";
-      seenSeqRef.current = new Map();
-      pullAgainRef.current = false;
-      sessionRef.current = null;
-      setSession(null);
-      setCounts({ joined: 0, submitted: 0 });
-      setStreamStatus("idle");
-      await persistSession(null);
+    } catch (err) {
       setClosing(false);
-      setNotice("Đã xóa phiên nhận ảnh trên máy chủ và máy tính.");
+      const reason = err instanceof Error ? err.message : "lỗi kết nối";
+      setError(
+        `Chưa xóa được phiên trên máy chủ (${reason}). Khóa phiên vẫn được giữ trên máy để bạn thử lại.`,
+      );
+      return;
     }
+    stopStreamRef.current?.();
+    stopStreamRef.current = null;
+    cursorRef.current = "";
+    seenSeqRef.current = new Map();
+    pullAgainRef.current = false;
+    sessionRef.current = null;
+    setSession(null);
+    setCounts({ joined: 0, submitted: 0 });
+    setStreamStatus("idle");
+    await persistSession(null);
+    setClosing(false);
+    setNotice("Đã xóa phiên nhận ảnh trên máy chủ và máy tính.");
   }, [persistSession]);
 
   return {
