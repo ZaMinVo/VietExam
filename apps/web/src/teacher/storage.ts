@@ -33,6 +33,8 @@ export interface StoredLiveSession {
   status: "open" | "closed";
   revealed: boolean;
   question_count: number;
+  /** Question IDs ordered by position (1-indexed via array index + 1) for the issued variant. */
+  question_order?: string[];
   reveal_payload: {
     answers: Record<QuestionId, { correct: OptionId[]; explanation?: RichBlock[] }>;
   };

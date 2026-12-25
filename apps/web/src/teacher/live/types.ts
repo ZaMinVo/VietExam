@@ -49,5 +49,7 @@ export interface ActiveLiveSession {
   status: "open" | "closed";
   revealed: boolean;
   questionCount: number;
+  /** Thứ tự question_id theo vị trí trên mã đề đã phát (index 0 = câu 1). */
+  questionOrder?: string[];
   revealPayload: LiveRevealPayload;
 }

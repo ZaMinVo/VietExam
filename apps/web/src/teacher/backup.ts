@@ -229,6 +229,7 @@ function backupCheck(banks: Set<unknown>): Check {
         status: oneOf("open", "closed"),
         revealed: bool,
         question_count: num,
+        question_order: optional(list(text)),
         reveal_payload: shape({ answers: dictionary(shape({ correct: list(text), explanation: optional(rich) })) }),
         cursor: text,
         bank_id: optional(text),
