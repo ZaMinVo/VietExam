@@ -45,6 +45,38 @@ function isValidPhonePayload(value: unknown): value is ScanPhonePayload {
 
 let bgErrorIdSeq = 1;
 
+export interface PhoneScanItemOutcome {
+  rev?: unknown;
+  ackable: boolean;
+}
+
+/**
+ * Tính cursor kế tiếp sau một lượt kéo phiếu.
+ * - Mất mạng lúc ack: giữ nguyên cursor.
+ * - Cả lô đã xử lý an toàn: tiến tới `responseCursor`.
+ * - Có phiếu lỗi nhưng relay trả đủ `rev` cho từng phiếu: chỉ tiến tới `rev` của phiếu cuối
+ *   trong đoạn LIÊN TIẾP từ đầu lô đã lưu/ack thành công (không giả định `rev` không cách quãng).
+ * - Relay cũ không trả `rev`: giữ nguyên cursor khi có phiếu lỗi.
+ */
+export function computeNextPhoneScanCursor(opts: {
+  currentCursor: string;
+  responseCursor: string;
+  allItemsHaveRev: boolean;
+  outcomes: readonly PhoneScanItemOutcome[];
+  hasUnsavedItem: boolean;
+  ackFailed: boolean;
+}): string {
+  if (opts.ackFailed) return opts.currentCursor;
+  if (!opts.hasUnsavedItem) return opts.responseCursor;
+  if (!opts.allItemsHaveRev) return opts.currentCursor;
+  let lastContiguousRev: number | null = null;
+  for (const outcome of opts.outcomes) {
+    if (!outcome.ackable) break;
+    lastContiguousRev = outcome.rev as number;
+  }
+  return lastContiguousRev !== null ? String(lastContiguousRev) : opts.currentCursor;
+}
+
 export interface PhoneScanController {
   relayUrl: string;
   setRelayUrl: (url: string) => void;
@@ -226,6 +258,12 @@ export function usePhoneScanSession(opts: UsePhoneScanSessionOptions): PhoneScan
 
       const toAckValid: Array<{ attempt_id: string; seq: number }> = [];
       const toAckRejected: Array<{ attempt_id: string; seq: number }> = [];
+      const itemOutcomes: PhoneScanItemOutcome[] = [];
+      const allItemsHaveRev =
+        res.items.length > 0 &&
+        res.items.every(
+          (entry) => typeof entry.rev === "number" && Number.isSafeInteger(entry.rev) && entry.rev >= 0,
+        );
       let addedNow = 0;
       let rejectedNow = 0;
       let readFailedNow = 0;
@@ -239,10 +277,12 @@ export function usePhoneScanSession(opts: UsePhoneScanSessionOptions): PhoneScan
         const prevSeq = seenSeqRef.current.get(item.attempt_id);
         if (!shouldAcceptAttemptSeq(prevSeq, item.seq)) {
           toAckValid.push({ attempt_id: item.attempt_id, seq: item.seq });
+          itemOutcomes.push({ rev: item.rev, ackable: true });
           continue;
         }
         if (isBankDeleted(active.bankId)) {
           hasUnsavedItem = true;
+          itemOutcomes.push({ rev: item.rev, ackable: false });
           break;
         }
 
@@ -259,12 +299,14 @@ export function usePhoneScanSession(opts: UsePhoneScanSessionOptions): PhoneScan
         } catch {
           rejectedNow += 1;
           toAckRejected.push({ attempt_id: item.attempt_id, seq: item.seq });
+          itemOutcomes.push({ rev: item.rev, ackable: true });
           continue;
         }
 
         if (!isValidPhonePayload(decodedPayload)) {
           rejectedNow += 1;
           toAckRejected.push({ attempt_id: item.attempt_id, seq: item.seq });
+          itemOutcomes.push({ rev: item.rev, ackable: true });
           continue;
         }
 
@@ -321,17 +363,20 @@ export function usePhoneScanSession(opts: UsePhoneScanSessionOptions): PhoneScan
             if (err instanceof Error && err.name === "QuotaExceededError") {
               saveFailedNow += 1;
               hasUnsavedItem = true;
+              itemOutcomes.push({ rev: item.rev, ackable: false });
               continue;
             }
             if (err && typeof err === "object" && "name" in err && String((err as { name: unknown }).name) === "QuotaExceededError") {
               saveFailedNow += 1;
               hasUnsavedItem = true;
+              itemOutcomes.push({ rev: item.rev, ackable: false });
               continue;
             }
             // Nếu chính việc ghi IndexedDB ném lỗi không phải worker, đánh dấu chưa lưu được.
             if (err && typeof err === "object" && "name" in err && /IDB|IndexedDB|Abort|Quota|Constraint|Transaction|Data|UnknownError/i.test(String((err as { name: unknown }).name))) {
               saveFailedNow += 1;
               hasUnsavedItem = true;
+              itemOutcomes.push({ rev: item.rev, ackable: false });
               continue;
             }
             readThrew = true;
@@ -347,11 +392,14 @@ export function usePhoneScanSession(opts: UsePhoneScanSessionOptions): PhoneScan
               addedNow += 1;
               toAckValid.push({ attempt_id: item.attempt_id, seq: item.seq });
               seenSeqRef.current.set(item.attempt_id, item.seq);
+              itemOutcomes.push({ rev: item.rev, ackable: true });
             } else if (saveStatus === "duplicate") {
               toAckValid.push({ attempt_id: item.attempt_id, seq: item.seq });
               seenSeqRef.current.set(item.attempt_id, item.seq);
+              itemOutcomes.push({ rev: item.rev, ackable: true });
             } else {
               hasUnsavedItem = true;
+              itemOutcomes.push({ rev: item.rev, ackable: false });
             }
             continue;
           }
@@ -372,16 +420,20 @@ export function usePhoneScanSession(opts: UsePhoneScanSessionOptions): PhoneScan
             readFailedNow += 1;
             toAckValid.push({ attempt_id: item.attempt_id, seq: item.seq });
             seenSeqRef.current.set(item.attempt_id, item.seq);
+            itemOutcomes.push({ rev: item.rev, ackable: true });
           } else if (errSaveStatus === "duplicate") {
             toAckValid.push({ attempt_id: item.attempt_id, seq: item.seq });
             seenSeqRef.current.set(item.attempt_id, item.seq);
+            itemOutcomes.push({ rev: item.rev, ackable: true });
           } else {
             hasUnsavedItem = true;
+            itemOutcomes.push({ rev: item.rev, ackable: false });
           }
         } catch {
           if (getOmrEpoch() !== startEpoch) return;
           saveFailedNow += 1;
           hasUnsavedItem = true;
+          itemOutcomes.push({ rev: item.rev, ackable: false });
         }
       }
 
@@ -408,8 +460,16 @@ export function usePhoneScanSession(opts: UsePhoneScanSessionOptions): PhoneScan
         return;
       }
 
-      // Cursor chỉ tiến khi toàn bộ lô đã được xử lý, lưu an toàn và ack thành công.
-      const nextCursor = hasUnsavedItem || ackError ? cursorRef.current : res.cursor;
+      // Khi relay trả rev cho từng phiếu, tiến cursor tới rev của phiếu cuối trong đoạn liên tiếp đã lưu/ack.
+      // Khi mất mạng lúc ack hoặc relay cũ không trả rev, giữ nguyên cursor hiện tại.
+      const nextCursor = computeNextPhoneScanCursor({
+        currentCursor: cursorRef.current,
+        responseCursor: res.cursor,
+        allItemsHaveRev,
+        outcomes: itemOutcomes,
+        hasUnsavedItem,
+        ackFailed: ackError !== null,
+      });
       cursorRef.current = nextCursor;
       const nextReceived = active.receivedCount + addedNow;
       const nextRejected = active.rejectedCount + rejectedNow;
