@@ -96,6 +96,42 @@ test.describe("Dashboard giáo viên 4 mục", () => {
     await expect(page.getByRole("button", { name: /^Phiên trực tiếp/ })).toHaveAttribute("aria-pressed", "true");
   });
 
+  test("đổi nguồn ngay trong báo cáo luôn cập nhật mục chính và mục con cả hai chiều", async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto("/");
+
+    const mainNav = page.getByRole("navigation", { name: "Mục chính" });
+
+    // Chiều 1: Thi online → Báo cáo phiên online → bấm "Nhập CSV bài giấy" trong báo cáo
+    await mainNav.getByRole("button", { name: /^Thi online:/ }).click();
+    await page
+      .getByRole("navigation", { name: "Mục con của Thi online" })
+      .getByRole("button", { name: "Báo cáo phiên online" })
+      .click();
+    await expect(mainNav.getByRole("button", { name: /^Thi online:/ })).toHaveAttribute("aria-current", "page");
+
+    await page.getByRole("button", { name: "Nhập CSV bài giấy" }).click();
+    await expect(page.getByRole("button", { name: "Nhập CSV bài giấy" })).toHaveAttribute("aria-pressed", "true");
+    await expect(mainNav.getByRole("button", { name: /^Thi giấy:/ })).toHaveAttribute("aria-current", "page");
+    await expect(mainNav.getByRole("button", { name: /^Thi online:/ })).not.toHaveAttribute("aria-current");
+    await expect(
+      page
+        .getByRole("navigation", { name: "Mục con của Thi giấy" })
+        .getByRole("button", { name: "Báo cáo bài giấy" }),
+    ).toHaveAttribute("aria-current", "page");
+
+    // Chiều 2: từ Báo cáo bài giấy → bấm "Phiên trực tiếp" trong báo cáo
+    await page.getByRole("button", { name: /^Phiên trực tiếp/ }).click();
+    await expect(page.getByRole("button", { name: /^Phiên trực tiếp/ })).toHaveAttribute("aria-pressed", "true");
+    await expect(mainNav.getByRole("button", { name: /^Thi online:/ })).toHaveAttribute("aria-current", "page");
+    await expect(mainNav.getByRole("button", { name: /^Thi giấy:/ })).not.toHaveAttribute("aria-current");
+    await expect(
+      page
+        .getByRole("navigation", { name: "Mục con của Thi online" })
+        .getByRole("button", { name: "Báo cáo phiên online" }),
+    ).toHaveAttribute("aria-current", "page");
+  });
+
   test("màn 360px hiện đúng 4 mục, không tràn ngang, menu kéo nhóm đủ 4 mục", async ({ page }) => {
     await page.setViewportSize({ width: 360, height: 740 });
     await page.goto("/");

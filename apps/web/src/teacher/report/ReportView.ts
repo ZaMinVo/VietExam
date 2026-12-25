@@ -52,6 +52,7 @@ export interface ReportViewProps {
   onPaperImportChange: (next: PaperImport | null) => void;
   onGoToImport: () => void;
   defaultSource?: SourceKind;
+  onSourceChange?: (next: SourceKind) => void;
 }
 
 type SourceKind = "live" | "paper";
@@ -350,6 +351,7 @@ export function ReportView(props: ReportViewProps) {
           : null,
       );
     }
+    props.onSourceChange?.(next);
   };
 
   const activeSourceLabel = useMemo(() => {

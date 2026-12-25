@@ -1259,6 +1259,7 @@ export function TeacherApp() {
               onPaperImportChange: setPaperImport,
               onGoToImport: () => handleSelectTab("import"),
               defaultSource: reportSource,
+              onSourceChange: setReportSource,
             })
           : null,
         (activeTab === "scan" || activeTab === "report") && omrClassError
