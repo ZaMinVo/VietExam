@@ -12,6 +12,8 @@ export interface RelayAttemptItem {
   seq: number;
   submitted: boolean;
   ciphertext: string;
+  /** Thứ tự tăng dần trên relay (không nhất thiết liên tiếp); vắng mặt ở relay cũ. */
+  rev?: number;
 }
 
 export interface ListAttemptsResponse {

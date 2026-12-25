@@ -72,16 +72,23 @@ async function readOmrMeta(page: Page): Promise<{
   });
 }
 
-async function relayAttemptCount(
+async function relayAttemptItems(
   relayBase: string,
   session: { sessionId: string; teacherToken: string },
-): Promise<number> {
+): Promise<Array<{ attempt_id: string; seq: number; rev?: number }>> {
   const res = await fetch(`${relayBase}/v1/sessions/${encodeURIComponent(session.sessionId)}/attempts?after=0`, {
     headers: { authorization: `Bearer ${session.teacherToken}` },
   });
   if (!res.ok) throw new Error(`relay attempts HTTP ${res.status}`);
-  const data = (await res.json()) as { items: unknown[] };
-  return data.items.length;
+  const data = (await res.json()) as { items: Array<{ attempt_id: string; seq: number; rev?: number }> };
+  return data.items;
+}
+
+async function relayAttemptCount(
+  relayBase: string,
+  session: { sessionId: string; teacherToken: string },
+): Promise<number> {
+  return (await relayAttemptItems(relayBase, session)).length;
 }
 
 async function openPhone(browser: import("@playwright/test").Browser, joinLink: string, relayBase: string) {
@@ -151,6 +158,10 @@ for (const badIndex of [1, 2, 3] as const) {
         };
       }, targetName);
 
+      const beforeMeta = await readOmrMeta(page);
+      const beforeItems = await relayAttemptItems(relayBase, beforeMeta.session!);
+      expect(beforeItems).toHaveLength(3);
+
       await context.unroute(/\/attempts(\?|$)/);
       await page.getByTestId("phone-scan-pull-btn").click();
 
@@ -163,7 +174,9 @@ for (const badIndex of [1, 2, 3] as const) {
       expect(mid.scanNames).not.toContain(targetName);
       expect(mid.session).not.toBeNull();
       expect(await relayAttemptCount(relayBase, mid.session!)).toBe(1);
-      expect(mid.session!.cursor).toBe("");
+      // Với relay trả rev từng phiếu: cursor tiến tới rev của phiếu cuối trong đoạn liên tiếp đã lưu.
+      const expectedCursor = badIndex === 1 ? "" : String(beforeItems[badIndex - 2]!.rev);
+      expect(mid.session!.cursor).toBe(expectedCursor);
 
       // Gỡ lỗi giả lập và kéo lại → phải đủ 3 phiếu, không trùng, relay còn 0.
       await page.evaluate(() => (window as unknown as { __restorePut: () => void }).__restorePut());
