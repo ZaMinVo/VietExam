@@ -203,9 +203,8 @@ export function ReportView(props: ReportViewProps) {
   const paperEvents = paperImport?.events ?? [];
   const paperWarnings = paperImport?.warnings ?? [];
   const paperFileName = paperImport?.fileName ?? null;
-  const [source, setSource] = useState<SourceKind>(
-    props.defaultSource ?? (paperImport ? "paper" : "live"),
-  );
+  const initialSource: SourceKind = props.defaultSource ?? (paperImport ? "paper" : "live");
+  const [source, setSource] = useState<SourceKind>(initialSource);
   const [sessions, setSessions] = useState<StoredLiveSession[]>([]);
   const [selectedSessionId, setSelectedSessionId] = useState<string>("");
   const [loadingSessions, setLoadingSessions] = useState(true);
@@ -215,7 +214,7 @@ export function ReportView(props: ReportViewProps) {
 
   const [liveEvents, setLiveEvents] = useState<AttemptEvent[]>([]);
   const [report, setReport] = useState<AnalysisReport | null>(() =>
-    paperImport && paperImport.events.length > 0
+    initialSource === "paper" && paperImport && paperImport.events.length > 0
       ? analyzePaperSnapshot(paperImport.events, paperImport.snapshot)
       : null,
   );
@@ -298,9 +297,13 @@ export function ReportView(props: ReportViewProps) {
   );
 
   useEffect(() => {
-    if (source === "live" && selectedSessionId && !loadingSessions) {
-      void analyzeLiveSession(selectedSessionId);
+    if (source !== "live") return;
+    if (loadingSessions || !selectedSessionId) {
+      setReport(null);
+      setLiveEvents([]);
+      return;
     }
+    void analyzeLiveSession(selectedSessionId);
   }, [analyzeLiveSession, loadingSessions, selectedSessionId, source]);
 
   const handlePaperFileChange = async (file: File | undefined) => {
@@ -350,6 +353,9 @@ export function ReportView(props: ReportViewProps) {
           ? analyzePaperSnapshot(paperEvents, paperImport.snapshot)
           : null,
       );
+    } else {
+      setReport(null);
+      setLiveEvents([]);
     }
     props.onSourceChange?.(next);
   };

@@ -132,6 +132,68 @@ test.describe("Dashboard giáo viên 4 mục", () => {
     ).toHaveAttribute("aria-current", "page");
   });
 
+  test("chưa có phiên online: sau khi nhập CSV bài giấy, mở báo cáo online luôn trống cả qua tab và nút", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto("/");
+
+    // Nạp đề mẫu và nhập CSV bài giấy gồm 3 học sinh (hồ sơ chưa có phiên online nào).
+    await page.getByRole("button", { name: "Nhập dữ liệu mẫu" }).click();
+    await expect(page.getByText(/Đã nhập \d+ câu từ de-mau-vat-ly-12\.csv/)).toBeVisible();
+
+    const mainNav = page.getByRole("navigation", { name: "Mục chính" });
+    await mainNav.getByRole("button", { name: /^Thi giấy:/ }).click();
+    await page
+      .getByRole("navigation", { name: "Mục con của Thi giấy" })
+      .getByRole("button", { name: "Báo cáo bài giấy" })
+      .click();
+
+    const noteText = await page.locator(".filter-note").first().innerText();
+    const totalQuestions = Number(noteText.match(/(\d+)\s+câu/)?.[1] ?? 10);
+    const cols = Array.from({ length: totalQuestions }, (_, i) => String(i + 1));
+    const answers = Array.from({ length: totalQuestions }, () => "A").join(",");
+    const csvContent = [
+      ["student_code", "variant_code", ...cols].join(","),
+      `HS-01,101,${answers}`,
+      `HS-02,101,${answers}`,
+      `HS-03,101,${answers}`,
+    ].join("\n");
+
+    await page.locator("#paper-csv-input").setInputFiles({
+      name: "bai-giay-3hs.csv",
+      mimeType: "text/csv",
+      buffer: Buffer.from(csvContent, "utf8"),
+    });
+    await expect(page.getByTestId("report-attempts-table").locator("tbody tr")).toHaveCount(3);
+
+    // Đường 1: chuyển qua tab Thi online → Báo cáo phiên online
+    await mainNav.getByRole("button", { name: /^Thi online:/ }).click();
+    await page
+      .getByRole("navigation", { name: "Mục con của Thi online" })
+      .getByRole("button", { name: "Báo cáo phiên online" })
+      .click();
+    await expect(page.getByRole("button", { name: "Phiên trực tiếp (0)" })).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByText(/Chưa có phiên trực tiếp nào/)).toBeVisible();
+    await expect(page.getByTestId("report-empty")).toBeVisible();
+    await expect(page.getByTestId("report-output")).toHaveCount(0);
+
+    // Quay lại Thi giấy → Báo cáo bài giấy vẫn giữ 3 học sinh giấy
+    await mainNav.getByRole("button", { name: /^Thi giấy:/ }).click();
+    await page
+      .getByRole("navigation", { name: "Mục con của Thi giấy" })
+      .getByRole("button", { name: "Báo cáo bài giấy" })
+      .click();
+    await expect(page.getByTestId("report-attempts-table").locator("tbody tr")).toHaveCount(3);
+
+    // Đường 2: bấm nút "Phiên trực tiếp (0)" ngay trong báo cáo
+    await page.getByRole("button", { name: "Phiên trực tiếp (0)" }).click();
+    await expect(page.getByRole("button", { name: "Phiên trực tiếp (0)" })).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByText(/Chưa có phiên trực tiếp nào/)).toBeVisible();
+    await expect(page.getByTestId("report-empty")).toBeVisible();
+    await expect(page.getByTestId("report-output")).toHaveCount(0);
+  });
+
   test("màn 360px hiện đúng 4 mục, không tràn ngang, menu kéo nhóm đủ 4 mục", async ({ page }) => {
     await page.setViewportSize({ width: 360, height: 740 });
     await page.goto("/");
