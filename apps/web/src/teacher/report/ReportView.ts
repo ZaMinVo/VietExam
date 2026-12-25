@@ -344,6 +344,7 @@ export function ReportView(props: ReportViewProps) {
   };
 
   const handleSwitchSource = (next: SourceKind) => {
+    if (next === source) return;
     setSource(next);
     setError(null);
     setExportNotice(null);
