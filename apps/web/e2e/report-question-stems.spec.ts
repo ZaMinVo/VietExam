@@ -1,5 +1,9 @@
+import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { expect, test } from "@playwright/test";
+import { startRelay } from "../../../apps/relay/src/server";
+import { encryptBody, importKey, keyFromJoinUrl } from "../../../packages/core/src/crypto";
+import type { AttemptSnapshot } from "../../../packages/core/src/schema";
 
 function parseCsvRows(text: string): string[][] {
   const clean = text.replace(/^\uFEFF/, "").trim();
@@ -371,6 +375,7 @@ test("báo cáo phiên trực tiếp (online, 12 câu trộn): 'Câu n' khớp v
       status: "open",
       revealed: false,
       question_count: 12,
+      question_order: shuffledIds,
       reveal_payload: { answers },
       cursor: "1",
     };
@@ -432,4 +437,339 @@ test("báo cáo phiên trực tiếp (online, 12 câu trộn): 'Câu n' khớp v
   for (const item of expected) {
     expect(html).toContain(`Câu ${item.pos}: ${item.marker}`);
   }
+});
+
+test("phiên online đã lưu question_order: trộn lại đề seed khác (không tải lại) và xóa đề cũ vẫn đúng số câu", async ({
+  page,
+}) => {
+  const e2ePort = process.env.E2E_PORT || "4173";
+  const webOrigin = `http://127.0.0.1:${e2ePort}`;
+  const relay = await startRelay({
+    database: ":memory:",
+    port: 0,
+    host: "127.0.0.1",
+    publicWebUrl: webOrigin,
+    allowedOrigins: [webOrigin],
+  });
+
+  try {
+    const relayBase = `http://127.0.0.1:${relay.port}`;
+    await page.goto("/");
+    await expect(page.getByRole("navigation", { name: "Quy trình làm việc" })).toBeVisible();
+    await page.waitForFunction(async () => {
+      const db = await new Promise<IDBDatabase>((resolve, reject) => {
+        const req = indexedDB.open("vietexam-teacher-db");
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+      const ready = db.objectStoreNames.contains("bank_questions") && db.objectStoreNames.contains("exams");
+      db.close();
+      return ready;
+    });
+
+    const { csv, markers } = make12QuestionCsv();
+    await page.locator('input[type="file"]').first().setInputFiles({
+      name: "de-12-remix.csv",
+      mimeType: "text/csv",
+      buffer: Buffer.from(csv, "utf8"),
+    });
+    await expect(page.getByText(/Đã nhập 12 câu từ de-12-remix\.csv/)).toBeVisible();
+
+    // 1. Trộn 1 mã đề 101 với seed thu-dien-thoai và ghi lại vị trí thật.
+    await page.getByRole("navigation", { name: "Quy trình làm việc" }).getByRole("button", { name: /^Trộn đề/ }).click();
+    await page.locator("#mix-variant-count").fill("1");
+    await page.locator("#mix-seed").fill("thu-dien-thoai");
+    await page.getByRole("button", { name: "Trộn đề thử" }).click();
+    await expect(page.getByRole("button", { name: "Xuất CSV mã 101" })).toBeVisible();
+
+    const [v1Download] = await Promise.all([
+      page.waitForEvent("download"),
+      page.getByRole("button", { name: "Xuất CSV mã 101" }).click(),
+    ]);
+    const originalPos = stemPositionMapFromVariantCsv(await readFile((await v1Download.path())!, "utf8"), markers);
+    expect(originalPos.size).toBe(12);
+
+    // 2. Tạo phiên trực tiếp thật qua LiveView (phải lưu question_order vào IndexedDB).
+    await page.getByRole("navigation", { name: "Quy trình làm việc" }).getByRole("button", { name: /^Cho thi/ }).click();
+    await expect(page.getByRole("heading", { name: "Quiz trực tiếp qua QR" })).toBeVisible();
+    await page.getByLabel("Tên bài kiểm tra").fill("Phiên remix test");
+    await page.getByLabel("Địa chỉ relay").fill(relayBase);
+    await page.getByRole("button", { name: "Tạo phiên trực tiếp" }).click();
+
+    const joinLinkEl = page.getByTestId("live-join-link");
+    await expect(joinLinkEl).toBeVisible();
+    const joinLink = (await joinLinkEl.textContent()) ?? "";
+    const keyStr = keyFromJoinUrl(joinLink);
+    const sessionId = /\/s\/([A-Za-z0-9_-]{22})#k=/.exec(joinLink)?.[1] ?? "";
+    expect(keyStr).not.toBeNull();
+    expect(sessionId).toHaveLength(22);
+
+    const sessionKey = await importKey(keyStr!);
+    const storedOrder = await page.evaluate(async (sid) => {
+      const db = await new Promise<IDBDatabase>((resolve, reject) => {
+        const req = indexedDB.open("vietexam-teacher-db");
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+      const tx = db.transaction(["sessions"], "readonly");
+      const rec = await new Promise<Record<string, unknown> | undefined>((resolve, reject) => {
+        const r = tx.objectStore("sessions").get(sid);
+        r.onsuccess = () => resolve(r.result as Record<string, unknown> | undefined);
+        r.onerror = () => reject(r.error);
+      });
+      db.close();
+      return rec?.question_order as string[] | undefined;
+    }, sessionId);
+    expect(Array.isArray(storedOrder)).toBe(true);
+    expect(storedOrder).toHaveLength(12);
+
+    // 1 học sinh giả nộp bài và kéo bài về.
+    const attemptId = randomUUID();
+    const snapshot: AttemptSnapshot = {
+      attempt_id: attemptId,
+      seq: 1,
+      submitted: true,
+      events: storedOrder!.map((qId, idx) => ({
+        attempt_id: attemptId,
+        session_id: sessionId,
+        student_code: "HS-REMIX-01",
+        variant_code: "101",
+        question_id: qId,
+        position: idx + 1,
+        selected: "A",
+        time_spent_ms: 1500,
+        answered_at: new Date().toISOString(),
+      })),
+    };
+    const ct = await encryptBody(sessionKey, snapshot, {
+      field: "attempt",
+      sessionId,
+      attemptId,
+      seq: 1,
+    });
+    const res = await fetch(`${relayBase}/v1/sessions/${sessionId}/attempts/${attemptId}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ seq: 1, submitted: true, ciphertext: ct }),
+    });
+    expect(res.status).toBe(200);
+    await expect(page.getByTestId("live-submitted-count")).toHaveText("1", { timeout: 10_000 });
+    await page.getByRole("button", { name: /Kéo bài/ }).click();
+    await expect(page.getByText("HS-REMIX-01")).toBeVisible({ timeout: 10_000 });
+
+    // 3. Quay lại Trộn đề, trộn lại với seed-khac (KHÔNG tải lại trang).
+    await page.getByRole("navigation", { name: "Quy trình làm việc" }).getByRole("button", { name: /^Trộn đề/ }).click();
+    await page.locator("#mix-variant-count").fill("1");
+    await page.locator("#mix-seed").fill("seed-khac");
+    await page.getByRole("button", { name: "Trộn đề thử" }).click();
+    await expect(page.getByRole("button", { name: "Xuất CSV mã 101" })).toBeVisible();
+
+    const [v2Download] = await Promise.all([
+      page.waitForEvent("download"),
+      page.getByRole("button", { name: "Xuất CSV mã 101" }).click(),
+    ]);
+    const remixedPos = stemPositionMapFromVariantCsv(await readFile((await v2Download.path())!, "utf8"), markers);
+    const diffCount = markers.filter((m) => originalPos.get(m) !== remixedPos.get(m)).length;
+    expect(diffCount).toBeGreaterThan(0);
+
+    // 4. Mở Xem báo cáo (không tải lại trang) -> số câu PHẢI khớp đề gốc thu-dien-thoai.
+    await page.getByRole("navigation", { name: "Quy trình làm việc" }).getByRole("button", { name: /^Xem báo cáo/ }).click();
+    await expect(page.getByTestId("report-items-table").locator("tbody tr")).toHaveCount(12);
+    const tableText = await page.getByTestId("report-items-table").innerText();
+    for (const marker of markers) {
+      expect(tableText).toContain(`Câu ${originalPos.get(marker)!}: ${marker}`);
+    }
+
+    const [htmlDownload] = await Promise.all([
+      page.waitForEvent("download"),
+      page.getByRole("button", { name: "Xuất HTML" }).click(),
+    ]);
+    const html = await readFile((await htmlDownload.path())!, "utf8");
+    for (const marker of markers) {
+      expect(html).toContain(`Câu ${originalPos.get(marker)!}: ${marker}`);
+    }
+
+    // 5. Xóa đề cũ khỏi IndexedDB, chỉ để lại đề mới (cùng tập câu, khác thứ tự) -> vẫn đúng số gốc.
+    await page.evaluate(async () => {
+      const db = await new Promise<IDBDatabase>((resolve, reject) => {
+        const req = indexedDB.open("vietexam-teacher-db");
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+      const tx = db.transaction(["exams"], "readwrite");
+      const all = await new Promise<Array<{ id: string; mix_config?: { seed?: string } }>>((resolve, reject) => {
+        const r = tx.objectStore("exams").getAll();
+        r.onsuccess = () => resolve(r.result as Array<{ id: string; mix_config?: { seed?: string } }>);
+        r.onerror = () => reject(r.error);
+      });
+      for (const exam of all) {
+        if (exam.mix_config?.seed === "thu-dien-thoai") {
+          tx.objectStore("exams").delete(exam.id);
+        }
+      }
+      await new Promise<void>((resolve, reject) => {
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+      });
+      db.close();
+    });
+    await page.reload();
+    await page.getByRole("navigation", { name: "Quy trình làm việc" }).getByRole("button", { name: /^Xem báo cáo/ }).click();
+    await expect(page.getByTestId("report-items-table").locator("tbody tr")).toHaveCount(12);
+    const tableAfterDelete = await page.getByTestId("report-items-table").innerText();
+    for (const marker of markers) {
+      expect(tableAfterDelete).toContain(`Câu ${originalPos.get(marker)!}: ${marker}`);
+    }
+  } finally {
+    await relay.close();
+  }
+});
+
+test("phiên online cũ không có question_order: bỏ số câu, không đoán theo đề đang có", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByRole("navigation", { name: "Quy trình làm việc" })).toBeVisible();
+  await page.waitForFunction(async () => {
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const req = indexedDB.open("vietexam-teacher-db");
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+    const ready = db.objectStoreNames.contains("bank_questions") && db.objectStoreNames.contains("exams");
+    db.close();
+    return ready;
+  });
+
+  // Seed kho 12 câu, đề trộn mã 101 có cùng tập câu, nhưng phiên cũ KHÔNG có question_order.
+  const markers = await page.evaluate(async () => {
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const req = indexedDB.open("vietexam-teacher-db");
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+
+    const bankId = "default";
+    const sortedIds = Array.from({ length: 12 }, (_, i) => `legacy-q-${String(i + 1).padStart(2, "0")}`);
+    const shuffledIds = [...sortedIds].reverse();
+    const now = "2026-12-25T08:00:00.000Z";
+    const questions = sortedIds.map((id, i) => ({
+      id,
+      bank_id: bankId,
+      type: "single",
+      stem: [{ kind: "text", text: `Câu cũ ${String(i + 1).padStart(2, "0")}: Không được đoán số` }],
+      options: ["A", "B", "C", "D"].map((opt) => ({
+        id: opt,
+        content: [{ kind: "text", text: `Phương án ${opt}` }],
+      })),
+      correct: ["A"],
+      keep_option_order: false,
+      topic: "Vật lý",
+      tags: [],
+      source: { file: "legacy.csv", locator: `row ${i + 2}` },
+      simhash: `00000000000001${String(i).padStart(2, "0")}`,
+      low_confidence_hash: false,
+      has_media: false,
+      has_ole_equation: false,
+    }));
+
+    const exam = {
+      id: "exam-legacy-101",
+      bank_id: bankId,
+      title: "Đề mới cùng tập câu",
+      mix_config: {
+        variant_count: 1,
+        seed: "other-seed",
+        question_ids: sortedIds,
+        locked_tail: [],
+        shuffle_options: true,
+        balance_topics: false,
+      },
+      variants: [
+        {
+          variant_code: "101",
+          seed: "other-seed",
+          items: shuffledIds.map((id, idx) => ({
+            position: idx + 1,
+            question_id: id,
+            option_order: ["A", "B", "C", "D"],
+          })),
+        },
+      ],
+      answer_key: {
+        exam_id: "exam-legacy-101",
+        variants: { "101": shuffledIds.map(() => "A") },
+      },
+      created_at: now,
+    };
+
+    const answers: Record<string, { correct: string[] }> = {};
+    for (const id of sortedIds) answers[id] = { correct: ["A"] };
+    const session = {
+      session_id: "sess-legacy-101",
+      teacher_token: "tok-legacy",
+      key_string: "key-legacy",
+      relay_base: "http://127.0.0.1:4230",
+      join_link: "http://127.0.0.1:4230/#sess-legacy-101",
+      title: "Phiên cũ thiếu question_order",
+      variant_code: "101",
+      ends_at: "2026-12-25T09:00:00.000Z",
+      expires_at: "2026-12-26T09:00:00.000Z",
+      created_at: now,
+      status: "open",
+      revealed: false,
+      question_count: 12,
+      // Cố ý không có question_order.
+      reveal_payload: { answers },
+      cursor: "1",
+    };
+
+    const attempt = {
+      session_id: "sess-legacy-101",
+      attempt_id: "att-legacy-01",
+      student_code: "HS-LEGACY-01",
+      seq: 1,
+      submitted: true,
+      answered_count: 12,
+      total_count: 12,
+      events: sortedIds.map((id) => ({
+        attempt_id: "att-legacy-01",
+        student_code: "HS-LEGACY-01",
+        variant_code: "101",
+        question_id: id,
+        selected: "A",
+        answered_at: now,
+      })),
+    };
+
+    const tx = db.transaction(["bank_questions", "exams", "sessions", "attempts"], "readwrite");
+    for (const q of questions) tx.objectStore("bank_questions").put(q);
+    tx.objectStore("exams").put(exam);
+    tx.objectStore("sessions").put(session);
+    tx.objectStore("attempts").put(attempt);
+    await new Promise<void>((resolve, reject) => {
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+    db.close();
+    return sortedIds.map((_, i) => `Câu cũ ${String(i + 1).padStart(2, "0")}: Không được đoán số`);
+  });
+
+  await page.reload();
+  await page.getByRole("navigation", { name: "Quy trình làm việc" }).getByRole("button", { name: /^Xem báo cáo/ }).click();
+  await expect(page.getByTestId("report-items-table").locator("tbody tr")).toHaveCount(12);
+
+  const tableText = await page.getByTestId("report-items-table").innerText();
+  for (const marker of markers) {
+    expect(tableText).toContain(marker);
+  }
+  expect(tableText).not.toMatch(/Câu \d+:\s*Câu cũ/);
+
+  const [htmlDownload] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByRole("button", { name: "Xuất HTML" }).click(),
+  ]);
+  const html = await readFile((await htmlDownload.path())!, "utf8");
+  for (const marker of markers) {
+    expect(html).toContain(marker);
+  }
+  expect(html).not.toMatch(/Câu \d+:\s*Câu cũ/);
 });

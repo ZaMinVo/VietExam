@@ -98,57 +98,26 @@ export function buildQuestionPositions(
   return { variantCodes, byQuestion };
 }
 
-function sameQuestionSet(variant: ExamVariant, qIds: ReadonlySet<string>): boolean {
-  if (variant.items.length !== qIds.size) return false;
-  return variant.items.every((item) => qIds.has(item.question_id));
-}
-
-function variantOrderSignature(variant: ExamVariant): string {
-  return [...variant.items]
-    .sort((a, b) => a.position - b.position)
-    .map((item) => `${item.position}:${item.question_id}`)
-    .join("|");
-}
-
 /**
- * Tìm đúng ExamVariant tương ứng với phiên trực tiếp đã lưu (không đoán nếu mơ hồ).
- * Ưu tiên: exam_id -> mixResult đang mở (khớp tập câu hỏi) -> exams đã lưu (duy nhất 1 thứ tự).
+ * Tạo ánh xạ vị trí câu cho phiên trực tiếp CHỈ từ question_order đã lưu lúc tạo phiên.
+ * Không đoán từ đề đang trộn hay kho đề; phiên cũ thiếu trường này trả về rỗng (bỏ số).
  */
-export function findMatchingLiveVariants(
-  session: { variant_code: string; exam_id?: string },
-  sessionQuestionIds: readonly string[],
-  mixResult: { variants: readonly ExamVariant[] } | null,
-  exams: readonly { id: string; variants: readonly ExamVariant[] }[],
-): ExamVariant[] {
-  if (session.exam_id) {
-    const byId = exams
-      .find((e) => e.id === session.exam_id)
-      ?.variants.find((v) => v.variant_code === session.variant_code);
-    if (byId) return [byId];
+export function buildQuestionPositionsFromOrder(
+  variantCode: string,
+  questionOrder?: readonly string[],
+): QuestionPositionMap {
+  if (!questionOrder || questionOrder.length === 0) {
+    return { variantCodes: [], byQuestion: {} };
   }
-
-  const qSet = new Set(sessionQuestionIds);
-  if (qSet.size === 0) return [];
-
-  const fromMix = mixResult?.variants.find(
-    (v) => v.variant_code === session.variant_code && sameQuestionSet(v, qSet),
-  );
-  if (fromMix) return [fromMix];
-
-  const matchingStored: ExamVariant[] = [];
-  for (const exam of exams) {
-    for (const v of exam.variants) {
-      if (v.variant_code === session.variant_code && sameQuestionSet(v, qSet)) {
-        matchingStored.push(v);
-      }
-    }
-  }
-  if (matchingStored.length === 0) return [];
-  const firstSig = variantOrderSignature(matchingStored[0]!);
-  if (matchingStored.every((v) => variantOrderSignature(v) === firstSig)) {
-    return [matchingStored[0]!];
-  }
-  return [];
+  const byQuestion: Record<string, QuestionPositionEntry[]> = {};
+  questionOrder.forEach((qId, idx) => {
+    if (!qId) return;
+    byQuestion[qId] = [{ variantCode, position: idx + 1 }];
+  });
+  return {
+    variantCodes: variantCode ? [variantCode] : [],
+    byQuestion,
+  };
 }
 
 export function formatQuestionDisplay(

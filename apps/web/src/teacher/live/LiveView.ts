@@ -212,6 +212,7 @@ export function LiveView(props: LiveViewProps) {
           status: latest.status,
           revealed: latest.revealed,
           questionCount: latest.question_count,
+          ...(latest.question_order ? { questionOrder: latest.question_order } : {}),
           revealPayload: latest.reveal_payload,
         };
         const list = savedAttempts
@@ -264,6 +265,7 @@ export function LiveView(props: LiveViewProps) {
     status: active.status,
     revealed: active.revealed,
     question_count: active.questionCount,
+    ...(active.questionOrder ? { question_order: active.questionOrder } : {}),
     reveal_payload: active.revealPayload,
     cursor: nextCursor,
   });
@@ -332,6 +334,9 @@ export function LiveView(props: LiveViewProps) {
         status: "open",
         revealed: false,
         questionCount: exam.questions.length,
+        questionOrder: [...exam.questions]
+          .sort((a, b) => a.position - b.position)
+          .map((q) => q.id),
         revealPayload: reveal,
       };
 

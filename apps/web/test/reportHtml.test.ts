@@ -2,9 +2,9 @@ import { describe, expect, it } from "vitest";
 import type { AnalysisReport, ExamVariant } from "@vietexam/core/schema";
 import {
   buildQuestionPositions,
+  buildQuestionPositionsFromOrder,
   buildReportHtml,
   escapeHtml,
-  findMatchingLiveVariants,
   formatMetric,
   formatQuestionDisplay,
   formatQuestionLabel,
@@ -362,89 +362,28 @@ describe("reportHtml helpers", () => {
     expect(html).not.toContain("Câu 1: Câu hỏi q-01");
   });
 
-  it("matches live session variants safely by exam_id, mixResult, or unique stored exam", () => {
-    const v101: ExamVariant = {
-      variant_code: "101",
-      seed: "s1",
-      items: [
-        { position: 1, question_id: "qB", option_order: ["A", "B"] },
-        { position: 2, question_id: "qA", option_order: ["A", "B"] },
-      ],
-    };
-    const v101Alt: ExamVariant = {
-      variant_code: "101",
-      seed: "s2",
-      items: [
-        { position: 1, question_id: "qA", option_order: ["A", "B"] },
-        { position: 2, question_id: "qB", option_order: ["A", "B"] },
-      ],
-    };
-    const vOther: ExamVariant = {
-      variant_code: "101",
-      seed: "other",
-      items: [
-        { position: 1, question_id: "qX", option_order: ["A", "B"] },
-        { position: 2, question_id: "qY", option_order: ["A", "B"] },
-      ],
-    };
+  it("builds online question positions strictly from stored question_order and never guesses when missing", () => {
+    const order = ["q-05", "q-01", "q-03", "q-02", "q-04"];
+    const positions = buildQuestionPositionsFromOrder("101", order);
+    expect(positions).toEqual({
+      variantCodes: ["101"],
+      byQuestion: {
+        "q-05": [{ variantCode: "101", position: 1 }],
+        "q-01": [{ variantCode: "101", position: 2 }],
+        "q-03": [{ variantCode: "101", position: 3 }],
+        "q-02": [{ variantCode: "101", position: 4 }],
+        "q-04": [{ variantCode: "101", position: 5 }],
+      },
+    });
 
-    // Match by exam_id
-    expect(
-      findMatchingLiveVariants(
-        { variant_code: "101", exam_id: "exam-2" },
-        ["qA", "qB"],
-        null,
-        [
-          { id: "exam-1", variants: [v101] },
-          { id: "exam-2", variants: [v101Alt] },
-        ],
-      ),
-    ).toEqual([v101Alt]);
-
-    // Match by mixResult with exact question set
-    expect(
-      findMatchingLiveVariants(
-        { variant_code: "101" },
-        ["qA", "qB"],
-        { variants: [v101] },
-        [],
-      ),
-    ).toEqual([v101]);
-
-    // Do not match mixResult with different question set
-    expect(
-      findMatchingLiveVariants(
-        { variant_code: "101" },
-        ["qA", "qB"],
-        { variants: [vOther] },
-        [],
-      ),
-    ).toEqual([]);
-
-    // Match unique stored exam
-    expect(
-      findMatchingLiveVariants(
-        { variant_code: "101" },
-        ["qA", "qB"],
-        null,
-        [
-          { id: "exam-other", variants: [vOther] },
-          { id: "exam-match", variants: [v101] },
-        ],
-      ),
-    ).toEqual([v101]);
-
-    // Return [] when multiple stored exams match with different orders (ambiguous)
-    expect(
-      findMatchingLiveVariants(
-        { variant_code: "101" },
-        ["qA", "qB"],
-        null,
-        [
-          { id: "exam-1", variants: [v101] },
-          { id: "exam-2", variants: [v101Alt] },
-        ],
-      ),
-    ).toEqual([]);
+    // Phiên cũ không có question_order -> không được trả về vị trí đoán.
+    expect(buildQuestionPositionsFromOrder("101", undefined)).toEqual({
+      variantCodes: [],
+      byQuestion: {},
+    });
+    expect(buildQuestionPositionsFromOrder("101", [])).toEqual({
+      variantCodes: [],
+      byQuestion: {},
+    });
   });
 });

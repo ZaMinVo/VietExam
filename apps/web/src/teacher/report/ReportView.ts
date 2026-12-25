@@ -15,8 +15,8 @@ import { readImportBytes, type MixResult } from "../coreAdapter";
 import { loadAttemptsForSession, loadLiveSessions, type StoredExam, type StoredLiveSession } from "../storage";
 import {
   buildQuestionPositions,
+  buildQuestionPositionsFromOrder,
   buildReportHtml,
-  findMatchingLiveVariants,
   formatFlagCode,
   formatMetric,
   formatQuestionDisplay,
@@ -373,31 +373,16 @@ export function ReportView(props: ReportViewProps) {
     if (!report) {
       return { variantCodes: [], byQuestion: {} };
     }
-    const activeCodes = report.attempts.map((a) => a.variant_code);
     if (source === "paper") {
+      const activeCodes = report.attempts.map((a) => a.variant_code);
       return buildQuestionPositions(paperImport?.snapshot.variants ?? [], activeCodes);
     }
     const target = sessions.find((s) => s.session_id === selectedSessionId);
     if (!target) {
       return { variantCodes: [], byQuestion: {} };
     }
-    const sessionQuestionIds = Array.from(
-      new Set([
-        ...Object.keys(target.reveal_payload.answers),
-        ...liveEvents.map((e) => e.question_id),
-      ]),
-    );
-    const matchedVariants = findMatchingLiveVariants(
-      target,
-      sessionQuestionIds,
-      props.mixResult,
-      props.exams ?? [],
-    );
-    return buildQuestionPositions(
-      matchedVariants,
-      activeCodes.length > 0 ? activeCodes : [target.variant_code],
-    );
-  }, [liveEvents, paperImport?.snapshot.variants, props.exams, props.mixResult, report, selectedSessionId, sessions, source]);
+    return buildQuestionPositionsFromOrder(target.variant_code, target.question_order);
+  }, [paperImport?.snapshot.variants, report, selectedSessionId, sessions, source]);
 
   const variantCount = questionPositions.variantCodes.length;
 

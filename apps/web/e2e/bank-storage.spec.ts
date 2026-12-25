@@ -372,4 +372,59 @@ test.describe("sao lưu và khôi phục", () => {
     expect(after.banks).toMatchObject([{ id: "default", name: "Kho chung" }]);
     for (const name of ["bank_questions", "exams", "media", "warnings", "questions", "meta"]) expect(after[name]).toEqual([]);
   });
+
+  test("sao lưu và khôi phục giữ question_order; bản sao lưu cũ thiếu question_order vẫn khôi phục được", async ({
+    page,
+    browser,
+    baseURL,
+  }) => {
+    await blank(page);
+    await seedV3(page);
+    await load(page);
+    // Ghi thêm question_order vào phiên s1.
+    await page.evaluate(async () => {
+      const [session] = await window.ve.loadLiveSessions();
+      const db = await window.ve.openDB("vietexam-teacher-db");
+      await db.put("sessions", { ...session!, question_order: ["q2", "q1"] });
+      db.close();
+    });
+
+    const withOrder = await backupBytes(page, true);
+    const parsed = JSON.parse(await text(page, withOrder)) as { sessions: Record<string, unknown>[] };
+    expect(parsed.sessions[0]?.question_order).toEqual(["q2", "q1"]);
+
+    // Khôi phục bản mới -> giữ nguyên question_order.
+    const ctx1 = await browser.newContext({ baseURL });
+    const page1 = await ctx1.newPage();
+    await fresh(page1);
+    await restore(page1, withOrder, "replace");
+    const restoredNew = await page1.evaluate(async () => (await window.ve.loadLiveSessions())[0]!);
+    expect(restoredNew.question_order).toEqual(["q2", "q1"]);
+    await ctx1.close();
+
+    // Tạo bản sao lưu cũ không có trường question_order -> khôi phục không lỗi.
+    const legacyPayload = {
+      ...parsed,
+      sessions: parsed.sessions.map((s) => {
+        const copy = { ...s };
+        delete copy.question_order;
+        return copy;
+      }),
+    };
+    const legacyBytes = await page.evaluate(async (payload) => {
+      const blob = await new Response(
+        new Blob([payload]).stream().pipeThrough(new CompressionStream("gzip")),
+      ).blob();
+      return [...new Uint8Array(await blob.arrayBuffer())];
+    }, JSON.stringify(legacyPayload));
+
+    const ctx2 = await browser.newContext({ baseURL });
+    const page2 = await ctx2.newPage();
+    await fresh(page2);
+    await restore(page2, legacyBytes, "replace");
+    const restoredOld = await page2.evaluate(async () => (await window.ve.loadLiveSessions())[0]!);
+    expect(restoredOld.question_order).toBeUndefined();
+    expect(restoredOld.restored).toBe(true);
+    await ctx2.close();
+  });
 });
