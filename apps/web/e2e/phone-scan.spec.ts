@@ -165,7 +165,12 @@ test.describe("Chụp phiếu bằng điện thoại (/c/<session>#k=<khóa>)", 
       const sheet2Png = await renderSheetSvgToPng(page, svg, bubbleCoords(10, "000102", variantCode, answers));
 
       // Giáo viên tạo phiên nhận ảnh từ điện thoại
-      await page.getByTestId("phone-scan-relay-input").fill(relayBase);
+      await page.route(`${WEB_ORIGIN}/v1/**`, async (route) => {
+        const target = route.request().url().replace(WEB_ORIGIN, relayBase);
+        const resp = await route.fetch({ url: target });
+        await route.fulfill({ response: resp });
+      });
+      await page.getByTestId("phone-scan-relay-input").fill(WEB_ORIGIN);
       await page.getByTestId("phone-scan-start-btn").click();
 
       const linkInput = page.getByTestId("phone-scan-link-input");

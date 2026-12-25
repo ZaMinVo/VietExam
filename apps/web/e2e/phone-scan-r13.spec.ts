@@ -22,6 +22,13 @@ async function makeTinyJpeg(page: Page, color = "#224466"): Promise<Buffer> {
 }
 
 async function createScanSession(page: Page, relayBase: string): Promise<{ joinLink: string }> {
+  // Chuyển join_url_base về đúng origin của relay tạm trong test để giữ kết nối SSE trực tiếp (không bị route.fetch đệm).
+  await page.route(`${relayBase}/v1/sessions`, async (route) => {
+    const resp = await route.fetch();
+    const json = (await resp.json()) as Record<string, unknown>;
+    json.join_url_base = `${relayBase}/c`;
+    await route.fulfill({ response: resp, json });
+  });
   await page.goto("/");
   await page.getByRole("button", { name: /Cho thi:/ }).click();
   await page.getByRole("button", { name: "Chấm phiếu" }).click();

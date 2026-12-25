@@ -123,6 +123,13 @@ test("P1 điểm 1: cảnh báo QR, phiếu điện thoại vào needs_review r�
     // Nhập danh sách SBD để phiếu hợp lệ hoàn toàn.
     await page.getByLabel("Danh sách SBD để đối chiếu").fill("000101\n000102");
 
+    // Chuyển join_url_base về đúng origin của relay tạm trong test để giữ kết nối SSE trực tiếp.
+    await page.route(`${relayBase}/v1/sessions`, async (route) => {
+      const resp = await route.fetch();
+      const json = (await resp.json()) as Record<string, unknown>;
+      json.join_url_base = `${relayBase}/c`;
+      await route.fulfill({ response: resp, json });
+    });
     // 1. Tạo phiên nhận ảnh → phải hiện cảnh báo "Không chiếu mã này cho học sinh xem" cạnh QR.
     await page.getByTestId("phone-scan-relay-input").fill(relayBase);
     await page.getByTestId("phone-scan-start-btn").click();

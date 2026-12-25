@@ -201,6 +201,16 @@ export async function publishReveal(
   }
 }
 
+export class RelayHttpError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+  ) {
+    super(message);
+    this.name = "RelayHttpError";
+  }
+}
+
 export async function closeLiveSession(
   relayBase: string,
   sessionId: string,
@@ -220,7 +230,7 @@ export async function closeLiveSession(
       ...(controller ? { signal: controller.signal } : {}),
     });
     if (!res.ok) {
-      throw new Error(`Không đóng được phiên (HTTP ${res.status}).`);
+      throw new RelayHttpError(`Không đóng được phiên (HTTP ${res.status}).`, res.status);
     }
   } finally {
     if (timer !== null) globalThis.clearTimeout(timer);
@@ -239,6 +249,6 @@ export async function deleteLiveSession(
     credentials: "omit",
   });
   if (!res.ok && res.status !== 204 && res.status !== 404) {
-    throw new Error(`Không xóa được phiên (HTTP ${res.status}).`);
+    throw new RelayHttpError(`Không xóa được phiên (HTTP ${res.status}).`, res.status);
   }
 }

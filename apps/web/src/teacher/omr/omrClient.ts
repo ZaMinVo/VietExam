@@ -109,7 +109,10 @@ export interface DecodedSheetImage {
   height: number;
 }
 
-export async function decodeFileToSheetImage(file: File): Promise<DecodedSheetImage> {
+export async function decodeFileToSheetImage(
+  file: File,
+  opts?: { maxNaturalDimension?: number },
+): Promise<DecodedSheetImage> {
   const url = URL.createObjectURL(file);
   try {
     const img = await new Promise<HTMLImageElement>((resolve, reject) => {
@@ -118,7 +121,17 @@ export async function decodeFileToSheetImage(file: File): Promise<DecodedSheetIm
       el.onerror = () => reject(new Error("Không mở được tệp ảnh này."));
       el.src = url;
     });
-    const { w, h } = fitSize(img.naturalWidth || img.width, img.naturalHeight || img.height);
+    const naturalW = img.naturalWidth || img.width;
+    const naturalH = img.naturalHeight || img.height;
+    if (
+      opts?.maxNaturalDimension &&
+      (naturalW > opts.maxNaturalDimension || naturalH > opts.maxNaturalDimension)
+    ) {
+      throw new Error(
+        `Ảnh quá lớn (${naturalW}×${naturalH} px, vượt giới hạn ${opts.maxNaturalDimension} px mỗi chiều).`,
+      );
+    }
+    const { w, h } = fitSize(naturalW, naturalH);
     const canvas = document.createElement("canvas");
     canvas.width = w;
     canvas.height = h;
