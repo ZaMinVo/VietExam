@@ -133,6 +133,15 @@ export function PhoneScanPanel(props: PhoneScanPanelProps) {
                     }),
                   )
                 : h("p", { className: "ve-omr-hint" }, "Liên kết quá dài để tạo mã QR."),
+              h(
+                "div",
+                { "data-testid": "phone-scan-qr-warning" },
+                h(Alert, {
+                  type: "warning",
+                  showIcon: true,
+                  message: "Không chiếu mã này cho học sinh xem",
+                }),
+              ),
               h(Input, {
                 value: session.joinLink,
                 readOnly: true,

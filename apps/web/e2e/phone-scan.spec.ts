@@ -262,6 +262,11 @@ test.describe("Chụp phiếu bằng điện thoại (/c/<session>#k=<khóa>)", 
       await expect(page.getByText("phieu-000101.png")).toHaveCount(1);
       await expect(page.getByText("phieu-000102.png")).toHaveCount(1);
 
+      // P1: phiếu từ điện thoại vào needs_review cho đến khi giáo viên duyệt cả lô.
+      const approveBatchBtn = page.getByTestId("phone-scan-approve-batch-btn");
+      await expect(approveBatchBtn).toContainText("2");
+      await approveBatchBtn.click();
+
       // Đưa vào Báo cáo và kiểm tra SBD + điểm thật
       const sendBtn = page.getByTestId("omr-send-to-report-btn");
       await expect(sendBtn).toContainText("Chuyển 2 phiếu sang Báo cáo");

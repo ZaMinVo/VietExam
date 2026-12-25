@@ -142,6 +142,7 @@ function normalizeStoredExamId(examId: string | undefined): string | undefined {
  *   gắn đề và chưa từng được xác nhận.
  */
 function canAutoSettleForExam(item: ScannedItem): boolean {
+  if (item.source === "phone") return false;
   if (item.errorCode || item.sheet === null) return false;
   if (item.examId === LEGACY_CURRENT_EXAM_ID) return false;
   if (item.needsManualReconfirm) return false;
@@ -536,7 +537,11 @@ export function ScanView(props: ScanViewProps) {
           ? sbdNorm.length === 0 || !normalizedRosterSet.has(sbdNorm)
           : false;
       const needsBatchExamAck = Boolean(newerOverlappingExam);
-      const settled = rawSettled && variantKnown && !rosterMismatch && !needsBatchExamAck ? rawSettled : null;
+      const requiresPhoneReview = source === "phone";
+      const settled =
+        !requiresPhoneReview && rawSettled && variantKnown && !rosterMismatch && !needsBatchExamAck
+          ? rawSettled
+          : null;
       const entry: ScannedItem = {
         id,
         ...(phoneKey ? { phoneKey } : {}),
@@ -747,6 +752,44 @@ export function ScanView(props: ScanViewProps) {
     const errors = derived.filter((d) => d.meta.status === "error").length;
     return { total: items.length, confirmed, needsReview, errors };
   }, [derived, items.length]);
+
+  const phoneBatchApprovable = useMemo(() => {
+    if (newerOverlappingExam) return new Map<string, { confirmed: ConfirmedSheet; examId: string }>();
+    const out = new Map<string, { confirmed: ConfirmedSheet; examId: string }>();
+    for (const { item, meta } of derived) {
+      if (item.source !== "phone" || meta.status !== "needs_review") continue;
+      if (item.errorCode || !item.sheet || item.sheet.blocked) continue;
+      if (item.awaitingExamConfirm || item.needsManualReconfirm) continue;
+      if (meta.legacyExam || meta.boundExamDeleted || meta.variantAmbiguous || !meta.variantKnown) continue;
+      if (meta.rosterMismatch) continue;
+      if (item.sheet.answers.some(answerNeedsReview)) continue;
+      const rawSettled = confirmedFromScan(item.sheet);
+      if (!rawSettled) continue;
+      const variantEntry = savedVariantMap.get(rawSettled.variantCode.trim());
+      if (!variantEntry) continue;
+      out.set(item.id, { confirmed: rawSettled, examId: variantEntry.examId });
+    }
+    return out;
+  }, [derived, newerOverlappingExam, savedVariantMap]);
+
+  const approvePhoneBatch = useCallback(() => {
+    if (phoneBatchApprovable.size === 0) return;
+    onItemsChange(props.bankId, (prev) =>
+      prev.map((item) => {
+        const hit = phoneBatchApprovable.get(item.id);
+        if (!hit) return item;
+        return {
+          ...item,
+          status: "confirmed",
+          confirmed: hit.confirmed,
+          examId: hit.examId,
+          manualConfirmed: true,
+          awaitingExamConfirm: false,
+          needsManualReconfirm: false,
+        };
+      }),
+    );
+  }, [phoneBatchApprovable, onItemsChange, props.bankId]);
 
   const settleWaitingItemsForExam = useCallback(
     (list: ScannedItem[], targetExamId: string): ScannedItem[] => {
@@ -1404,6 +1447,19 @@ export function ScanView(props: ScanViewProps) {
         stats.errors > 0
           ? h(Tag, { color: "error" }, `Lỗi đọc: ${stats.errors}`)
           : null,
+        phoneBatchApprovable.size > 0
+          ? h(
+              Button,
+              {
+                size: "small",
+                type: "primary",
+                "data-testid": "phone-scan-approve-batch-btn",
+                onClick: approvePhoneBatch,
+                style: { minHeight: 36 },
+              },
+              `Duyệt cả lô phiếu điện thoại (${phoneBatchApprovable.size})`,
+            )
+          : null,
       ),
       items.length === 0
         ? h(
@@ -1461,7 +1517,9 @@ export function ScanView(props: ScanViewProps) {
                                           ? `Cần xác nhận ${uncertainCount} câu`
                                           : meta.rosterMismatch
                                             ? "SBD ngoài danh sách — cần xác nhận"
-                                            : "Chờ xác nhận phiếu",
+                                            : item.source === "phone"
+                                              ? "Từ điện thoại — chờ duyệt"
+                                              : "Chờ xác nhận phiếu",
                           )
                         : h(Tag, { color: "error" }, "Không đọc được"),
                     isDupInBatch
