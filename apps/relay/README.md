@@ -36,11 +36,11 @@ Lỗi (`{error}`), và điện thoại nên làm gì:
 | `404 not_found` | sai phiên hoặc phiên đã bị xóa | dừng, báo quét lại mã QR |
 | `409 session_closed` | giáo viên đã đóng hoặc quá `ends_at` | dừng, giữ phiếu |
 | `413 too_large` | thân quá 128 KB | nén ảnh nhỏ hơn rồi gửi lại |
-| `429 rate_limited` | quá tần suất, hoặc đủ 200 phiếu trong phiên | chờ rồi thử lại |
+| `429 rate_limited` | quá tần suất, đủ 200 phiếu đang chờ ack, hoặc đủ 2.000 phiếu cả đời phiên | chờ rồi thử lại |
 
 ### Phiếu không giải mã được
 
-Ai có link phiên đều gửi được phiếu (không cần token), và relay không đọc được nội dung. Vì vậy máy giáo viên **phải loại mọi bản không giải mã được** (sai khóa hoặc sai ngữ cảnh): không lưu, không tính điểm, báo số bản bị loại. Phiếu rác vẫn chiếm chỗ trong 200 phiếu của phiên kể cả sau khi ack; nếu đầy thì tạo phiên mới. Bản web chưa nối luồng nhận phiếu, nên đây là yêu cầu cho lúc nối.
+Ai có link phiên đều gửi được phiếu (không cần token), và relay không đọc được nội dung. Vì vậy máy giáo viên **phải loại mọi bản không giải mã được** (sai khóa hoặc sai ngữ cảnh): không lưu, không tính điểm, báo số bản bị loại. Phiên chấm giữ tối đa 200 phiếu **đang chờ** (chưa ack); ack trả lại chỗ, nên máy giáo viên ack cả phiếu bị loại. Cả đời phiên nhận tối đa 2.000 phiếu khác nhau; hết thì tạo phiên mới. Phiên thi giữ nguyên: 200 bài, kể cả đã ack.
 
 ## Hạn mức dung lượng
 
@@ -55,4 +55,5 @@ Ai có link phiên đều gửi được phiếu (không cần token), và relay
 - Phiên đóng nhận bài khi giáo viên đóng hoặc tới `ends_at`; bị xóa cứng sau 24 giờ.
 - Ack xóa bản mã của bài đã nộp. Relay giữ `attempt_id`, `seq`, cờ nộp tới khi phiên bị xóa, để đếm đúng và để bài gửi lại muộn không sống lại.
 - `/live` là SSE cần header `Authorization`, nên phía web đọc bằng `fetch` (không dùng `EventSource`).
-- Giới hạn: đề và đáp án 2 MB, mỗi bài 64 KB (phiếu chấm 128 KB), 200 bài mỗi phiên, 500 phiên; tần suất 120 PUT/phút mỗi `(session_id, attempt_id)`, 6.000/phút mỗi phiên, 10.000/phút mỗi IP (giới hạn thô cho NAT trường), 20 phiên mới/giờ mỗi IP.
+- Giới hạn: đề và đáp án 2 MB, mỗi bài 64 KB (phiếu chấm 128 KB), 200 bài mỗi phiên thi, 200 phiếu chờ và 2.000 phiếu cả đời mỗi phiên chấm, 500 phiên; tần suất 120 PUT/phút mỗi `(session_id, attempt_id)`, 20 phiên mới/giờ mỗi IP.
+- Yêu cầu có đúng token giáo viên có hạn mức riêng: 6.000/phút mỗi phiên, không tính vào hạn mức IP. Yêu cầu không token hoặc sai token: 10.000/phút mỗi IP (giới hạn thô cho NAT trường) và 6.000/phút mỗi cặp (phiên, IP).

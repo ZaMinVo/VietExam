@@ -56,6 +56,7 @@ export function openStore(path: string) {
     sessionCount: db.prepare("SELECT count(*) AS n FROM sessions"),
     seen: db.prepare("SELECT seq FROM seen WHERE session_id = ? AND attempt_id = ?"),
     counts: db.prepare("SELECT count(*) AS joined, coalesce(sum(submitted), 0) AS submitted FROM seen WHERE session_id = ?"),
+    waiting: db.prepare("SELECT count(*) AS n FROM attempts WHERE session_id = ?"),
     bumpRev: db.prepare("UPDATE sessions SET rev = rev + 1 WHERE id = ? RETURNING rev"),
     putAttempt: db.prepare("INSERT OR REPLACE INTO attempts VALUES (?, ?, ?, ?, ?, ?)"),
     putSeen: db.prepare("INSERT OR REPLACE INTO seen VALUES (?, ?, ?, ?)"),
@@ -110,6 +111,8 @@ export function openStore(path: string) {
     sessionCount: () => (stmts.sessionCount.get() as { n: number }).n,
     seen: (session: string, attempt: string) => stmts.seen.get(session, attempt) as { seq: number } | undefined,
     counts: (session: string) => stmts.counts.get(session) as { joined: number; submitted: number },
+    /** Attempts not yet acked and deleted. */
+    waiting: (session: string) => (stmts.waiting.get(session) as { n: number }).n,
     /** The caller has checked that `seq` is newer than the stored one. */
     put(session: string, a: Attempt) {
       transaction(() => {
