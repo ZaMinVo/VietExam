@@ -336,6 +336,65 @@ describe("relay: security boundaries", () => {
     expect((await put(b.session_id, 1, 3)).status).toBe(429);
   });
 
+  const teacherCalls = async (s: { session_id: string; teacher_token: string }) => {
+    const base = `/sessions/${s.session_id}`;
+    const statuses: number[] = [];
+    for (const [method, path] of [["GET", "/attempts"], ["POST", "/close"], ["DELETE", ""]] as const) {
+      statuses.push((await call(method, base + path, undefined, s.teacher_token)).status);
+    }
+    return statuses;
+  };
+
+  it("does not let 6100 requests without a token lock the teacher out", async () => {
+    await relay.close();
+    await start({ database: ":memory:" });
+    const s = await createSession();
+    const statuses: number[] = [];
+    for (let batch = 0; batch < 61; batch++) {
+      await Promise.all(
+        Array.from({ length: 100 }, async () => {
+          const res = await call("GET", `/sessions/${s.session_id}`);
+          statuses.push(res.status);
+          await res.json();
+        }),
+      );
+    }
+    // The anonymous ceiling still holds.
+    expect(statuses.filter((code) => code === 429)).toHaveLength(100);
+    expect(await teacherCalls(s)).toEqual([200, 200, 204]);
+  }, 30_000);
+
+  it("keeps the teacher's quota apart from anonymous and wrong-token requests, even from the same address", async () => {
+    await relay.close();
+    await start({ limits: { perIpPerMinute: 6, perSessionPerMinute: 4 } });
+    const s = await createSession(); // 1 of 6 for this address
+    const get = (token?: string) => call("GET", `/sessions/${s.session_id}`, undefined, token);
+    const attempts = (token?: string) => call("GET", `/sessions/${s.session_id}/attempts`, undefined, token);
+    for (let i = 0; i < 4; i++) expect((await attempts("nope")).status).toBe(401);
+    expect((await attempts("nope")).status).toBe(429); // the session quota of this address
+    expect((await get()).status).toBe(429); // the address itself
+    expect(await teacherCalls(s)).toEqual([200, 200, 204]);
+  });
+
+  it("still limits the teacher", async () => {
+    await relay.close();
+    await start({ limits: { perSessionPerMinute: 2 } });
+    const s = await createSession();
+    for (const status of [200, 200, 429]) {
+      expect((await call("GET", `/sessions/${s.session_id}/attempts`, undefined, s.teacher_token)).status).toBe(status);
+    }
+  });
+
+  it("does not let one address use up the session quota of another", async () => {
+    await relay.close();
+    await start({ trustProxy: true, limits: { perSessionPerMinute: 2 } });
+    const s = await createSession();
+    const get = async (ip: string) =>
+      (await call("GET", `/sessions/${s.session_id}`, undefined, undefined, { "x-forwarded-for": ip })).status;
+    expect([await get("203.0.113.1"), await get("203.0.113.1"), await get("203.0.113.1")]).toEqual([200, 200, 429]);
+    expect(await get("203.0.113.2")).toBe(200);
+  });
+
   const allowOrigin = async (origin: string) =>
     (await call("OPTIONS", "/sessions", undefined, undefined, { origin })).headers.get("access-control-allow-origin");
   const APP_ORIGINS = ["app://vietexam", "capacitor://localhost"];
@@ -438,6 +497,57 @@ describe("relay: scan sessions (chấm phiếu)", () => {
     expect(await ack.json()).toEqual({ deleted: 1 });
     await put(scan.session_id, 1, 1, true);
     expect((await pull(scan)).items.map((i) => i.attempt_id)).toEqual([2, 3, 4].map(attempt));
+  });
+
+  const ack = (s: { session_id: string; teacher_token: string }, ...ns: number[]) =>
+    call("POST", `/sessions/${s.session_id}/ack`, { attempt_ids: ns.map((n) => ({ attempt_id: attempt(n), seq: 1 })) }, s.teacher_token);
+  const range = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => from + i);
+  const putAll = async (session: string, ns: number[]) => {
+    for (const n of ns) expect((await put(session, n, 1, true)).status).toBe(200);
+  };
+
+  it("takes new sheets again once the full 200 waiting ones are acked", async () => {
+    const scan = await createScan();
+    await putAll(scan.session_id, range(1, 200));
+    expect((await put(scan.session_id, 201, 1, true)).status).toBe(429);
+    expect(await (await ack(scan, ...range(1, 200))).json()).toEqual({ deleted: 200 });
+    expect((await put(scan.session_id, 201, 1, true)).status).toBe(200);
+  }, 30_000);
+
+  it("counts an acked sheet that is sent again as newer against the waiting ceiling", async () => {
+    await relay.close();
+    await start({ limits: { attemptsPerSession: 2 } });
+    const scan = await createScan();
+    await putAll(scan.session_id, [1, 2]);
+    await ack(scan, 1);
+    await putAll(scan.session_id, [3]);
+    expect((await put(scan.session_id, 1, 2, true)).status).toBe(429);
+    // One that is still waiting can be corrected.
+    expect((await put(scan.session_id, 2, 2, true)).status).toBe(200);
+    await ack(scan, 3);
+    expect((await put(scan.session_id, 1, 2, true)).status).toBe(200);
+  });
+
+  it("stops at the total number of sheets for the life of a session, however many are acked", async () => {
+    await relay.close();
+    await start({ limits: { attemptsPerSession: 2, scanAttemptsTotal: 3 } });
+    const scan = await createScan();
+    await putAll(scan.session_id, [1, 2]);
+    await ack(scan, 1, 2);
+    await putAll(scan.session_id, [3]);
+    expect((await put(scan.session_id, 4, 1, true)).status).toBe(429);
+    // Sheets it already knows are still answered and corrected.
+    expect((await put(scan.session_id, 1, 1, true)).status).toBe(200);
+    expect((await put(scan.session_id, 1, 2, true)).status).toBe(200);
+  });
+
+  it("keeps counting acked quiz attempts against the 200", async () => {
+    await relay.close();
+    await start({ limits: { attemptsPerSession: 2 } });
+    const quiz = await createSession();
+    await putAll(quiz.session_id, [1, 2]);
+    await ack(quiz, 1, 2);
+    expect((await put(quiz.session_id, 3, 1, true)).status).toBe(429);
   });
 
   it("upgrades a database written before session kinds, keeping its sessions as quizzes", async () => {

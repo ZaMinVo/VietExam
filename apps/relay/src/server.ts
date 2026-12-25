@@ -12,14 +12,17 @@ export const MAX_EXAM_BYTES = 2 * 1024 * 1024;
 export const MAX_SCAN_BYTES = 128 * 1024;
 
 const DEFAULT_LIMITS = {
-  /** Coarse ceiling per source address (multiple classes may share one school NAT). */
+  /** Coarse ceiling per source address (multiple classes may share one school NAT). Not the teacher's. */
   perIpPerMinute: 10_000,
-  /** Total requests per session per minute across all students and the teacher. */
+  /** Per session: for its teacher, and apart from that for each address calling without the token. */
   perSessionPerMinute: 6_000,
   /** Per-(session_id, attempt_id) PUT limit so one spamming attempt cannot starve the class. */
   perAttemptPerMinute: 120,
   sessionsPerIpPerHour: 20,
+  /** Quiz: students per session. Scan: sheets waiting for the teacher's ack. */
   attemptsPerSession: 200,
+  /** Scan sheets over the whole life of a session, so junk that gets acked cannot go on for ever. */
+  scanAttemptsTotal: 2_000,
   sessions: 500,
   liveStreamsPerSession: 5,
   /** Ciphertext bytes held for all sessions together, so the disk cannot be filled (1 GiB). */
@@ -189,22 +192,26 @@ export async function startRelay(options: RelayOptions): Promise<Relay> {
     return session;
   };
   const isClosed = (s: Session) => !!s.closed || s.ends_at <= now();
-  const authorize = (req: IncomingMessage, session: Session) => {
+  const isTeacher = (req: IncomingMessage, session: Session) => {
     const header = req.headers.authorization;
     const token = typeof header === "string" && header.startsWith("Bearer ") ? header.slice(7) : "";
     const encoder = new TextEncoder();
-    if (!timingSafeEqual(encoder.encode(hash(token)), encoder.encode(session.teacher_hash))) {
-      throw new HttpError(401, "unauthorized");
-    }
+    return timingSafeEqual(encoder.encode(hash(token)), encoder.encode(session.teacher_hash));
   };
 
   async function route(req: IncomingMessage, res: ServerResponse) {
     const forwarded = options.trustProxy ? req.headers["x-forwarded-for"] : undefined;
     const ip = (typeof forwarded === "string" && forwarded.split(",").at(-1)!.trim()) || req.socket.remoteAddress || "";
-    rate.take(`ip ${ip}`, limits.perIpPerMinute, 60_000);
-
     const [path = "", query = ""] = (req.url ?? "").split("?", 2);
     const [root, version, collection, id, action, attemptId, extra] = path.split("/");
+    // Known before anything is counted: nobody else, not even on the same address, can use up the teacher's quota.
+    const claimed = req.headers.authorization && id && SESSION_ID.test(id) ? store.session(id) : undefined;
+    const teacher = !!claimed && claimed.expires_at > now() && isTeacher(req, claimed);
+    if (teacher) rate.take(`teacher ${claimed.id}`, limits.perSessionPerMinute, 60_000);
+    else rate.take(`ip ${ip}`, limits.perIpPerMinute, 60_000);
+    const takeSession = (session: Session) => {
+      if (!teacher) rate.take(`session ${session.id} ${ip}`, limits.perSessionPerMinute, 60_000);
+    };
     if (root !== "" || version !== "v1" || collection !== "sessions" || extra !== undefined) throw notFound();
     const method = req.method;
 
@@ -238,7 +245,7 @@ export async function startRelay(options: RelayOptions): Promise<Relay> {
       if (method !== "PUT" || !ATTEMPT_ID.test(attemptId)) throw notFound();
       // Check per-attempt before per-session and readBody so one spammer cannot drain the class quota.
       rate.take(`attempt ${session.id} ${attemptId}`, limits.perAttemptPerMinute, 60_000);
-      rate.take(`session ${session.id}`, limits.perSessionPerMinute, 60_000);
+      takeSession(session);
       const scan = session.kind === "scan";
       const body = await readBody(req, scan ? MAX_SCAN_BYTES : MAX_ATTEMPT_BYTES);
       const seq = sequence(body.seq);
@@ -250,8 +257,13 @@ export async function startRelay(options: RelayOptions): Promise<Relay> {
       const stored = store.seen(session.id, attemptId);
       if (stored && seq <= stored.seq) return send(res, 200, { stored_seq: stored.seq });
       if (isClosed(session)) throw new HttpError(409, "session_closed");
-      if (!stored && store.counts(session.id).joined >= limits.attemptsPerSession) throw tooMany();
-      needRoom(data.length - store.attemptBytes(session.id, attemptId));
+      const held = store.attemptBytes(session.id, attemptId);
+      if (scan) {
+        // An acked sheet sent again as newer waits once more, so it takes a waiting place like a new one.
+        if (!held && store.waiting(session.id) >= limits.attemptsPerSession) throw tooMany();
+        if (!stored && store.counts(session.id).joined >= limits.scanAttemptsTotal) throw tooMany();
+      } else if (!stored && store.counts(session.id).joined >= limits.attemptsPerSession) throw tooMany();
+      needRoom(data.length - held);
       // Anyone with the link can send, so the teacher's machine must drop what it cannot decrypt.
       store.put(session.id, { attempt_id: attemptId, seq, submitted: body.submitted, ciphertext: data });
       publish(session.id);
@@ -259,7 +271,7 @@ export async function startRelay(options: RelayOptions): Promise<Relay> {
     }
     if (attemptId !== undefined) throw notFound();
 
-    rate.take(`session ${session.id}`, limits.perSessionPerMinute, 60_000);
+    takeSession(session);
 
     if (method === "GET" && action === undefined) {
       return send(res, 200, {
@@ -270,7 +282,7 @@ export async function startRelay(options: RelayOptions): Promise<Relay> {
       });
     }
 
-    authorize(req, session);
+    if (!teacher) throw new HttpError(401, "unauthorized");
     switch (`${method} ${action ?? ""}`) {
       case "DELETE ":
         drop(session.id);
