@@ -85,7 +85,7 @@ async function setupExamAndSvg(page: Page): Promise<{ svg: string; variantCode: 
   await page.getByRole("button", { name: "Nhập dữ liệu mẫu" }).click();
   await expect(page.getByText(/Đã nhập 10 câu/)).toBeVisible();
 
-  await page.getByRole("button", { name: /Trộn đề:/ }).click();
+  await page.getByRole("button", { name: /Tạo đề:/ }).click();
   await page.locator("#mix-seed").fill("p1-security-e2e");
   await page.locator("#mix-variant-count").fill("1");
   await page.getByRole("button", { name: "Trộn đề thử" }).click();
@@ -95,8 +95,8 @@ async function setupExamAndSvg(page: Page): Promise<{ svg: string; variantCode: 
   const variantCode = keyText.match(/Mã đề\s+(\d{3})/)?.[1] ?? "101";
   const answers = ["A", "B", "C", "D", "A", "B", "C", "D", "A", "B"];
 
-  await page.getByRole("button", { name: /Cho thi:/ }).click();
-  await page.getByRole("button", { name: "Chấm phiếu" }).click();
+  await page.getByRole("button", { name: /Thi giấy:/ }).click();
+  await page.getByRole("button", { name: "In & chấm phiếu" }).click();
   await page.getByTestId("omr-open-print-btn").click();
   const svg = await page.getByTestId("omr-sheet-preview").innerHTML();
   await page.getByRole("dialog").locator(".ant-modal-footer").getByRole("button", { name: "Đóng" }).click();

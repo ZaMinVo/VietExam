@@ -30,8 +30,8 @@ async function createScanSession(page: Page, relayBase: string): Promise<{ joinL
     await route.fulfill({ response: resp, json });
   });
   await page.goto("/");
-  await page.getByRole("button", { name: /Cho thi:/ }).click();
-  await page.getByRole("button", { name: "Chấm phiếu" }).click();
+  await page.getByRole("button", { name: /Thi giấy:/ }).click();
+  await page.getByRole("button", { name: "In & chấm phiếu" }).click();
   await expect(page.getByTestId("phone-scan-panel")).toBeVisible();
   await page.getByTestId("phone-scan-relay-input").fill(relayBase);
   await page.getByTestId("phone-scan-start-btn").click();
@@ -163,8 +163,8 @@ test("r15 (a): xóa phiếu 1 đúng lúc phiếu điện thoại 2 đang ghi �
     // Chờ cả hai lượt ghi trong hàng đợi hoàn tất rồi kiểm tra DB và UI sau reload.
     await expect.poll(async () => readOmrNames(page), { timeout: 15_000 }).toEqual(["phieu-102.jpg"]);
     await page.reload();
-    await page.getByRole("button", { name: /Cho thi:/ }).click();
-    await page.getByRole("button", { name: "Chấm phiếu" }).click();
+    await page.getByRole("button", { name: /Thi giấy:/ }).click();
+    await page.getByRole("button", { name: "In & chấm phiếu" }).click();
     await expect.poll(async () => readOmrNames(page), { timeout: 15_000 }).toEqual(["phieu-102.jpg"]);
     await expect(page.locator("li[data-testid^=omr-item-]")).toHaveCount(1);
     await expect(page.getByText("phieu-102.jpg")).toBeVisible();
@@ -304,8 +304,8 @@ test("r15 (c): sửa/xóa tay liên tiếp trong lúc nhận 3 phiếu điện t
     const expected = ["dt-1.jpg", "dt-2.jpg", "dt-3.jpg"];
     await expect.poll(async () => readOmrNames(page), { timeout: 20_000 }).toEqual(expected);
     await page.reload();
-    await page.getByRole("button", { name: /Cho thi:/ }).click();
-    await page.getByRole("button", { name: "Chấm phiếu" }).click();
+    await page.getByRole("button", { name: /Thi giấy:/ }).click();
+    await page.getByRole("button", { name: "In & chấm phiếu" }).click();
     await expect.poll(async () => readOmrNames(page), { timeout: 15_000 }).toEqual(expected);
     await expect(page.locator("li[data-testid^=omr-item-]")).toHaveCount(3);
 

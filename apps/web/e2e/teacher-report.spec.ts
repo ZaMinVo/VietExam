@@ -9,7 +9,8 @@ test("màn báo cáo: nhập CSV bài giấy (dữ liệu ít), không cờ/NaN/
   await expect(page.getByText(/Đã nhập \d+ câu từ de-mau-vat-ly-12\.csv/)).toBeVisible();
 
   // 2. Chuyển sang tab Báo cáo.
-  await page.getByRole("navigation", { name: "Quy trình làm việc" }).getByRole("button", { name: /^Xem báo cáo/ }).click();
+  await page.getByRole("navigation", { name: "Mục chính" }).getByRole("button", { name: /^Thi giấy/ }).click();
+  await page.getByRole("navigation", { name: "Mục con của Thi giấy" }).getByRole("button", { name: "Báo cáo bài giấy" }).click();
   await expect(page.getByRole("heading", { name: "Báo cáo phân tích" })).toBeVisible();
 
   // Đọc số câu hợp lệ từ mô tả mặc định ("gồm N câu").
@@ -106,7 +107,8 @@ test("báo cáo: tệp bài giấy bị từ chối phải nói rõ là không t
   await page.goto("/");
   await page.getByRole("button", { name: "Nhập dữ liệu mẫu" }).click();
   await expect(page.getByText(/Đã nhập \d+ câu/)).toBeVisible();
-  await page.getByRole("navigation", { name: "Quy trình làm việc" }).getByRole("button", { name: /^Xem báo cáo/ }).click();
+  await page.getByRole("navigation", { name: "Mục chính" }).getByRole("button", { name: /^Thi giấy/ }).click();
+  await page.getByRole("navigation", { name: "Mục con của Thi giấy" }).getByRole("button", { name: "Báo cáo bài giấy" }).click();
   await page.locator("#paper-csv-input").setInputFiles(paperCsv("thieu-cot.csv", ["student_code,variant_code,1,2", "HS-01,101,A,A"]));
 
   await expect(page.getByTestId("paper-warnings-card")).toContainText("Dòng đầu phải có các cột");
@@ -119,7 +121,8 @@ test("báo cáo bài giấy còn nguyên sau khi đổi tab và sau khi trộn �
   await page.goto("/");
   await page.getByRole("button", { name: "Nhập dữ liệu mẫu" }).click();
   await expect(page.getByText(/Đã nhập \d+ câu/)).toBeVisible();
-  await page.getByRole("navigation", { name: "Quy trình làm việc" }).getByRole("button", { name: /^Xem báo cáo/ }).click();
+  await page.getByRole("navigation", { name: "Mục chính" }).getByRole("button", { name: /^Thi giấy/ }).click();
+  await page.getByRole("navigation", { name: "Mục con của Thi giấy" }).getByRole("button", { name: "Báo cáo bài giấy" }).click();
   const count = Number((await page.locator(".filter-note").first().innerText()).match(/(\d+)\s+câu/)![1]);
   const cols = Array.from({ length: count }, (_, i) => String(i + 1));
   await page.locator("#paper-csv-input").setInputFiles(
@@ -128,17 +131,19 @@ test("báo cáo bài giấy còn nguyên sau khi đổi tab và sau khi trộn �
   await expect(page.getByTestId("report-output")).toBeVisible();
   const scoreBefore = await page.getByTestId("report-attempts-table").locator("tbody tr", { hasText: "HS-01" }).locator("td").nth(2).innerText();
 
-  await page.getByRole("navigation", { name: "Quy trình làm việc" }).getByRole("button", { name: /^Tải đề lên/ }).click();
+  await page.getByRole("navigation", { name: "Mục chính" }).getByRole("button", { name: /^Kho đề/ }).click();
   await expect(page.getByRole("heading", { name: "Kho câu hỏi" })).toBeVisible();
-  await page.getByRole("navigation", { name: "Quy trình làm việc" }).getByRole("button", { name: /^Xem báo cáo/ }).click();
+  await page.getByRole("navigation", { name: "Mục chính" }).getByRole("button", { name: /^Thi giấy/ }).click();
+  await page.getByRole("navigation", { name: "Mục con của Thi giấy" }).getByRole("button", { name: "Báo cáo bài giấy" }).click();
   await expect(page.getByTestId("report-attempts-table")).toContainText("HS-01");
   await expect(page.getByTestId("paper-warnings-card")).toBeVisible();
 
   // ADR 0008: bài giấy mang theo ảnh chụp đáp án lúc nhập, nên trộn đề mới không làm mất báo cáo hay đổi điểm.
-  await page.getByRole("navigation", { name: "Quy trình làm việc" }).getByRole("button", { name: /^Trộn đề/ }).click();
+  await page.getByRole("navigation", { name: "Mục chính" }).getByRole("button", { name: /^Tạo đề/ }).click();
   await page.getByRole("button", { name: "Trộn đề thử" }).click();
   await expect(page.getByTestId("mix-result")).toBeVisible();
-  await page.getByRole("navigation", { name: "Quy trình làm việc" }).getByRole("button", { name: /^Xem báo cáo/ }).click();
+  await page.getByRole("navigation", { name: "Mục chính" }).getByRole("button", { name: /^Thi giấy/ }).click();
+  await page.getByRole("navigation", { name: "Mục con của Thi giấy" }).getByRole("button", { name: "Báo cáo bài giấy" }).click();
   await expect(page.getByTestId("report-output")).toBeVisible();
   await expect(page.getByTestId("report-attempts-table")).toContainText("HS-01");
   const scoreAfter = await page.getByTestId("report-attempts-table").locator("tbody tr", { hasText: "HS-01" }).locator("td").nth(2).innerText();

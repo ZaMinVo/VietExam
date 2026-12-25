@@ -117,7 +117,7 @@ test("B1 kho theo môn: tạo/đổi tên/xóa, cách ly trùng lặp, lọc ch�
   await page.getByLabel("Lọc theo chương").selectOption("all");
 
   // 5. Tạo đề theo ma trận ở tab Trộn đề.
-  await nav(page, /^Trộn đề/);
+  await nav(page, /^Tạo đề/);
   await page.getByRole("button", { name: /Tạo đề theo ma trận/ }).click();
   const matrix = page.getByTestId("blueprint-panel");
   await expect(matrix).toBeVisible();
@@ -139,7 +139,7 @@ test("B1 kho theo môn: tạo/đổi tên/xóa, cách ly trùng lặp, lọc ch�
 
   // Tải lại trang vẫn còn đề đã tạo.
   await page.reload();
-  await nav(page, /^Trộn đề/);
+  await nav(page, /^Tạo đề/);
   await expect(page.getByText("Đề đã tạo trong kho (1)")).toBeVisible();
 
   // 6. Sao lưu mặc định (không kèm kết quả), xóa kho Vật lý (có xác nhận), rồi khôi phục (gộp).

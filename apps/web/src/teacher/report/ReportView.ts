@@ -51,6 +51,7 @@ export interface ReportViewProps {
   paperImport: PaperImport | null;
   onPaperImportChange: (next: PaperImport | null) => void;
   onGoToImport: () => void;
+  defaultSource?: SourceKind;
 }
 
 type SourceKind = "live" | "paper";
@@ -201,7 +202,9 @@ export function ReportView(props: ReportViewProps) {
   const paperEvents = paperImport?.events ?? [];
   const paperWarnings = paperImport?.warnings ?? [];
   const paperFileName = paperImport?.fileName ?? null;
-  const [source, setSource] = useState<SourceKind>(paperImport ? "paper" : "live");
+  const [source, setSource] = useState<SourceKind>(
+    props.defaultSource ?? (paperImport ? "paper" : "live"),
+  );
   const [sessions, setSessions] = useState<StoredLiveSession[]>([]);
   const [selectedSessionId, setSelectedSessionId] = useState<string>("");
   const [loadingSessions, setLoadingSessions] = useState(true);
@@ -216,6 +219,13 @@ export function ReportView(props: ReportViewProps) {
       : null,
   );
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    if (!props.defaultSource) return;
+    setSource(props.defaultSource);
+    setError(null);
+    setExportNotice(null);
+  }, [props.defaultSource]);
 
   useEffect(() => {
     if (source !== "paper") return;
@@ -237,7 +247,7 @@ export function ReportView(props: ReportViewProps) {
         setSessions(sorted);
         if (sorted[0]) {
           setSelectedSessionId(sorted[0].session_id);
-        } else {
+        } else if (!props.defaultSource) {
           setSource("paper");
         }
       } catch (err) {

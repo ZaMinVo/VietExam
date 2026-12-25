@@ -1,0 +1,126 @@
+import { expect, test } from "@playwright/test";
+
+test.describe("Dashboard giáo viên 4 mục", () => {
+  test("desktop hiện đúng 4 mục theo thứ tự, tab con chỉ hiện của mục đang mở và trạng thái cập nhật", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto("/");
+
+    const mainNav = page.getByRole("navigation", { name: "Mục chính" });
+    await expect(mainNav).toBeVisible();
+
+    const sectionButtons = mainNav.locator("button.ve-step-btn");
+    await expect(sectionButtons).toHaveCount(4);
+
+    // Đúng thứ tự 4 mục: Kho đề, Tạo đề, Thi online, Thi giấy
+    await expect(sectionButtons.nth(0)).toHaveAccessibleName(/^Kho đề:/);
+    await expect(sectionButtons.nth(1)).toHaveAccessibleName(/^Tạo đề:/);
+    await expect(sectionButtons.nth(2)).toHaveAccessibleName(/^Thi online:/);
+    await expect(sectionButtons.nth(3)).toHaveAccessibleName(/^Thi giấy:/);
+
+    // Đang ở Kho đề: aria-current="page"
+    await expect(sectionButtons.nth(0)).toHaveAttribute("aria-current", "page");
+    await expect(sectionButtons.nth(1)).not.toHaveAttribute("aria-current");
+    await expect(sectionButtons.nth(2)).not.toHaveAttribute("aria-current");
+    await expect(sectionButtons.nth(3)).not.toHaveAttribute("aria-current");
+
+    // Tab con chỉ hiện các tab của Kho đề
+    const bankSubNav = page.getByRole("navigation", { name: "Mục con của Kho đề" });
+    await expect(bankSubNav).toBeVisible();
+    await expect(bankSubNav.getByRole("button")).toHaveText([
+      "Kho câu hỏi",
+      "Tải đề lên",
+      /^Cần xem lại/,
+      "Câu bị trùng",
+    ]);
+
+    // Nạp đề mẫu → kiểm tra trạng thái mục Kho đề hiện số câu
+    await page.getByRole("button", { name: "Nhập dữ liệu mẫu" }).click();
+    await expect(sectionButtons.nth(0)).toHaveAccessibleName(/10 câu/);
+
+    // Chuyển sang Tạo đề → trộn đề → trạng thái hiện số mã đề
+    await sectionButtons.nth(1).click();
+    await expect(sectionButtons.nth(1)).toHaveAttribute("aria-current", "page");
+    const mixSubNav = page.getByRole("navigation", { name: "Mục con của Tạo đề" });
+    await expect(mixSubNav.getByRole("button")).toHaveText(["Trộn đề"]);
+    await page.getByRole("button", { name: "Trộn đề thử" }).click();
+    await expect(sectionButtons.nth(1)).toHaveAccessibleName(/2 mã đề/);
+
+    // Kiểm tra bàn phím: Tab và Enter chuyển sang Kho đề được
+    await sectionButtons.nth(0).focus();
+    await page.keyboard.press("Enter");
+    await expect(sectionButtons.nth(0)).toHaveAttribute("aria-current", "page");
+    await expect(page.getByRole("heading", { name: "Kho câu hỏi" })).toBeVisible();
+  });
+
+  test("từ Thi online mở báo cáo mặc định nguồn live; từ Thi giấy mặc định nguồn giấy; đổi nguồn trong báo cáo vẫn được", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto("/");
+
+    const mainNav = page.getByRole("navigation", { name: "Mục chính" });
+
+    // Mở Thi online → Báo cáo phiên online
+    await mainNav.getByRole("button", { name: /^Thi online:/ }).click();
+    const onlineSubNav = page.getByRole("navigation", { name: "Mục con của Thi online" });
+    await expect(onlineSubNav.getByRole("button")).toHaveText(["Mở phiên (QR)", "Báo cáo phiên online"]);
+
+    await onlineSubNav.getByRole("button", { name: "Báo cáo phiên online" }).click();
+    await expect(mainNav.getByRole("button", { name: /^Thi online:/ })).toHaveAttribute("aria-current", "page");
+    await expect(onlineSubNav.getByRole("button", { name: "Báo cáo phiên online" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    // Dù chưa có phiên live nào, mở từ Thi online vẫn giữ nguồn live
+    await expect(page.getByRole("button", { name: /^Phiên trực tiếp/ })).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByRole("button", { name: "Nhập CSV bài giấy" })).toHaveAttribute("aria-pressed", "false");
+
+    // Mở Thi giấy → Báo cáo bài giấy
+    await mainNav.getByRole("button", { name: /^Thi giấy:/ }).click();
+    const paperSubNav = page.getByRole("navigation", { name: "Mục con của Thi giấy" });
+    await expect(paperSubNav.getByRole("button")).toHaveText(["In & chấm phiếu", "Báo cáo bài giấy"]);
+
+    await paperSubNav.getByRole("button", { name: "Báo cáo bài giấy" }).click();
+    await expect(mainNav.getByRole("button", { name: /^Thi giấy:/ })).toHaveAttribute("aria-current", "page");
+    await expect(paperSubNav.getByRole("button", { name: "Báo cáo bài giấy" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    await expect(page.getByRole("button", { name: "Nhập CSV bài giấy" })).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByRole("button", { name: /^Phiên trực tiếp/ })).toHaveAttribute("aria-pressed", "false");
+
+    // Vẫn đổi nguồn được ngay trong báo cáo
+    await page.getByRole("button", { name: /^Phiên trực tiếp/ }).click();
+    await expect(page.getByRole("button", { name: /^Phiên trực tiếp/ })).toHaveAttribute("aria-pressed", "true");
+  });
+
+  test("màn 360px hiện đúng 4 mục, không tràn ngang, menu kéo nhóm đủ 4 mục", async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 740 });
+    await page.goto("/");
+
+    const mainNav = page.getByRole("navigation", { name: "Mục chính" });
+    await expect(mainNav).toBeVisible();
+    const sectionButtons = mainNav.locator("button.ve-step-btn");
+    await expect(sectionButtons).toHaveCount(4);
+    await expect(sectionButtons.nth(0)).toHaveAccessibleName(/^Kho đề:/);
+    await expect(sectionButtons.nth(1)).toHaveAccessibleName(/^Tạo đề:/);
+    await expect(sectionButtons.nth(2)).toHaveAccessibleName(/^Thi online:/);
+    await expect(sectionButtons.nth(3)).toHaveAccessibleName(/^Thi giấy:/);
+
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    expect(overflow).toBeLessThanOrEqual(1);
+
+    // Menu kéo trên điện thoại có đủ 4 nhóm mục
+    await page.getByRole("button", { name: "Mở menu điều hướng" }).click();
+    const drawer = page.getByRole("dialog");
+    await expect(drawer.getByText("Kho đề", { exact: true })).toBeVisible();
+    await expect(drawer.getByText("Tạo đề", { exact: true })).toBeVisible();
+    await expect(drawer.getByText("Thi online", { exact: true })).toBeVisible();
+    await expect(drawer.getByText("Thi giấy", { exact: true })).toBeVisible();
+
+    await drawer.getByRole("button", { name: "Báo cáo bài giấy" }).click();
+    await expect(page.getByRole("button", { name: "Nhập CSV bài giấy" })).toHaveAttribute("aria-pressed", "true");
+  });
+});

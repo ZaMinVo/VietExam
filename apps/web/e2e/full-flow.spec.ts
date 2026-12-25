@@ -96,7 +96,7 @@ for (const [format, makeFile] of [["CSV", csvFile], [".docx", docxFile]] as cons
     await expect(page.getByText("(đang hiện 1 câu)")).toBeVisible();
     await expect(page.getByText(KEPT[2]!.stem)).toBeVisible();
 
-    await nav(page, /^Trộn đề/);
+    await nav(page, /^Tạo đề/);
     await page.getByLabel("Số mã đề").fill("2");
     await page.getByLabel("Seed tất định").fill("full-flow");
     await page.getByRole("button", { name: "Trộn đề thử" }).click();
@@ -152,16 +152,16 @@ test("sửa 5 lỗi luồng giáo viên: giữ cả hai bền, giữ kết quả
   await expect(page.getByTestId("duplicate-pair").getByRole("button", { name: "Giữ cả hai" })).toBeDisabled();
 
   // 2. Đổi tab không làm mất kết quả trộn và bảng đáp án
-  await nav(page, /^Trộn đề/);
+  await nav(page, /^Tạo đề/);
   await page.getByLabel("Số mã đề").fill("2");
   await page.getByLabel("Seed tất định").fill("persist-mix-seed");
   await page.getByRole("button", { name: "Trộn đề thử" }).click();
   const mixResult = page.getByTestId("mix-result");
   await expect(mixResult).toBeVisible();
   const mixText = await mixResult.textContent();
-  await page.getByRole("navigation", { name: "Quy trình làm việc" }).getByRole("button", { name: /^Tải đề lên/ }).click();
+  await page.getByRole("navigation", { name: "Mục chính" }).getByRole("button", { name: /^Kho đề/ }).click();
   await expect(page.getByRole("heading", { name: "Kho câu hỏi" })).toBeVisible();
-  await nav(page, /^Trộn đề/);
+  await nav(page, /^Tạo đề/);
   await expect(page.getByTestId("mix-result")).toHaveText(mixText ?? "");
 
   // 4. Tải bảng đáp án (.docx)
@@ -183,8 +183,8 @@ test("sửa 5 lỗi luồng giáo viên: giữ cả hai bền, giữ kết quả
   expect(docxBytes.byteLength).toBeGreaterThan(100);
 
   // 3. Nhập tệp thứ hai: mặc định "Gộp vào kho"
-  await page.getByRole("navigation", { name: "Quy trình làm việc" }).getByRole("button", { name: /^Tải đề lên/ }).click();
-  await page.getByRole("navigation", { name: "Mục của bước hiện tại" }).getByRole("button", { name: "Tải đề lên" }).click();
+  await page.getByRole("navigation", { name: "Mục chính" }).getByRole("button", { name: /^Kho đề/ }).click();
+  await page.getByRole("navigation", { name: "Mục con của Kho đề" }).getByRole("button", { name: "Tải đề lên" }).click();
   await expect(page.getByRole("radio", { name: /Gộp vào kho/ })).toBeChecked();
   const extraCsv = {
     name: "extra.csv",

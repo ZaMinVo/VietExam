@@ -87,7 +87,7 @@ async function getPrintedSheetSvgAndKey(page: Page): Promise<{ svg: string; vari
   await page.getByRole("button", { name: "Nhập dữ liệu mẫu" }).click();
   await expect(page.getByText(/Đã nhập 10 câu/)).toBeVisible();
 
-  await page.getByRole("button", { name: /Trộn đề:/ }).click();
+  await page.getByRole("button", { name: /Tạo đề:/ }).click();
   await page.locator("#mix-seed").fill("phone-scan-e2e");
   await page.locator("#mix-variant-count").fill("1");
   await page.getByRole("button", { name: "Trộn đề thử" }).click();
@@ -131,8 +131,8 @@ async function getPrintedSheetSvgAndKey(page: Page): Promise<{ svg: string; vari
     });
   });
 
-  await page.getByRole("button", { name: /Cho thi:/ }).click();
-  await page.getByRole("button", { name: "Chấm phiếu" }).click();
+  await page.getByRole("button", { name: /Thi giấy:/ }).click();
+  await page.getByRole("button", { name: "In & chấm phiếu" }).click();
   await expect(page.getByTestId("scan-view")).toBeVisible();
 
   await page.getByTestId("omr-open-print-btn").click();

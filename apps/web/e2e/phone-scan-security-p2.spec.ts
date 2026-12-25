@@ -42,8 +42,8 @@ test("P2 điểm 4: từ chối join_url_base khác origin với relayBase", asy
   });
 
   await page.goto("/");
-  await page.getByRole("button", { name: /Cho thi:/ }).click();
-  await page.getByRole("button", { name: "Chấm phiếu" }).click();
+  await page.getByRole("button", { name: /Thi giấy:/ }).click();
+  await page.getByRole("button", { name: "In & chấm phiếu" }).click();
   await page.getByTestId("phone-scan-relay-input").fill("http://127.0.0.1:49999");
   await page.getByTestId("phone-scan-start-btn").click();
 
@@ -67,8 +67,8 @@ test("P2 điểm 5: từ chối PNG giả JPEG và JPEG > 4000 px trước khi g
       await route.fulfill({ response: resp });
     });
     await page.goto("/");
-    await page.getByRole("button", { name: /Cho thi:/ }).click();
-    await page.getByRole("button", { name: "Chấm phiếu" }).click();
+    await page.getByRole("button", { name: /Thi giấy:/ }).click();
+    await page.getByRole("button", { name: "In & chấm phiếu" }).click();
     await page.getByTestId("phone-scan-relay-input").fill(WEB_ORIGIN);
     await page.getByTestId("phone-scan-start-btn").click();
     const joinLink = await page.getByTestId("phone-scan-link-input").inputValue();
@@ -154,8 +154,8 @@ test("P2 điểm 6: đóng lỗi 500 giữ token để thử lại; nạp phiên
       await route.fulfill({ response: resp });
     });
     await page.goto("/");
-    await page.getByRole("button", { name: /Cho thi:/ }).click();
-    await page.getByRole("button", { name: "Chấm phiếu" }).click();
+    await page.getByRole("button", { name: /Thi giấy:/ }).click();
+    await page.getByRole("button", { name: "In & chấm phiếu" }).click();
     await page.getByTestId("phone-scan-relay-input").fill(WEB_ORIGIN);
     await page.getByTestId("phone-scan-start-btn").click();
     await expect(page.getByTestId("phone-scan-link-input")).toBeVisible();
@@ -213,8 +213,8 @@ test("P2 điểm 6: đóng lỗi 500 giữ token để thử lại; nạp phiên
     });
 
     await page.reload();
-    await page.getByRole("button", { name: /Cho thi:/ }).click();
-    await page.getByRole("button", { name: "Chấm phiếu" }).click();
+    await page.getByRole("button", { name: /Thi giấy:/ }).click();
+    await page.getByRole("button", { name: "In & chấm phiếu" }).click();
     await expect(page.getByTestId("phone-scan-link-input")).toBeHidden();
 
     const storedAfterReload = await page.evaluate(async () => {

@@ -71,7 +71,7 @@ function stemPositionMapFromVariantCsv(csvText: string, markers: string[]): Map<
 
 test("báo cáo bài giấy hiện 'Câu n' và đầu nội dung câu hỏi ở cả bảng và bản HTML xuất ra", async ({ page }) => {
   await page.goto("/");
-  await expect(page.getByRole("navigation", { name: "Quy trình làm việc" })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Mục chính" })).toBeVisible();
   await page.waitForFunction(async () => {
     const db = await new Promise<IDBDatabase>((resolve, reject) => {
       const req = indexedDB.open("vietexam-teacher-db");
@@ -96,7 +96,8 @@ test("báo cáo bài giấy hiện 'Câu n' và đầu nội dung câu hỏi ở
   });
   await expect(page.getByText(/Đã nhập 2 câu từ de-thu-stem\.csv/)).toBeVisible();
 
-  await page.getByRole("navigation", { name: "Quy trình làm việc" }).getByRole("button", { name: /^Xem báo cáo/ }).click();
+  await page.getByRole("navigation", { name: "Mục chính" }).getByRole("button", { name: /^Thi giấy/ }).click();
+  await page.getByRole("navigation", { name: "Mục con của Thi giấy" }).getByRole("button", { name: "Báo cáo bài giấy" }).click();
   await expect(page.getByRole("heading", { name: "Báo cáo phân tích" })).toBeVisible();
 
   const paperCsv = [
@@ -129,7 +130,7 @@ test("báo cáo bài giấy hiện 'Câu n' và đầu nội dung câu hỏi ở
 
 test("báo cáo bài giấy 1 mã trộn (12 câu): 'Câu n' khớp vị trí trong đề 101, không dùng thứ tự dòng", async ({ page }) => {
   await page.goto("/");
-  await expect(page.getByRole("navigation", { name: "Quy trình làm việc" })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Mục chính" })).toBeVisible();
   await page.waitForFunction(async () => {
     const db = await new Promise<IDBDatabase>((resolve, reject) => {
       const req = indexedDB.open("vietexam-teacher-db");
@@ -150,7 +151,7 @@ test("báo cáo bài giấy 1 mã trộn (12 câu): 'Câu n' khớp vị trí tr
   await expect(page.getByText(/Đã nhập 12 câu từ de-12-cau\.csv/)).toBeVisible();
 
   // Trộn 1 mã đề 101 với seed cố định.
-  await page.getByRole("navigation", { name: "Quy trình làm việc" }).getByRole("button", { name: /^Trộn đề/ }).click();
+  await page.getByRole("navigation", { name: "Mục chính" }).getByRole("button", { name: /^Tạo đề/ }).click();
   await page.locator("#mix-variant-count").fill("1");
   await page.locator("#mix-seed").fill("thu-vi-tri-1-ma");
   await page.getByRole("button", { name: "Trộn đề thử" }).click();
@@ -164,7 +165,8 @@ test("báo cáo bài giấy 1 mã trộn (12 câu): 'Câu n' khớp vị trí tr
   expect(pos101.size).toBe(12);
 
   // Mở báo cáo và nhập CSV bài giấy 2 học sinh đều làm mã 101.
-  await page.getByRole("navigation", { name: "Quy trình làm việc" }).getByRole("button", { name: /^Xem báo cáo/ }).click();
+  await page.getByRole("navigation", { name: "Mục chính" }).getByRole("button", { name: /^Thi giấy/ }).click();
+  await page.getByRole("navigation", { name: "Mục con của Thi giấy" }).getByRole("button", { name: "Báo cáo bài giấy" }).click();
   const cols = Array.from({ length: 12 }, (_, i) => String(i + 1)).join(",");
   const ansA = Array.from({ length: 12 }, () => "A").join(",");
   const ansB = Array.from({ length: 12 }, () => "B").join(",");
@@ -203,7 +205,7 @@ test("báo cáo bài giấy 1 mã trộn (12 câu): 'Câu n' khớp vị trí tr
 
 test("báo cáo bài giấy 2 mã trộn (12 câu): hiện dòng phụ theo từng mã đề có trong nguồn", async ({ page }) => {
   await page.goto("/");
-  await expect(page.getByRole("navigation", { name: "Quy trình làm việc" })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Mục chính" })).toBeVisible();
   await page.waitForFunction(async () => {
     const db = await new Promise<IDBDatabase>((resolve, reject) => {
       const req = indexedDB.open("vietexam-teacher-db");
@@ -223,7 +225,7 @@ test("báo cáo bài giấy 2 mã trộn (12 câu): hiện dòng phụ theo từ
   });
   await expect(page.getByText(/Đã nhập 12 câu từ de-12-cau-2-ma\.csv/)).toBeVisible();
 
-  await page.getByRole("navigation", { name: "Quy trình làm việc" }).getByRole("button", { name: /^Trộn đề/ }).click();
+  await page.getByRole("navigation", { name: "Mục chính" }).getByRole("button", { name: /^Tạo đề/ }).click();
   await page.locator("#mix-variant-count").fill("2");
   await page.locator("#mix-seed").fill("thu-vi-tri-2-ma");
   await page.getByRole("button", { name: "Trộn đề thử" }).click();
@@ -243,7 +245,8 @@ test("báo cáo bài giấy 2 mã trộn (12 câu): hiện dòng phụ theo từ
   expect(pos101.size).toBe(12);
   expect(pos102.size).toBe(12);
 
-  await page.getByRole("navigation", { name: "Quy trình làm việc" }).getByRole("button", { name: /^Xem báo cáo/ }).click();
+  await page.getByRole("navigation", { name: "Mục chính" }).getByRole("button", { name: /^Thi giấy/ }).click();
+  await page.getByRole("navigation", { name: "Mục con của Thi giấy" }).getByRole("button", { name: "Báo cáo bài giấy" }).click();
   const cols = Array.from({ length: 12 }, (_, i) => String(i + 1)).join(",");
   const ansA = Array.from({ length: 12 }, () => "A").join(",");
   const ansB = Array.from({ length: 12 }, () => "B").join(",");
@@ -280,7 +283,7 @@ test("báo cáo bài giấy 2 mã trộn (12 câu): hiện dòng phụ theo từ
 
 test("báo cáo phiên trực tiếp (online, 12 câu trộn): 'Câu n' khớp vị trí trong đề 101", async ({ page }) => {
   await page.goto("/");
-  await expect(page.getByRole("navigation", { name: "Quy trình làm việc" })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Mục chính" })).toBeVisible();
   await page.waitForFunction(async () => {
     const db = await new Promise<IDBDatabase>((resolve, reject) => {
       const req = indexedDB.open("vietexam-teacher-db");
@@ -417,7 +420,8 @@ test("báo cáo phiên trực tiếp (online, 12 câu trộn): 'Câu n' khớp v
   });
 
   await page.reload();
-  await page.getByRole("navigation", { name: "Quy trình làm việc" }).getByRole("button", { name: /^Xem báo cáo/ }).click();
+  await page.getByRole("navigation", { name: "Mục chính" }).getByRole("button", { name: /^Thi online/ }).click();
+  await page.getByRole("navigation", { name: "Mục con của Thi online" }).getByRole("button", { name: "Báo cáo phiên online" }).click();
   await expect(page.getByRole("heading", { name: "Báo cáo phân tích" })).toBeVisible();
   await expect(page.getByTestId("report-items-table").locator("tbody tr")).toHaveCount(12);
 
@@ -455,7 +459,7 @@ test("phiên online đã lưu question_order: trộn lại đề seed khác (kh�
   try {
     const relayBase = `http://127.0.0.1:${relay.port}`;
     await page.goto("/");
-    await expect(page.getByRole("navigation", { name: "Quy trình làm việc" })).toBeVisible();
+    await expect(page.getByRole("navigation", { name: "Mục chính" })).toBeVisible();
     await page.waitForFunction(async () => {
       const db = await new Promise<IDBDatabase>((resolve, reject) => {
         const req = indexedDB.open("vietexam-teacher-db");
@@ -476,7 +480,7 @@ test("phiên online đã lưu question_order: trộn lại đề seed khác (kh�
     await expect(page.getByText(/Đã nhập 12 câu từ de-12-remix\.csv/)).toBeVisible();
 
     // 1. Trộn 1 mã đề 101 với seed thu-dien-thoai và ghi lại vị trí thật.
-    await page.getByRole("navigation", { name: "Quy trình làm việc" }).getByRole("button", { name: /^Trộn đề/ }).click();
+    await page.getByRole("navigation", { name: "Mục chính" }).getByRole("button", { name: /^Tạo đề/ }).click();
     await page.locator("#mix-variant-count").fill("1");
     await page.locator("#mix-seed").fill("thu-dien-thoai");
     await page.getByRole("button", { name: "Trộn đề thử" }).click();
@@ -490,7 +494,7 @@ test("phiên online đã lưu question_order: trộn lại đề seed khác (kh�
     expect(originalPos.size).toBe(12);
 
     // 2. Tạo phiên trực tiếp thật qua LiveView (phải lưu question_order vào IndexedDB).
-    await page.getByRole("navigation", { name: "Quy trình làm việc" }).getByRole("button", { name: /^Cho thi/ }).click();
+    await page.getByRole("navigation", { name: "Mục chính" }).getByRole("button", { name: /^Thi online/ }).click();
     await expect(page.getByRole("heading", { name: "Quiz trực tiếp qua QR" })).toBeVisible();
     await page.getByLabel("Tên bài kiểm tra").fill("Phiên remix test");
     await page.getByLabel("Địa chỉ relay").fill(relayBase);
@@ -558,7 +562,7 @@ test("phiên online đã lưu question_order: trộn lại đề seed khác (kh�
     await expect(page.getByText("HS-REMIX-01")).toBeVisible({ timeout: 10_000 });
 
     // 3. Quay lại Trộn đề, trộn lại với seed-khac (KHÔNG tải lại trang).
-    await page.getByRole("navigation", { name: "Quy trình làm việc" }).getByRole("button", { name: /^Trộn đề/ }).click();
+    await page.getByRole("navigation", { name: "Mục chính" }).getByRole("button", { name: /^Tạo đề/ }).click();
     await page.locator("#mix-variant-count").fill("1");
     await page.locator("#mix-seed").fill("seed-khac");
     await page.getByRole("button", { name: "Trộn đề thử" }).click();
@@ -573,7 +577,8 @@ test("phiên online đã lưu question_order: trộn lại đề seed khác (kh�
     expect(diffCount).toBeGreaterThan(0);
 
     // 4. Mở Xem báo cáo (không tải lại trang) -> số câu PHẢI khớp đề gốc thu-dien-thoai.
-    await page.getByRole("navigation", { name: "Quy trình làm việc" }).getByRole("button", { name: /^Xem báo cáo/ }).click();
+    await page.getByRole("navigation", { name: "Mục chính" }).getByRole("button", { name: /^Thi online/ }).click();
+    await page.getByRole("navigation", { name: "Mục con của Thi online" }).getByRole("button", { name: "Báo cáo phiên online" }).click();
     await expect(page.getByTestId("report-items-table").locator("tbody tr")).toHaveCount(12);
     const tableText = await page.getByTestId("report-items-table").innerText();
     for (const marker of markers) {
@@ -614,7 +619,8 @@ test("phiên online đã lưu question_order: trộn lại đề seed khác (kh�
       db.close();
     });
     await page.reload();
-    await page.getByRole("navigation", { name: "Quy trình làm việc" }).getByRole("button", { name: /^Xem báo cáo/ }).click();
+    await page.getByRole("navigation", { name: "Mục chính" }).getByRole("button", { name: /^Thi online/ }).click();
+    await page.getByRole("navigation", { name: "Mục con của Thi online" }).getByRole("button", { name: "Báo cáo phiên online" }).click();
     await expect(page.getByTestId("report-items-table").locator("tbody tr")).toHaveCount(12);
     const tableAfterDelete = await page.getByTestId("report-items-table").innerText();
     for (const marker of markers) {
@@ -627,7 +633,7 @@ test("phiên online đã lưu question_order: trộn lại đề seed khác (kh�
 
 test("phiên online cũ không có question_order: bỏ số câu, không đoán theo đề đang có", async ({ page }) => {
   await page.goto("/");
-  await expect(page.getByRole("navigation", { name: "Quy trình làm việc" })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Mục chính" })).toBeVisible();
   await page.waitForFunction(async () => {
     const db = await new Promise<IDBDatabase>((resolve, reject) => {
       const req = indexedDB.open("vietexam-teacher-db");
@@ -754,7 +760,8 @@ test("phiên online cũ không có question_order: bỏ số câu, không đoán
   });
 
   await page.reload();
-  await page.getByRole("navigation", { name: "Quy trình làm việc" }).getByRole("button", { name: /^Xem báo cáo/ }).click();
+  await page.getByRole("navigation", { name: "Mục chính" }).getByRole("button", { name: /^Thi online/ }).click();
+  await page.getByRole("navigation", { name: "Mục con của Thi online" }).getByRole("button", { name: "Báo cáo phiên online" }).click();
   await expect(page.getByTestId("report-items-table").locator("tbody tr")).toHaveCount(12);
 
   const tableText = await page.getByTestId("report-items-table").innerText();

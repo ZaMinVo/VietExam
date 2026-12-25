@@ -39,14 +39,14 @@ test.describe("MixView: lưu đề an toàn trước khi báo thành công", () 
     await page.getByRole("button", { name: "Nhập dữ liệu mẫu" }).click();
     await expect(page.getByText(/Đã nạp.*câu/)).toBeVisible();
 
-    await page.getByRole("button", { name: /Trộn đề:/ }).click();
+    await page.getByRole("button", { name: /Tạo đề:/ }).click();
     await page.locator("#mix-seed").fill("mix-save-reload-2026");
     await page.getByRole("button", { name: "Trộn đề thử" }).click();
 
     await expect(page.getByText(/Đã tạo và lưu.*mix-save-reload-2026/)).toBeVisible();
     await page.reload();
 
-    await page.getByRole("button", { name: /Trộn đề:/ }).click();
+    await page.getByRole("button", { name: /Tạo đề:/ }).click();
     await page.getByRole("button", { name: "Đề đã tạo trong kho (1)" }).click();
     await expect(page.getByText("mix-save-reload-2026")).toBeVisible();
   });
@@ -66,7 +66,7 @@ test.describe("MixView: lưu đề an toàn trước khi báo thành công", () 
     await page.getByRole("button", { name: "Nhập dữ liệu mẫu" }).click();
     await expect(page.getByText(/Đã nạp.*câu/)).toBeVisible();
 
-    await page.getByRole("button", { name: /Trộn đề:/ }).click();
+    await page.getByRole("button", { name: /Tạo đề:/ }).click();
     await page.locator("#mix-seed").fill("mix-save-error-2026");
     await page.getByRole("button", { name: "Trộn đề thử" }).click();
 
@@ -91,7 +91,7 @@ test.describe("MixView: lưu đề an toàn trước khi báo thành công", () 
     await page.getByRole("button", { name: "Nhập dữ liệu mẫu" }).click();
     await expect(page.getByText(/Đã nạp.*câu/)).toBeVisible();
 
-    await page.getByRole("button", { name: /Trộn đề:/ }).click();
+    await page.getByRole("button", { name: /Tạo đề:/ }).click();
     await page.locator("#mix-seed").fill("mix-save-dot-2026");
     await page.getByRole("button", { name: "Trộn đề thử" }).click();
 

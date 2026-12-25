@@ -105,13 +105,13 @@ test("OMR: in phiếu A4 → đọc phiếu trống/đã tô/nhầm 2 ô → xá
   // 1) Tải đề mẫu (10 câu hợp lệ) và trộn/lưu đề để có mã đề 101 thật
   await page.getByRole("button", { name: "Nhập dữ liệu mẫu" }).click();
   await expect(page.getByText(/Đã nạp.*câu/)).toBeVisible();
-  await page.getByRole("button", { name: /Trộn đề:/ }).click();
+  await page.getByRole("button", { name: /Tạo đề:/ }).click();
   await page.getByRole("button", { name: "Trộn đề thử" }).click();
   await expect(page.getByText(/Đã tạo và lưu.*mã đề/)).toBeVisible();
 
   // 2) Chuyển sang bước Cho thi → sub-tab Chấm phiếu (lazy-loaded)
-  await page.getByRole("button", { name: /Cho thi:/ }).click();
-  await page.getByRole("button", { name: "Chấm phiếu" }).click();
+  await page.getByRole("button", { name: /Thi giấy:/ }).click();
+  await page.getByRole("button", { name: "In & chấm phiếu" }).click();
   await expect(page.getByTestId("scan-view")).toBeVisible();
 
   // 3) Mở modal In phiếu A4 và lấy SVG thật mà app tạo ra
@@ -211,13 +211,13 @@ test("OMR: phiếu có câu bỏ trống không được tự xác nhận và kh
   // 1) Tải đề mẫu (10 câu hợp lệ) và trộn/lưu đề để có mã đề 101 thật
   await page.getByRole("button", { name: "Nhập dữ liệu mẫu" }).click();
   await expect(page.getByText(/Đã nạp.*câu/)).toBeVisible();
-  await page.getByRole("button", { name: /Trộn đề:/ }).click();
+  await page.getByRole("button", { name: /Tạo đề:/ }).click();
   await page.getByRole("button", { name: "Trộn đề thử" }).click();
   await expect(page.getByText(/Đã tạo và lưu.*mã đề/)).toBeVisible();
 
   // 2) Chuyển sang Cho thi → Chấm phiếu và lấy SVG thật
-  await page.getByRole("button", { name: /Cho thi:/ }).click();
-  await page.getByRole("button", { name: "Chấm phiếu" }).click();
+  await page.getByRole("button", { name: /Thi giấy:/ }).click();
+  await page.getByRole("button", { name: "In & chấm phiếu" }).click();
   await expect(page.getByTestId("scan-view")).toBeVisible();
 
   await page.getByTestId("omr-open-print-btn").click();
@@ -273,13 +273,13 @@ async function setupBankAndOpenScan(page: Page, mixExam = false): Promise<string
   await expect(page.getByText(/Đã nạp.*câu/)).toBeVisible();
 
   if (mixExam) {
-    await page.getByRole("button", { name: /Trộn đề:/ }).click();
+    await page.getByRole("button", { name: /Tạo đề:/ }).click();
     await page.getByRole("button", { name: "Trộn đề thử" }).click();
     await expect(page.getByText(/Đã tạo và lưu.*mã đề/)).toBeVisible();
   }
 
-  await page.getByRole("button", { name: /Cho thi:/ }).click();
-  await page.getByRole("button", { name: "Chấm phiếu" }).click();
+  await page.getByRole("button", { name: /Thi giấy:/ }).click();
+  await page.getByRole("button", { name: "In & chấm phiếu" }).click();
   await expect(page.getByTestId("scan-view")).toBeVisible();
 
   await page.getByTestId("omr-open-print-btn").click();
@@ -334,16 +334,16 @@ test("OMR lỗi 2: giữ danh sách phiếu khi đổi tab và tải lại trang
   });
   await expect(page.getByText("phieu-loi2.png")).toBeVisible();
 
-  // Đổi sang bước Tải đề rồi quay lại Chấm phiếu
-  await page.getByRole("button", { name: /Tải đề lên:/ }).click();
-  await page.getByRole("button", { name: /Cho thi:/ }).click();
-  await page.getByRole("button", { name: "Chấm phiếu" }).click();
+  // Đổi sang mục Kho đề rồi quay lại In & chấm phiếu
+  await page.getByRole("button", { name: /Kho đề:/ }).click();
+  await page.getByRole("button", { name: /Thi giấy:/ }).click();
+  await page.getByRole("button", { name: "In & chấm phiếu" }).click();
   await expect(page.getByText("phieu-loi2.png")).toBeVisible();
 
   // Tải lại trang vẫn còn phiếu
   await page.reload();
-  await page.getByRole("button", { name: /Cho thi:/ }).click();
-  await page.getByRole("button", { name: "Chấm phiếu" }).click();
+  await page.getByRole("button", { name: /Thi giấy:/ }).click();
+  await page.getByRole("button", { name: "In & chấm phiếu" }).click();
   await expect(page.getByText("phieu-loi2.png")).toBeVisible();
 });
 
@@ -494,7 +494,7 @@ test("OMR lỗi 2 (2 đề trùng mã 101): phải chọn đề ở Chấm theo 
   await expect(page.getByText(/Đã nạp.*câu/)).toBeVisible();
 
   // Trộn đề A (mã 101)
-  await page.getByRole("button", { name: /Trộn đề:/ }).click();
+  await page.getByRole("button", { name: /Tạo đề:/ }).click();
   await page.getByRole("button", { name: "Trộn đề thử" }).click();
   await expect(page.getByText(/Đã tạo và lưu.*mã đề/)).toBeVisible();
 
@@ -506,8 +506,8 @@ test("OMR lỗi 2 (2 đề trùng mã 101): phải chọn đề ở Chấm theo 
 
   // Tải lại để không còn mixResult đang mở
   await page.reload();
-  await page.getByRole("button", { name: /Cho thi:/ }).click();
-  await page.getByRole("button", { name: "Chấm phiếu" }).click();
+  await page.getByRole("button", { name: /Thi giấy:/ }).click();
+  await page.getByRole("button", { name: "In & chấm phiếu" }).click();
   await expect(page.getByTestId("scan-view")).toBeVisible();
 
   // Phải có ô chọn "Chấm theo đề"
@@ -584,8 +584,8 @@ test("OMR lỗi 4b: đổi kho khi đang đọc ảnh không làm mất phiếu 
   await dialog.getByRole("button", { name: "Tạo kho", exact: true }).click();
   await expect(dialog).toBeHidden();
 
-  await page.getByRole("button", { name: /Cho thi:/ }).click();
-  await page.getByRole("button", { name: "Chấm phiếu" }).click();
+  await page.getByRole("button", { name: /Thi giấy:/ }).click();
+  await page.getByRole("button", { name: "In & chấm phiếu" }).click();
   await expect(page.getByTestId("scan-view")).toBeVisible();
 
   // Kho Toán có sẵn 1 phiếu
@@ -610,8 +610,8 @@ test("OMR lỗi 4b: đổi kho khi đang đọc ảnh không làm mất phiếu 
   await page.waitForTimeout(3500);
 
   // Kho chung không được lẫn bất kỳ phiếu nào của kho Toán
-  await page.getByRole("button", { name: /Cho thi:/ }).click();
-  await page.getByRole("button", { name: "Chấm phiếu" }).click();
+  await page.getByRole("button", { name: /Thi giấy:/ }).click();
+  await page.getByRole("button", { name: "In & chấm phiếu" }).click();
   await expect(page.locator("li", { hasText: "lo-" })).toHaveCount(0);
   await expect(page.locator("li", { hasText: "toan-1.png" })).toHaveCount(0);
 
@@ -619,8 +619,8 @@ test("OMR lỗi 4b: đổi kho khi đang đọc ảnh không làm mất phiếu 
   await page.reload();
   await page.locator(".ve-bank-bar .ant-select").click();
   await page.locator(".ant-select-item-option", { hasText: "Toán" }).click();
-  await page.getByRole("button", { name: /Cho thi:/ }).click();
-  await page.getByRole("button", { name: "Chấm phiếu" }).click();
+  await page.getByRole("button", { name: /Thi giấy:/ }).click();
+  await page.getByRole("button", { name: "In & chấm phiếu" }).click();
   await expect(page.locator("li", { hasText: "toan-1.png" })).toBeVisible();
   await expect(page.locator("[data-testid^='omr-item-']")).toHaveCount(13);
 });
@@ -643,9 +643,9 @@ test("OMR lỗi 6: danh sách SBD đối chiếu còn nguyên khi đổi tab và
   const row = page.locator("li", { hasText: "phieu-ngoai-ds.png" });
   await expect(row.getByText(/không khớp danh sách/i)).toBeVisible();
 
-  await page.getByRole("button", { name: /Trộn đề:/ }).click();
-  await page.getByRole("button", { name: /Cho thi:/ }).click();
-  await page.getByRole("button", { name: "Chấm phiếu" }).click();
+  await page.getByRole("button", { name: /Tạo đề:/ }).click();
+  await page.getByRole("button", { name: /Thi giấy:/ }).click();
+  await page.getByRole("button", { name: "In & chấm phiếu" }).click();
 
   await expect(page.getByLabel("Danh sách SBD để đối chiếu")).toHaveValue("123");
   await expect(page.locator("li", { hasText: "phieu-ngoai-ds.png" }).getByText(/không khớp danh sách/i)).toBeVisible();
@@ -697,7 +697,7 @@ test("ADR 0008 (1): trộn A, trộn B → tải lại → chọn A → gửi đ
   await page.getByRole("button", { name: "Nhập dữ liệu mẫu" }).click();
   await expect(page.getByText(/Đã nạp.*câu/)).toBeVisible();
 
-  await page.getByRole("button", { name: /Trộn đề:/ }).click();
+  await page.getByRole("button", { name: /Tạo đề:/ }).click();
   await page.locator("#mix-seed").fill("adr-de-A");
   await page.getByRole("button", { name: "Trộn đề thử" }).click();
   await expect(page.getByText(/Đã tạo và lưu.*adr-de-A/)).toBeVisible();
@@ -711,8 +711,8 @@ test("ADR 0008 (1): trộn A, trộn B → tải lại → chọn A → gửi đ
   const halfWrongA = keyA.map((x, i) => (i < 5 ? (x === "A" ? "B" : "A") : x));
 
   await page.reload();
-  await page.getByRole("button", { name: /Cho thi:/ }).click();
-  await page.getByRole("button", { name: "Chấm phiếu" }).click();
+  await page.getByRole("button", { name: /Thi giấy:/ }).click();
+  await page.getByRole("button", { name: "In & chấm phiếu" }).click();
   await expect(page.getByTestId("scan-view")).toBeVisible();
 
   // Không còn lựa chọn "Đề đang mở" (__current__)
@@ -738,8 +738,8 @@ test("ADR 0008 (1): trộn A, trộn B → tải lại → chọn A → gửi đ
   expect(await getScoreForSbd(page, "000101")).toBe(10);
 
   // Quay lại Chấm phiếu, gửi thêm 1 phiếu đúng 5/10 theo A
-  await page.getByRole("button", { name: /Cho thi:/ }).click();
-  await page.getByRole("button", { name: "Chấm phiếu" }).click();
+  await page.getByRole("button", { name: /Thi giấy:/ }).click();
+  await page.getByRole("button", { name: "In & chấm phiếu" }).click();
   const p2 = await renderSheetSvgToPng(page, svgMarkup, bubbleCoords(10, "000102", "101", halfWrongA));
   await page.getByTestId("omr-file-input").setInputFiles({ name: "a-2.png", mimeType: "image/png", buffer: p2 });
   await expect(page.locator("li", { hasText: "a-2.png" }).getByText(/Chờ xác nhận đề/i)).toBeVisible();
@@ -764,14 +764,14 @@ test("ADR 0008 (2): trộn A → xác nhận phiếu đúng hết → trộn B �
   await page.getByRole("button", { name: "Nhập dữ liệu mẫu" }).click();
   await expect(page.getByText(/Đã nạp.*câu/)).toBeVisible();
 
-  await page.getByRole("button", { name: /Trộn đề:/ }).click();
+  await page.getByRole("button", { name: /Tạo đề:/ }).click();
   await page.locator("#mix-seed").fill("adr2-de-A");
   await page.getByRole("button", { name: "Trộn đề thử" }).click();
   await expect(page.getByText(/Đã tạo và lưu.*adr2-de-A/)).toBeVisible();
   const examA = await getStoredExamKey(page, "adr2-de-A");
 
-  await page.getByRole("button", { name: /Cho thi:/ }).click();
-  await page.getByRole("button", { name: "Chấm phiếu" }).click();
+  await page.getByRole("button", { name: /Thi giấy:/ }).click();
+  await page.getByRole("button", { name: "In & chấm phiếu" }).click();
   await page.getByTestId("omr-open-print-btn").click();
   const svgMarkup = await page.getByTestId("omr-sheet-preview").innerHTML();
   await page.getByRole("dialog").locator(".ant-modal-footer").getByRole("button", { name: "Đóng" }).click();
@@ -781,14 +781,14 @@ test("ADR 0008 (2): trộn A → xác nhận phiếu đúng hết → trộn B �
   await expect(page.locator("li", { hasText: "phieu-A.png" }).getByText("Đã xác nhận")).toBeVisible();
 
   // Trộn đề B mới
-  await page.getByRole("button", { name: /Trộn đề:/ }).click();
+  await page.getByRole("button", { name: /Tạo đề:/ }).click();
   await page.locator("#mix-seed").fill("adr2-de-B");
   await page.getByRole("button", { name: "Trộn đề thử" }).click();
   await expect(page.getByText(/Đã tạo và lưu.*adr2-de-B/)).toBeVisible();
 
   // Quay lại Chấm phiếu: không được báo "Đề đã đổi", không tự đổi đề sang B
-  await page.getByRole("button", { name: /Cho thi:/ }).click();
-  await page.getByRole("button", { name: "Chấm phiếu" }).click();
+  await page.getByRole("button", { name: /Thi giấy:/ }).click();
+  await page.getByRole("button", { name: "In & chấm phiếu" }).click();
   const row = page.locator("li", { hasText: "phieu-A.png" });
   await expect(row.getByText("Đã xác nhận")).toBeVisible();
   await expect(row.getByText(/Đề đã đổi/)).toBeHidden();
@@ -803,15 +803,15 @@ test("ADR 0008 (3): trộn 1 đề → tải lại → gửi → quay lại khô
   await page.getByRole("button", { name: "Nhập dữ liệu mẫu" }).click();
   await expect(page.getByText(/Đã nạp.*câu/)).toBeVisible();
 
-  await page.getByRole("button", { name: /Trộn đề:/ }).click();
+  await page.getByRole("button", { name: /Tạo đề:/ }).click();
   await page.locator("#mix-seed").fill("adr3-de-A");
   await page.getByRole("button", { name: "Trộn đề thử" }).click();
   await expect(page.getByText(/Đã tạo và lưu.*adr3-de-A/)).toBeVisible();
   const examA = await getStoredExamKey(page, "adr3-de-A");
 
   await page.reload();
-  await page.getByRole("button", { name: /Cho thi:/ }).click();
-  await page.getByRole("button", { name: "Chấm phiếu" }).click();
+  await page.getByRole("button", { name: /Thi giấy:/ }).click();
+  await page.getByRole("button", { name: "In & chấm phiếu" }).click();
   await page.getByTestId("omr-open-print-btn").click();
   const svgMarkup = await page.getByTestId("omr-sheet-preview").innerHTML();
   await page.getByRole("dialog").locator(".ant-modal-footer").getByRole("button", { name: "Đóng" }).click();
@@ -824,8 +824,8 @@ test("ADR 0008 (3): trộn 1 đề → tải lại → gửi → quay lại khô
   await expect(page.getByTestId("report-attempts-table")).toBeVisible();
   expect(await getScoreForSbd(page, "000301")).toBe(10);
 
-  await page.getByRole("button", { name: /Cho thi:/ }).click();
-  await page.getByRole("button", { name: "Chấm phiếu" }).click();
+  await page.getByRole("button", { name: /Thi giấy:/ }).click();
+  await page.getByRole("button", { name: "In & chấm phiếu" }).click();
   const row = page.locator("li", { hasText: "phieu-r3.png" });
   await expect(row.getByText("Đã xác nhận")).toBeVisible();
   await expect(row.getByText(/Đề đã đổi/)).toBeHidden();
@@ -836,7 +836,7 @@ test("ADR 0008 (4): 3 phiếu trùng SBD + mã đề hỏi 1 nhóm 3 lựa chọ
   await page.getByRole("button", { name: "Nhập dữ liệu mẫu" }).click();
   await expect(page.getByText(/Đã nạp.*câu/)).toBeVisible();
 
-  await page.getByRole("button", { name: /Trộn đề:/ }).click();
+  await page.getByRole("button", { name: /Tạo đề:/ }).click();
   await page.locator("#mix-seed").fill("adr4-dup3");
   await page.getByRole("button", { name: "Trộn đề thử" }).click();
   await expect(page.getByText(/Đã tạo và lưu.*adr4-dup3/)).toBeVisible();
@@ -844,8 +844,8 @@ test("ADR 0008 (4): 3 phiếu trùng SBD + mã đề hỏi 1 nhóm 3 lựa chọ
   const key = exam.key;
   const flip = (count: number) => key.map((x, i) => (i < count ? (x === "A" ? "B" : "A") : x));
 
-  await page.getByRole("button", { name: /Cho thi:/ }).click();
-  await page.getByRole("button", { name: "Chấm phiếu" }).click();
+  await page.getByRole("button", { name: /Thi giấy:/ }).click();
+  await page.getByRole("button", { name: "In & chấm phiếu" }).click();
   await page.getByTestId("omr-open-print-btn").click();
   const svgMarkup = await page.getByTestId("omr-sheet-preview").innerHTML();
   await page.getByRole("dialog").locator(".ant-modal-footer").getByRole("button", { name: "Đóng" }).click();
@@ -896,8 +896,8 @@ test("ADR 0008 (5): xóa kho giữa lúc đọc 50 ảnh không để lại phi�
   await dialog.getByRole("button", { name: "Tạo kho", exact: true }).click();
   await expect(dialog).toBeHidden();
 
-  await page.getByRole("button", { name: /Cho thi:/ }).click();
-  await page.getByRole("button", { name: "Chấm phiếu" }).click();
+  await page.getByRole("button", { name: /Thi giấy:/ }).click();
+  await page.getByRole("button", { name: "In & chấm phiếu" }).click();
   await expect(page.getByTestId("scan-view")).toBeVisible();
 
   const batch = Array.from({ length: 50 }, (_, i) => ({
@@ -946,7 +946,7 @@ test("ADR 0008 (6): bảng bài giấy chỉ thuộc một đề — gửi đợ
   await page.getByRole("button", { name: "Nhập dữ liệu mẫu" }).click();
   await expect(page.getByText(/Đã nạp.*câu/)).toBeVisible();
 
-  await page.getByRole("button", { name: /Trộn đề:/ }).click();
+  await page.getByRole("button", { name: /Tạo đề:/ }).click();
   await page.locator("#mix-seed").fill("adr6-de-A");
   await page.getByRole("button", { name: "Trộn đề thử" }).click();
   await expect(page.getByText(/Đã tạo và lưu.*adr6-de-A/)).toBeVisible();
@@ -959,8 +959,8 @@ test("ADR 0008 (6): bảng bài giấy chỉ thuộc một đề — gửi đợ
   const examB = await getStoredExamKey(page, "adr6-de-B");
 
   await page.reload();
-  await page.getByRole("button", { name: /Cho thi:/ }).click();
-  await page.getByRole("button", { name: "Chấm phiếu" }).click();
+  await page.getByRole("button", { name: /Thi giấy:/ }).click();
+  await page.getByRole("button", { name: "In & chấm phiếu" }).click();
 
   const examSelect = page.getByTestId("omr-exam-select").locator(".ant-select");
   await examSelect.click();
@@ -980,8 +980,8 @@ test("ADR 0008 (6): bảng bài giấy chỉ thuộc một đề — gửi đợ
   expect(await getScoreForSbd(page, "000601")).toBe(10);
 
   // Quay lại Chấm phiếu, đổi sang đề B, tải phiếu đúng B
-  await page.getByRole("button", { name: /Cho thi:/ }).click();
-  await page.getByRole("button", { name: "Chấm phiếu" }).click();
+  await page.getByRole("button", { name: /Thi giấy:/ }).click();
+  await page.getByRole("button", { name: "In & chấm phiếu" }).click();
   await examSelect.click();
   await page.locator(".ant-select-item-option").nth(1).click(); // Đề B (index 0 là "— Chưa chọn đề —")
   const switchDialog = page.getByRole("dialog");
@@ -1011,7 +1011,7 @@ test("ADR 0008 fix 1: gửi 2 đợt khác mã đề (101 rồi 102) giữ đủ
   await page.getByRole("button", { name: "Nhập dữ liệu mẫu" }).click();
   await expect(page.getByText(/Đã nạp.*câu/)).toBeVisible();
 
-  await page.getByRole("button", { name: /Trộn đề:/ }).click();
+  await page.getByRole("button", { name: /Tạo đề:/ }).click();
   await page.locator("#mix-seed").fill("r4-fix1-exam");
   await page.getByRole("button", { name: "Trộn đề thử" }).click();
   await expect(page.getByText(/Đã tạo và lưu.*r4-fix1-exam/)).toBeVisible();
@@ -1019,8 +1019,8 @@ test("ADR 0008 fix 1: gửi 2 đợt khác mã đề (101 rồi 102) giữ đủ
   const exam101 = await getStoredExamKey(page, "r4-fix1-exam", "101");
   const exam102 = await getStoredExamKey(page, "r4-fix1-exam", "102");
 
-  await page.getByRole("button", { name: /Cho thi:/ }).click();
-  await page.getByRole("button", { name: "Chấm phiếu" }).click();
+  await page.getByRole("button", { name: /Thi giấy:/ }).click();
+  await page.getByRole("button", { name: "In & chấm phiếu" }).click();
   await page.getByTestId("omr-open-print-btn").click();
   const svgMarkup = await page.getByTestId("omr-sheet-preview").innerHTML();
   await page.getByRole("dialog").locator(".ant-modal-footer").getByRole("button", { name: "Đóng" }).click();
@@ -1034,8 +1034,8 @@ test("ADR 0008 fix 1: gửi 2 đợt khác mã đề (101 rồi 102) giữ đủ
   expect(await getScoreForSbd(page, "000701")).toBe(10);
 
   // Đợt 2: xóa dòng 101 khỏi danh sách, quét phiếu mã 102 rồi gửi
-  await page.getByRole("button", { name: /Cho thi:/ }).click();
-  await page.getByRole("button", { name: "Chấm phiếu" }).click();
+  await page.getByRole("button", { name: /Thi giấy:/ }).click();
+  await page.getByRole("button", { name: "In & chấm phiếu" }).click();
   await page.locator("li", { hasText: "ma101.png" }).getByRole("button", { name: "Xóa" }).click();
 
   const p102 = await renderSheetSvgToPng(page, svgMarkup, bubbleCoords(10, "000702", "102", exam102.key));
@@ -1055,7 +1055,7 @@ test("ADR 0008 fix 2: nhập CSV bài giấy rồi quét phiếu cùng đề kh�
   await page.getByRole("button", { name: "Nhập dữ liệu mẫu" }).click();
   await expect(page.getByText(/Đã nạp.*câu/)).toBeVisible();
 
-  await page.getByRole("button", { name: /Trộn đề:/ }).click();
+  await page.getByRole("button", { name: /Tạo đề:/ }).click();
   await page.locator("#mix-seed").fill("r4-fix2-csv");
   await page.getByRole("button", { name: "Trộn đề thử" }).click();
   await expect(page.getByText(/Đã tạo và lưu.*r4-fix2-csv/)).toBeVisible();
@@ -1063,7 +1063,8 @@ test("ADR 0008 fix 2: nhập CSV bài giấy rồi quét phiếu cùng đề kh�
   const exam101 = await getStoredExamKey(page, "r4-fix2-csv", "101");
 
   // Nhập CSV bài giấy của đề đang mở (1 học sinh 000801 đúng 10/10)
-  await page.getByRole("navigation", { name: "Quy trình làm việc" }).getByRole("button", { name: /^Xem báo cáo/ }).click();
+  await page.getByRole("navigation", { name: "Mục chính" }).getByRole("button", { name: /^Thi giấy/ }).click();
+  await page.getByRole("navigation", { name: "Mục con của Thi giấy" }).getByRole("button", { name: "Báo cáo bài giấy" }).click();
   const cols = exam101.key.map((_, i) => String(i + 1)).join(",");
   const csv = `student_code,variant_code,${cols}\n000801,101,${exam101.key.join(",")}\n`;
   await page.locator("#paper-csv-input").setInputFiles({
@@ -1075,8 +1076,8 @@ test("ADR 0008 fix 2: nhập CSV bài giấy rồi quét phiếu cùng đề kh�
   expect(await getScoreForSbd(page, "000801")).toBe(10);
 
   // Quét phiếu OMR của cùng đề rồi chuyển sang Báo cáo
-  await page.getByRole("button", { name: /Cho thi:/ }).click();
-  await page.getByRole("button", { name: "Chấm phiếu" }).click();
+  await page.getByRole("button", { name: /Thi giấy:/ }).click();
+  await page.getByRole("button", { name: "In & chấm phiếu" }).click();
   await page.getByTestId("omr-open-print-btn").click();
   const svgMarkup = await page.getByTestId("omr-sheet-preview").innerHTML();
   await page.getByRole("dialog").locator(".ant-modal-footer").getByRole("button", { name: "Đóng" }).click();
@@ -1099,7 +1100,7 @@ test("ADR 0008 fix 3: sửa 1 câu của phiếu đã gửi rồi gửi lại th
   await page.getByRole("button", { name: "Nhập dữ liệu mẫu" }).click();
   await expect(page.getByText(/Đã nạp.*câu/)).toBeVisible();
 
-  await page.getByRole("button", { name: /Trộn đề:/ }).click();
+  await page.getByRole("button", { name: /Tạo đề:/ }).click();
   await page.locator("#mix-seed").fill("r4-fix3-resend");
   await page.getByRole("button", { name: "Trộn đề thử" }).click();
   await expect(page.getByText(/Đã tạo và lưu.*r4-fix3-resend/)).toBeVisible();
@@ -1107,8 +1108,8 @@ test("ADR 0008 fix 3: sửa 1 câu của phiếu đã gửi rồi gửi lại th
   const exam101 = await getStoredExamKey(page, "r4-fix3-resend", "101");
   const blankFirst: (string | null)[] = exam101.key.map((x, i) => (i === 0 ? null : x));
 
-  await page.getByRole("button", { name: /Cho thi:/ }).click();
-  await page.getByRole("button", { name: "Chấm phiếu" }).click();
+  await page.getByRole("button", { name: /Thi giấy:/ }).click();
+  await page.getByRole("button", { name: "In & chấm phiếu" }).click();
   await page.getByTestId("omr-open-print-btn").click();
   const svgMarkup = await page.getByTestId("omr-sheet-preview").innerHTML();
   await page.getByRole("dialog").locator(".ant-modal-footer").getByRole("button", { name: "Đóng" }).click();
@@ -1130,8 +1131,8 @@ test("ADR 0008 fix 3: sửa 1 câu của phiếu đã gửi rồi gửi lại th
   expect(await getScoreForSbd(page, "000901")).toBe(9);
 
   // Quay lại, sửa câu 1 thành đáp án đúng rồi gửi lại
-  await page.getByRole("button", { name: /Cho thi:/ }).click();
-  await page.getByRole("button", { name: "Chấm phiếu" }).click();
+  await page.getByRole("button", { name: /Thi giấy:/ }).click();
+  await page.getByRole("button", { name: "In & chấm phiếu" }).click();
   await row.getByRole("button", { name: "Xem lại" }).click();
   reviewDialog = page.getByRole("dialog");
   await expect(reviewDialog).toBeVisible();
@@ -1151,7 +1152,7 @@ test("ADR 0008 fix 4: phiếu quét trước khi chọn đề, sau khi chọn đ
   await page.getByRole("button", { name: "Nhập dữ liệu mẫu" }).click();
   await expect(page.getByText(/Đã nạp.*câu/)).toBeVisible();
 
-  await page.getByRole("button", { name: /Trộn đề:/ }).click();
+  await page.getByRole("button", { name: /Tạo đề:/ }).click();
   await page.locator("#mix-seed").fill("r4-fix4-A");
   await page.getByRole("button", { name: "Trộn đề thử" }).click();
   await expect(page.getByText(/Đã tạo và lưu.*r4-fix4-A/)).toBeVisible();
@@ -1163,8 +1164,8 @@ test("ADR 0008 fix 4: phiếu quét trước khi chọn đề, sau khi chọn đ
   const examA = await getStoredExamKey(page, "r4-fix4-A", "101");
 
   await page.reload();
-  await page.getByRole("button", { name: /Cho thi:/ }).click();
-  await page.getByRole("button", { name: "Chấm phiếu" }).click();
+  await page.getByRole("button", { name: /Thi giấy:/ }).click();
+  await page.getByRole("button", { name: "In & chấm phiếu" }).click();
   await page.getByTestId("omr-open-print-btn").click();
   const svgMarkup = await page.getByTestId("omr-sheet-preview").innerHTML();
   await page.getByRole("dialog").locator(".ant-modal-footer").getByRole("button", { name: "Đóng" }).click();
@@ -1187,27 +1188,27 @@ test("ADR 0008 fix 5: đang chọn A mà trộn thêm B trùng mã → cảnh b�
   await page.getByRole("button", { name: "Nhập dữ liệu mẫu" }).click();
   await expect(page.getByText(/Đã nạp.*câu/)).toBeVisible();
 
-  await page.getByRole("button", { name: /Trộn đề:/ }).click();
+  await page.getByRole("button", { name: /Tạo đề:/ }).click();
   await page.locator("#mix-seed").fill("r4-fix5-A");
   await page.getByRole("button", { name: "Trộn đề thử" }).click();
   await expect(page.getByText(/Đã tạo và lưu.*r4-fix5-A/)).toBeVisible();
   const examA = await getStoredExamKey(page, "r4-fix5-A", "101");
 
   // Chọn đề A ở Chấm phiếu
-  await page.getByRole("button", { name: /Cho thi:/ }).click();
-  await page.getByRole("button", { name: "Chấm phiếu" }).click();
+  await page.getByRole("button", { name: /Thi giấy:/ }).click();
+  await page.getByRole("button", { name: "In & chấm phiếu" }).click();
   await expect(page.getByTestId("omr-exam-select")).toBeVisible();
 
   // Trộn thêm đề B cùng mã 101
-  await page.getByRole("button", { name: /Trộn đề:/ }).click();
+  await page.getByRole("button", { name: /Tạo đề:/ }).click();
   await page.locator("#mix-seed").fill("r4-fix5-B");
   await page.getByRole("button", { name: "Trộn đề thử" }).click();
   await expect(page.getByText(/Đã tạo và lưu.*r4-fix5-B/)).toBeVisible();
   const examB = await getStoredExamKey(page, "r4-fix5-B", "101");
 
   // Quay lại Chấm phiếu: phải thấy cảnh báo có đề mới cùng mã 101
-  await page.getByRole("button", { name: /Cho thi:/ }).click();
-  await page.getByRole("button", { name: "Chấm phiếu" }).click();
+  await page.getByRole("button", { name: /Thi giấy:/ }).click();
+  await page.getByRole("button", { name: "In & chấm phiếu" }).click();
   await expect(page.getByTestId("omr-newer-exam-warning")).toBeVisible();
   await expect(page.getByTestId("omr-newer-exam-warning")).toContainText(/Có đề mới cùng mã 101/i);
   await expect(page.getByTestId("omr-newer-exam-warning")).toContainText("r4-fix5-B");
@@ -1233,8 +1234,8 @@ test("ADR 0008 fix 5: đang chọn A mà trộn thêm B trùng mã → cảnh b�
   expect(await getScoreForSbd(page, "000961")).toBe(10);
 
   // Kiểm tra chọn B → gửi phiếu theo B ra 10/10 theo B
-  await page.getByRole("button", { name: /Cho thi:/ }).click();
-  await page.getByRole("button", { name: "Chấm phiếu" }).click();
+  await page.getByRole("button", { name: /Thi giấy:/ }).click();
+  await page.getByRole("button", { name: "In & chấm phiếu" }).click();
   await page.getByTestId("omr-exam-select").locator(".ant-select").click();
   await page.locator(".ant-select-item-option", { hasText: "r4-fix5-B" }).click();
   const switchDialog = page.getByRole("dialog");
@@ -1260,7 +1261,7 @@ test("ADR 0008 r5-1a: 2 phiếu cùng SBD khác mã đề (101 và 102) trong 1 
   await page.getByRole("button", { name: "Nhập dữ liệu mẫu" }).click();
   await expect(page.getByText(/Đã nạp.*câu/)).toBeVisible();
 
-  await page.getByRole("button", { name: /Trộn đề:/ }).click();
+  await page.getByRole("button", { name: /Tạo đề:/ }).click();
   await page.locator("#mix-seed").fill("r5-fix1a");
   await page.getByRole("button", { name: "Trộn đề thử" }).click();
   await expect(page.getByText(/Đã tạo và lưu.*r5-fix1a/)).toBeVisible();
@@ -1268,8 +1269,8 @@ test("ADR 0008 r5-1a: 2 phiếu cùng SBD khác mã đề (101 và 102) trong 1 
   const exam101 = await getStoredExamKey(page, "r5-fix1a", "101");
   const exam102 = await getStoredExamKey(page, "r5-fix1a", "102");
 
-  await page.getByRole("button", { name: /Cho thi:/ }).click();
-  await page.getByRole("button", { name: "Chấm phiếu" }).click();
+  await page.getByRole("button", { name: /Thi giấy:/ }).click();
+  await page.getByRole("button", { name: "In & chấm phiếu" }).click();
   await page.getByTestId("omr-open-print-btn").click();
   const svgMarkup = await page.getByTestId("omr-sheet-preview").innerHTML();
   await page.getByRole("dialog").locator(".ant-modal-footer").getByRole("button", { name: "Đóng" }).click();
@@ -1304,7 +1305,7 @@ test("ADR 0008 r5-1b: gửi 2 đợt cùng SBD khác mã đề (101 rồi 102) �
   await page.getByRole("button", { name: "Nhập dữ liệu mẫu" }).click();
   await expect(page.getByText(/Đã nạp.*câu/)).toBeVisible();
 
-  await page.getByRole("button", { name: /Trộn đề:/ }).click();
+  await page.getByRole("button", { name: /Tạo đề:/ }).click();
   await page.locator("#mix-seed").fill("r5-fix1b");
   await page.getByRole("button", { name: "Trộn đề thử" }).click();
   await expect(page.getByText(/Đã tạo và lưu.*r5-fix1b/)).toBeVisible();
@@ -1312,8 +1313,8 @@ test("ADR 0008 r5-1b: gửi 2 đợt cùng SBD khác mã đề (101 rồi 102) �
   const exam101 = await getStoredExamKey(page, "r5-fix1b", "101");
   const exam102 = await getStoredExamKey(page, "r5-fix1b", "102");
 
-  await page.getByRole("button", { name: /Cho thi:/ }).click();
-  await page.getByRole("button", { name: "Chấm phiếu" }).click();
+  await page.getByRole("button", { name: /Thi giấy:/ }).click();
+  await page.getByRole("button", { name: "In & chấm phiếu" }).click();
   await page.getByTestId("omr-open-print-btn").click();
   const svgMarkup = await page.getByTestId("omr-sheet-preview").innerHTML();
   await page.getByRole("dialog").locator(".ant-modal-footer").getByRole("button", { name: "Đóng" }).click();
@@ -1327,8 +1328,8 @@ test("ADR 0008 r5-1b: gửi 2 đợt cùng SBD khác mã đề (101 rồi 102) �
   expect(await getScoreForSbd(page, "000123")).toBe(10);
 
   // Đợt 2: xóa dòng 101, gửi 000123 mã 102
-  await page.getByRole("button", { name: /Cho thi:/ }).click();
-  await page.getByRole("button", { name: "Chấm phiếu" }).click();
+  await page.getByRole("button", { name: /Thi giấy:/ }).click();
+  await page.getByRole("button", { name: "In & chấm phiếu" }).click();
   await page.locator("li", { hasText: "dot1-ma101.png" }).getByRole("button", { name: "Xóa" }).click();
   const p102 = await renderSheetSvgToPng(page, svgMarkup, bubbleCoords(10, "000123", "102", exam102.key));
   await page.getByTestId("omr-file-input").setInputFiles({ name: "dot2-ma102.png", mimeType: "image/png", buffer: p102 });
@@ -1351,15 +1352,15 @@ test("ADR 0008 r5-2: sửa SBD phiếu đã gửi từ 000111 thành 000112 rồ
   await page.getByRole("button", { name: "Nhập dữ liệu mẫu" }).click();
   await expect(page.getByText(/Đã nạp.*câu/)).toBeVisible();
 
-  await page.getByRole("button", { name: /Trộn đề:/ }).click();
+  await page.getByRole("button", { name: /Tạo đề:/ }).click();
   await page.locator("#mix-seed").fill("r5-fix2");
   await page.getByRole("button", { name: "Trộn đề thử" }).click();
   await expect(page.getByText(/Đã tạo và lưu.*r5-fix2/)).toBeVisible();
 
   const exam101 = await getStoredExamKey(page, "r5-fix2", "101");
 
-  await page.getByRole("button", { name: /Cho thi:/ }).click();
-  await page.getByRole("button", { name: "Chấm phiếu" }).click();
+  await page.getByRole("button", { name: /Thi giấy:/ }).click();
+  await page.getByRole("button", { name: "In & chấm phiếu" }).click();
   await page.getByTestId("omr-open-print-btn").click();
   const svgMarkup = await page.getByTestId("omr-sheet-preview").innerHTML();
   await page.getByRole("dialog").locator(".ant-modal-footer").getByRole("button", { name: "Đóng" }).click();
@@ -1374,8 +1375,8 @@ test("ADR 0008 r5-2: sửa SBD phiếu đã gửi từ 000111 thành 000112 rồ
   expect(await getScoreForSbd(page, "000111")).toBe(10);
 
   // Quay lại, sửa SBD thành 000112 rồi gửi lại
-  await page.getByRole("button", { name: /Cho thi:/ }).click();
-  await page.getByRole("button", { name: "Chấm phiếu" }).click();
+  await page.getByRole("button", { name: /Thi giấy:/ }).click();
+  await page.getByRole("button", { name: "In & chấm phiếu" }).click();
   await row.getByRole("button", { name: "Xem lại" }).click();
   const reviewDialog = page.getByRole("dialog");
   await expect(reviewDialog).toBeVisible();
@@ -1395,23 +1396,23 @@ test("ADR 0008 r5-3: đang bị chặn vì đề mới, chọn đề B trong ô 
   await page.getByRole("button", { name: "Nhập dữ liệu mẫu" }).click();
   await expect(page.getByText(/Đã nạp.*câu/)).toBeVisible();
 
-  await page.getByRole("button", { name: /Trộn đề:/ }).click();
+  await page.getByRole("button", { name: /Tạo đề:/ }).click();
   await page.locator("#mix-seed").fill("r5-fix3-A");
   await page.getByRole("button", { name: "Trộn đề thử" }).click();
   await expect(page.getByText(/Đã tạo và lưu.*r5-fix3-A/)).toBeVisible();
 
-  await page.getByRole("button", { name: /Cho thi:/ }).click();
-  await page.getByRole("button", { name: "Chấm phiếu" }).click();
+  await page.getByRole("button", { name: /Thi giấy:/ }).click();
+  await page.getByRole("button", { name: "In & chấm phiếu" }).click();
   await expect(page.getByTestId("omr-exam-select")).toBeVisible();
 
-  await page.getByRole("button", { name: /Trộn đề:/ }).click();
+  await page.getByRole("button", { name: /Tạo đề:/ }).click();
   await page.locator("#mix-seed").fill("r5-fix3-B");
   await page.getByRole("button", { name: "Trộn đề thử" }).click();
   await expect(page.getByText(/Đã tạo và lưu.*r5-fix3-B/)).toBeVisible();
   const examB = await getStoredExamKey(page, "r5-fix3-B", "101");
 
-  await page.getByRole("button", { name: /Cho thi:/ }).click();
-  await page.getByRole("button", { name: "Chấm phiếu" }).click();
+  await page.getByRole("button", { name: /Thi giấy:/ }).click();
+  await page.getByRole("button", { name: "In & chấm phiếu" }).click();
   await page.getByTestId("omr-open-print-btn").click();
   const svgMarkup = await page.getByTestId("omr-sheet-preview").innerHTML();
   await page.getByRole("dialog").locator(".ant-modal-footer").getByRole("button", { name: "Đóng" }).click();
@@ -1438,26 +1439,26 @@ test("ADR 0008 r5-4: xóa đề đang chọn thì phiếu gắn đề đó trở
   await page.getByRole("button", { name: "Nhập dữ liệu mẫu" }).click();
   await expect(page.getByText(/Đã nạp.*câu/)).toBeVisible();
 
-  await page.getByRole("button", { name: /Trộn đề:/ }).click();
+  await page.getByRole("button", { name: /Tạo đề:/ }).click();
   await page.locator("#mix-seed").fill("r5-fix4-A");
   await page.getByRole("button", { name: "Trộn đề thử" }).click();
   await expect(page.getByText(/Đã tạo và lưu.*r5-fix4-A/)).toBeVisible();
   const examA = await getStoredExamKey(page, "r5-fix4-A", "101");
 
-  await page.getByRole("button", { name: /Cho thi:/ }).click();
-  await page.getByRole("button", { name: "Chấm phiếu" }).click();
+  await page.getByRole("button", { name: /Thi giấy:/ }).click();
+  await page.getByRole("button", { name: "In & chấm phiếu" }).click();
   await page.getByTestId("omr-open-print-btn").click();
   const svgMarkup = await page.getByTestId("omr-sheet-preview").innerHTML();
   await page.getByRole("dialog").locator(".ant-modal-footer").getByRole("button", { name: "Đóng" }).click();
 
   // Trộn thêm đề B cùng mã 101 rồi xác nhận phiếu theo đề A
-  await page.getByRole("button", { name: /Trộn đề:/ }).click();
+  await page.getByRole("button", { name: /Tạo đề:/ }).click();
   await page.locator("#mix-seed").fill("r5-fix4-B");
   await page.getByRole("button", { name: "Trộn đề thử" }).click();
   await expect(page.getByText(/Đã tạo và lưu.*r5-fix4-B/)).toBeVisible();
 
-  await page.getByRole("button", { name: /Cho thi:/ }).click();
-  await page.getByRole("button", { name: "Chấm phiếu" }).click();
+  await page.getByRole("button", { name: /Thi giấy:/ }).click();
+  await page.getByRole("button", { name: "In & chấm phiếu" }).click();
   const pA = await renderSheetSvgToPng(page, svgMarkup, bubbleCoords(10, "000111", "101", examA.key));
   await page.getByTestId("omr-file-input").setInputFiles({ name: "deA-bi-xoa.png", mimeType: "image/png", buffer: pA });
   const row = page.locator("li", { hasText: "deA-bi-xoa.png" });
@@ -1466,7 +1467,7 @@ test("ADR 0008 r5-4: xóa đề đang chọn thì phiếu gắn đề đó trở
   await expect(row.getByText("Đã xác nhận")).toBeVisible();
 
   // Xóa đề A ở bước Trộn đề
-  await page.getByRole("button", { name: /Trộn đề:/ }).click();
+  await page.getByRole("button", { name: /Tạo đề:/ }).click();
   const savedHeader = page.getByText(/Đề đã tạo trong kho|Đề đã lưu/).first();
   if (await savedHeader.isVisible().catch(() => false)) {
     await savedHeader.click();
@@ -1480,8 +1481,8 @@ test("ADR 0008 r5-4: xóa đề đang chọn thì phiếu gắn đề đó trở
   await expect(rowA).toBeHidden();
 
   // Quay lại Chấm phiếu: phiếu gắn đề A đã xóa phải bị chặn, thông báo rõ đề đã bị xóa
-  await page.getByRole("button", { name: /Cho thi:/ }).click();
-  await page.getByRole("button", { name: "Chấm phiếu" }).click();
+  await page.getByRole("button", { name: /Thi giấy:/ }).click();
+  await page.getByRole("button", { name: "In & chấm phiếu" }).click();
   await expect(row).toContainText(/Đề đã bị xóa/i);
   await expect(page.getByTestId("omr-send-to-report-btn")).toBeDisabled();
 });
@@ -1491,14 +1492,14 @@ test("ADR 0008 r6-1: đổi đề sang B thì phiếu A đã xác nhận về ch
   await page.getByRole("button", { name: "Nhập dữ liệu mẫu" }).click();
   await expect(page.getByText(/Đã nạp.*câu/)).toBeVisible();
 
-  await page.getByRole("button", { name: /Trộn đề:/ }).click();
+  await page.getByRole("button", { name: /Tạo đề:/ }).click();
   await page.locator("#mix-seed").fill("r6-fix1-A");
   await page.getByRole("button", { name: "Trộn đề thử" }).click();
   await expect(page.getByText(/Đã tạo và lưu.*r6-fix1-A/)).toBeVisible();
   const examA = await getStoredExamKey(page, "r6-fix1-A", "101");
 
-  await page.getByRole("button", { name: /Cho thi:/ }).click();
-  await page.getByRole("button", { name: "Chấm phiếu" }).click();
+  await page.getByRole("button", { name: /Thi giấy:/ }).click();
+  await page.getByRole("button", { name: "In & chấm phiếu" }).click();
   await page.getByTestId("omr-open-print-btn").click();
   const svgMarkup = await page.getByTestId("omr-sheet-preview").innerHTML();
   await page.getByRole("dialog").locator(".ant-modal-footer").getByRole("button", { name: "Đóng" }).click();
@@ -1513,15 +1514,15 @@ test("ADR 0008 r6-1: đổi đề sang B thì phiếu A đã xác nhận về ch
   expect(await getScoreForSbd(page, "000100")).toBe(10);
 
   // Trộn đề B trùng mã 101
-  await page.getByRole("button", { name: /Trộn đề:/ }).click();
+  await page.getByRole("button", { name: /Tạo đề:/ }).click();
   await page.locator("#mix-seed").fill("r6-fix1-B");
   await page.getByRole("button", { name: "Trộn đề thử" }).click();
   await expect(page.getByText(/Đã tạo và lưu.*r6-fix1-B/)).toBeVisible();
   const examB = await getStoredExamKey(page, "r6-fix1-B", "101");
 
   // Quay lại Chấm phiếu, quét phiếu 000200 của B (đang chờ xác nhận đề)
-  await page.getByRole("button", { name: /Cho thi:/ }).click();
-  await page.getByRole("button", { name: "Chấm phiếu" }).click();
+  await page.getByRole("button", { name: /Thi giấy:/ }).click();
+  await page.getByRole("button", { name: "In & chấm phiếu" }).click();
   const pB = await renderSheetSvgToPng(page, svgMarkup, bubbleCoords(10, "000200", "101", examB.key));
   await page.getByTestId("omr-file-input").setInputFiles({ name: "lopB.png", mimeType: "image/png", buffer: pB });
   const rowB = page.locator("li", { hasText: "lopB.png" });
@@ -1556,14 +1557,14 @@ test("ADR 0008 r6-2: sửa tay SBD 000111→000112, đổi đề B rồi đổi 
   await page.getByRole("button", { name: "Nhập dữ liệu mẫu" }).click();
   await expect(page.getByText(/Đã nạp.*câu/)).toBeVisible();
 
-  await page.getByRole("button", { name: /Trộn đề:/ }).click();
+  await page.getByRole("button", { name: /Tạo đề:/ }).click();
   await page.locator("#mix-seed").fill("r6-fix2-A");
   await page.getByRole("button", { name: "Trộn đề thử" }).click();
   await expect(page.getByText(/Đã tạo và lưu.*r6-fix2-A/)).toBeVisible();
   const examA = await getStoredExamKey(page, "r6-fix2-A", "101");
 
-  await page.getByRole("button", { name: /Cho thi:/ }).click();
-  await page.getByRole("button", { name: "Chấm phiếu" }).click();
+  await page.getByRole("button", { name: /Thi giấy:/ }).click();
+  await page.getByRole("button", { name: "In & chấm phiếu" }).click();
   await page.getByTestId("omr-open-print-btn").click();
   const svgMarkup = await page.getByTestId("omr-sheet-preview").innerHTML();
   await page.getByRole("dialog").locator(".ant-modal-footer").getByRole("button", { name: "Đóng" }).click();
@@ -1587,14 +1588,14 @@ test("ADR 0008 r6-2: sửa tay SBD 000111→000112, đổi đề B rồi đổi 
   expect(await getScoreForSbd(page, "000112")).toBe(10);
 
   // Trộn thêm đề B
-  await page.getByRole("button", { name: /Trộn đề:/ }).click();
+  await page.getByRole("button", { name: /Tạo đề:/ }).click();
   await page.locator("#mix-seed").fill("r6-fix2-B");
   await page.getByRole("button", { name: "Trộn đề thử" }).click();
   await expect(page.getByText(/Đã tạo và lưu.*r6-fix2-B/)).toBeVisible();
 
   // Quay lại Chấm phiếu, đổi sang B (qua hộp thoại), rồi đổi lại A
-  await page.getByRole("button", { name: /Cho thi:/ }).click();
-  await page.getByRole("button", { name: "Chấm phiếu" }).click();
+  await page.getByRole("button", { name: /Thi giấy:/ }).click();
+  await page.getByRole("button", { name: "In & chấm phiếu" }).click();
   await page.getByTestId("omr-exam-select").locator(".ant-select").click();
   await page.locator(".ant-select-item-option", { hasText: "r6-fix2-B" }).click();
   const switchDialog = page.getByRole("dialog", { name: "Đổi đề chấm phiếu" });
@@ -1628,14 +1629,14 @@ test("ADR 0008 r6-3: phiếu cũ __current__ không bao giờ tự duyệt khi �
   await page.getByRole("button", { name: "Nhập dữ liệu mẫu" }).click();
   await expect(page.getByText(/Đã nạp.*câu/)).toBeVisible();
 
-  await page.getByRole("button", { name: /Trộn đề:/ }).click();
+  await page.getByRole("button", { name: /Tạo đề:/ }).click();
   await page.locator("#mix-seed").fill("r6-fix3-A");
   await page.getByRole("button", { name: "Trộn đề thử" }).click();
   await expect(page.getByText(/Đã tạo và lưu.*r6-fix3-A/)).toBeVisible();
   const examA = await getStoredExamKey(page, "r6-fix3-A", "101");
 
-  await page.getByRole("button", { name: /Cho thi:/ }).click();
-  await page.getByRole("button", { name: "Chấm phiếu" }).click();
+  await page.getByRole("button", { name: /Thi giấy:/ }).click();
+  await page.getByRole("button", { name: "In & chấm phiếu" }).click();
   await page.getByTestId("omr-open-print-btn").click();
   const svgMarkup = await page.getByTestId("omr-sheet-preview").innerHTML();
   await page.getByRole("dialog").locator(".ant-modal-footer").getByRole("button", { name: "Đóng" }).click();
@@ -1647,7 +1648,7 @@ test("ADR 0008 r6-3: phiếu cũ __current__ không bao giờ tự duyệt khi �
   await expect(row.getByText("Đã xác nhận")).toBeVisible();
 
   // Trộn thêm đề B
-  await page.getByRole("button", { name: /Trộn đề:/ }).click();
+  await page.getByRole("button", { name: /Tạo đề:/ }).click();
   await page.locator("#mix-seed").fill("r6-fix3-B");
   await page.getByRole("button", { name: "Trộn đề thử" }).click();
   await expect(page.getByText(/Đã tạo và lưu.*r6-fix3-B/)).toBeVisible();
@@ -1683,8 +1684,8 @@ test("ADR 0008 r6-3: phiếu cũ __current__ không bao giờ tự duyệt khi �
   });
 
   await page.reload();
-  await page.getByRole("button", { name: /Cho thi:/ }).click();
-  await page.getByRole("button", { name: "Chấm phiếu" }).click();
+  await page.getByRole("button", { name: /Thi giấy:/ }).click();
+  await page.getByRole("button", { name: "In & chấm phiếu" }).click();
   await expect(row).toContainText(/Phiếu cũ chưa gắn đề/i);
   await expect(page.getByTestId("omr-send-to-report-btn")).toBeDisabled();
 
@@ -1706,15 +1707,15 @@ test("ScanReviewModal: hiện tên đề đang chấm, cảnh báo khi đề đ�
   await expect(page.getByText(/Đã nạp.*câu/)).toBeVisible();
 
   // Trộn đề A
-  await page.getByRole("button", { name: /Trộn đề:/ }).click();
+  await page.getByRole("button", { name: /Tạo đề:/ }).click();
   await page.locator("#mix-seed").fill("modal-exam-A");
   await page.getByRole("button", { name: "Trộn đề thử" }).click();
   await expect(page.getByText(/Đã tạo và lưu.*modal-exam-A/)).toBeVisible();
   const examA = await getStoredExamKey(page, "modal-exam-A", "101");
 
   // Quét phiếu đề A (ca thường)
-  await page.getByRole("button", { name: /Cho thi:/ }).click();
-  await page.getByRole("button", { name: "Chấm phiếu" }).click();
+  await page.getByRole("button", { name: /Thi giấy:/ }).click();
+  await page.getByRole("button", { name: "In & chấm phiếu" }).click();
   await page.getByTestId("omr-open-print-btn").click();
   const svgMarkup = await page.getByTestId("omr-sheet-preview").innerHTML();
   await page.getByRole("dialog").locator(".ant-modal-footer").getByRole("button", { name: "Đóng" }).click();
@@ -1734,13 +1735,13 @@ test("ScanReviewModal: hiện tên đề đang chấm, cảnh báo khi đề đ�
   await expect(normalDialog).toBeHidden();
 
   // Trộn thêm đề B và đổi sang đề B
-  await page.getByRole("button", { name: /Trộn đề:/ }).click();
+  await page.getByRole("button", { name: /Tạo đề:/ }).click();
   await page.locator("#mix-seed").fill("modal-exam-B");
   await page.getByRole("button", { name: "Trộn đề thử" }).click();
   await expect(page.getByText(/Đã tạo và lưu.*modal-exam-B/)).toBeVisible();
 
-  await page.getByRole("button", { name: /Cho thi:/ }).click();
-  await page.getByRole("button", { name: "Chấm phiếu" }).click();
+  await page.getByRole("button", { name: /Thi giấy:/ }).click();
+  await page.getByRole("button", { name: "In & chấm phiếu" }).click();
   await page.getByTestId("omr-exam-select").locator(".ant-select").click();
   await page.locator(".ant-select-item-option", { hasText: "modal-exam-B" }).click();
   const switchDialog = page.getByRole("dialog", { name: "Đổi đề chấm phiếu" });
