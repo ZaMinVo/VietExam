@@ -22,7 +22,11 @@ import {
   RelayHttpError,
   subscribeLiveCounts,
 } from "../live/relayTeacherClient";
-import { assertSameOriginJoinUrl, validateJpegBytesAndDimensions } from "./imageValidation";
+import {
+  assertSameOriginJoinUrl,
+  MAX_SCAN_IMAGE_DIMENSION,
+  validateJpegBytesAndDimensions,
+} from "./imageValidation";
 import type { LiveCounts } from "../live/types";
 import {
   clearActivePhoneScanSession,
@@ -327,7 +331,9 @@ export function usePhoneScanSession(opts: UsePhoneScanSessionOptions): PhoneScan
           const safeBytes = new Uint8Array(bytes.byteLength);
           safeBytes.set(bytes);
           const file = new File([safeBytes], decodedPayload.fileName, { type: "image/jpeg" });
-          const decoded = await decodeFileToSheetImage(file);
+          const decoded = await decodeFileToSheetImage(file, {
+            maxNaturalDimension: MAX_SCAN_IMAGE_DIMENSION,
+          });
           thumbnailUrl = decoded.thumbnailUrl;
           decodedImage = decoded.image;
         } catch (decodeErr) {

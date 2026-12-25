@@ -26,8 +26,9 @@ export function assertSameOriginJoinUrl(joinUrlBase: string, relayBase: string):
 }
 
 /**
- * Kiểm magic bytes JPEG (`FF D8 FF`) và đọc kích thước (width × height) từ SOF header
- * TRƯỚC khi giao cho trình duyệt giải nén (chống PNG giả mạo hoặc bom pixel > 4000 px).
+ * Kiểm magic bytes JPEG (`FF D8 FF`) và duyệt nghiêm ngặt header JPEG tới SOS (`0xDA`)
+ * TRƯỚC khi giao cho trình duyệt giải nén (chống PNG giả mạo, marker lách `FF 00`,
+ * nhiều SOF, hoặc bom pixel > 4000 px).
  */
 export function validateJpegBytesAndDimensions(
   bytes: Uint8Array,
@@ -39,31 +40,21 @@ export function validateJpegBytesAndDimensions(
 
   let offset = 2;
   const len = bytes.byteLength;
+  let sofDimensions: { width: number; height: number } | null = null;
+
   while (offset + 1 < len) {
-    // Bỏ qua các byte đệm 0xFF trước marker.
+    // Mọi đoạn trong header phải bắt đầu bằng byte marker 0xFF.
     if (bytes[offset] !== 0xff) {
       throw new Error("Cấu trúc ảnh JPEG không hợp lệ.");
     }
     while (offset < len && bytes[offset] === 0xff) {
       offset += 1;
     }
-    if (offset >= len) break;
+    if (offset >= len) {
+      throw new Error("Cấu trúc ảnh JPEG bị cắt cụt.");
+    }
     const marker = bytes[offset]!;
     offset += 1;
-
-    // Marker không có trường length.
-    if (marker === 0xd8 || marker === 0x01 || (marker >= 0xd0 && marker <= 0xd7)) {
-      continue;
-    }
-    // EOI / SOS → hết phần header metadata.
-    if (marker === 0xd9 || marker === 0xda) {
-      break;
-    }
-    if (offset + 1 >= len) break;
-    const segLen = (bytes[offset]! << 8) | bytes[offset + 1]!;
-    if (segLen < 2 || offset + segLen > len) {
-      throw new Error("Độ dài header JPEG không hợp lệ.");
-    }
 
     // SOF0..SOF15 (trừ DHT=0xC4, JPG=0xC8, DAC=0xCC).
     const isSof =
@@ -72,8 +63,43 @@ export function validateJpegBytesAndDimensions(
       marker !== 0xc4 &&
       marker !== 0xc8 &&
       marker !== 0xcc;
+
+    // Chỉ chấp nhận các marker hợp lệ trong phần header trước SOS (ISO/IEC 10918-1).
+    // Từ chối nghiêm ngặt 0x00 (byte-stuffing), 0x01, 0x02..0xBF, 0xC8, RST (0xD0..0xD7),
+    // SOI lặp (0xD8), EOI trước SOS (0xD9), và 0xF0..0xFD.
+    const isAllowedTableOrAppMarker =
+      marker === 0xc4 || // DHT
+      marker === 0xcc || // DAC
+      (marker >= 0xdb && marker <= 0xdf) || // DQT, DNL, DRI, DHP, EXP
+      (marker >= 0xe0 && marker <= 0xef) || // APP0..APP15
+      marker === 0xfe; // COM
+
+    if (!isSof && !isAllowedTableOrAppMarker && marker !== 0xda) {
+      throw new Error(
+        `Cấu trúc ảnh JPEG chứa marker không hợp lệ (0x${marker.toString(16).toUpperCase().padStart(2, "0")}).`,
+      );
+    }
+
+    if (offset + 1 >= len) {
+      throw new Error("Độ dài header JPEG bị cắt cụt.");
+    }
+    const segLen = (bytes[offset]! << 8) | bytes[offset + 1]!;
+    if (segLen < 2 || offset + segLen > len) {
+      throw new Error("Độ dài header JPEG không hợp lệ.");
+    }
+
+    if (marker === 0xda) {
+      if (!sofDimensions) {
+        throw new Error("Không tìm thấy SOF header trước dữ liệu ảnh JPEG.");
+      }
+      return sofDimensions;
+    }
+
     if (isSof) {
-      if (segLen < 7) {
+      if (sofDimensions !== null) {
+        throw new Error("Ảnh JPEG chứa nhiều SOF header không hợp lệ.");
+      }
+      if (segLen < 8) {
         throw new Error("Header kích thước JPEG bị cắt cụt.");
       }
       const height = (bytes[offset + 3]! << 8) | bytes[offset + 4]!;
@@ -86,7 +112,7 @@ export function validateJpegBytesAndDimensions(
           `Ảnh quá lớn (${width}×${height} px, vượt giới hạn ${maxDimension} px mỗi chiều).`,
         );
       }
-      return { width, height };
+      sofDimensions = { width, height };
     }
 
     offset += segLen;

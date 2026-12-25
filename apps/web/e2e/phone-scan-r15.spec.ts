@@ -22,16 +22,18 @@ async function makeTinyJpeg(page: Page, color = "#224466"): Promise<Buffer> {
 }
 
 async function createScanSession(page: Page, relayBase: string): Promise<{ joinLink: string }> {
-  await page.route(`${WEB_ORIGIN}/v1/**`, async (route) => {
-    const target = route.request().url().replace(WEB_ORIGIN, relayBase);
-    const resp = await route.fetch({ url: target });
-    await route.fulfill({ response: resp });
+  // Chuyển join_url_base về đúng origin của relay tạm trong test để giữ kết nối SSE trực tiếp và không đè context.route.
+  await page.route(`${relayBase}/v1/sessions`, async (route) => {
+    const resp = await route.fetch();
+    const json = (await resp.json()) as Record<string, unknown>;
+    json.join_url_base = `${relayBase}/c`;
+    await route.fulfill({ response: resp, json });
   });
   await page.goto("/");
   await page.getByRole("button", { name: /Cho thi:/ }).click();
   await page.getByRole("button", { name: "Chấm phiếu" }).click();
   await expect(page.getByTestId("phone-scan-panel")).toBeVisible();
-  await page.getByTestId("phone-scan-relay-input").fill(WEB_ORIGIN);
+  await page.getByTestId("phone-scan-relay-input").fill(relayBase);
   await page.getByTestId("phone-scan-start-btn").click();
   const linkInput = page.getByTestId("phone-scan-link-input");
   await expect(linkInput).toBeVisible();
@@ -265,13 +267,18 @@ test("r15 (c): sửa/xóa tay liên tiếp trong lúc nhận 3 phiếu điện t
     await expect.poll(async () => (await readOmrNames(page)).length, { timeout: 30_000 }).toBe(10);
 
     // Giữ pull để 3 phiếu điện thoại dồn lại và về cùng lúc với thao tác xóa tay.
-    await context.route(/\/attempts(\?|$)/, (route) => route.abort());
+    let attemptsAbortCount = 0;
+    await context.route(/\/attempts(\?|$)/, (route) => {
+      attemptsAbortCount += 1;
+      return route.abort();
+    });
     await phonePage.getByTestId("scanner-file-input").setInputFiles([
       { name: "dt-1.jpg", mimeType: "image/jpeg", buffer: img },
       { name: "dt-2.jpg", mimeType: "image/jpeg", buffer: img },
       { name: "dt-3.jpg", mimeType: "image/jpeg", buffer: img },
     ]);
     await expect(phonePage.getByTestId("scanner-sent-count")).toContainText("3 đã gửi", { timeout: 20_000 });
+    expect(attemptsAbortCount).toBeGreaterThan(0);
     await context.unroute(/\/attempts(\?|$)/);
 
     // Bắt đầu kéo và đồng thời bấm xóa toàn bộ phiếu cũ.

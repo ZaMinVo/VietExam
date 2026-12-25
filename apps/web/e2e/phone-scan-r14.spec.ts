@@ -22,16 +22,18 @@ async function makeTinyJpeg(page: Page, color = "#224466"): Promise<Buffer> {
 }
 
 async function createScanSession(page: Page, relayBase: string): Promise<{ joinLink: string }> {
-  await page.route(`${WEB_ORIGIN}/v1/**`, async (route) => {
-    const target = route.request().url().replace(WEB_ORIGIN, relayBase);
-    const resp = await route.fetch({ url: target });
-    await route.fulfill({ response: resp });
+  // Chuyển join_url_base về đúng origin của relay tạm trong test để giữ kết nối SSE trực tiếp và không đè context.route.
+  await page.route(`${relayBase}/v1/sessions`, async (route) => {
+    const resp = await route.fetch();
+    const json = (await resp.json()) as Record<string, unknown>;
+    json.join_url_base = `${relayBase}/c`;
+    await route.fulfill({ response: resp, json });
   });
   await page.goto("/");
   await page.getByRole("button", { name: /Cho thi:/ }).click();
   await page.getByRole("button", { name: "Chấm phiếu" }).click();
   await expect(page.getByTestId("phone-scan-panel")).toBeVisible();
-  await page.getByTestId("phone-scan-relay-input").fill(WEB_ORIGIN);
+  await page.getByTestId("phone-scan-relay-input").fill(relayBase);
   await page.getByTestId("phone-scan-start-btn").click();
   const linkInput = page.getByTestId("phone-scan-link-input");
   await expect(linkInput).toBeVisible();
@@ -128,7 +130,11 @@ for (const badIndex of [1, 2, 3] as const) {
       const { phoneCtx, phonePage } = await openPhone(browser, joinLink, relayBase);
 
       // Giữ việc kéo trong lúc điện thoại gửi để 3 phiếu về cùng 1 loạt.
-      await context.route(/\/attempts(\?|$)/, (route) => route.abort());
+      let attemptsAbortCount = 0;
+      await context.route(/\/attempts(\?|$)/, (route) => {
+        attemptsAbortCount += 1;
+        return route.abort();
+      });
       const img = await makeTinyJpeg(phonePage, "#114477");
       await phonePage.getByTestId("scanner-file-input").setInputFiles([
         { name: "batch-1.jpg", mimeType: "image/jpeg", buffer: img },
@@ -136,6 +142,7 @@ for (const badIndex of [1, 2, 3] as const) {
         { name: "batch-3.jpg", mimeType: "image/jpeg", buffer: img },
       ]);
       await expect(phonePage.getByTestId("scanner-sent-count")).toContainText("3 đã gửi", { timeout: 15_000 });
+      expect(attemptsAbortCount).toBeGreaterThan(0);
 
       // Giả lập lỗi ghi IndexedDB đúng 1 lần khi lưu phiếu badIndex.
       const targetName = `batch-${badIndex}.jpg`;
