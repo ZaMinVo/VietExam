@@ -24,7 +24,7 @@ test.describe("ADR 0005 — lưu giữ và xóa dữ liệu học sinh", () => {
       await expect(page.getByText(/Đã nhập 10 câu từ de-mau-vat-ly-12\.csv/)).toBeVisible();
 
       // 2. Tạo phiên trực tiếp trên relay thật.
-      await page.getByRole("navigation", { name: "Quy trình làm việc" }).getByRole("button", { name: /^Cho thi/ }).click();
+      await page.getByRole("navigation", { name: "Mục chính" }).getByRole("button", { name: /^Thi online/ }).click();
       await page.locator("#live-relay").fill(relayBase);
       await page.getByRole("button", { name: "Tạo phiên trực tiếp" }).click();
       const joinLink = (await page.getByTestId("live-join-link").innerText()).trim();
@@ -94,7 +94,7 @@ test.describe("ADR 0005 — lưu giữ và xóa dữ liệu học sinh", () => {
       await expect(page.getByTestId("retention-180-banner")).toContainText("180 ngày");
 
       // 5. Mở tab Trực tiếp → bấm "Xóa dữ liệu lớp" và kiểm tra hộp thoại xác nhận.
-      await page.getByRole("navigation", { name: "Quy trình làm việc" }).getByRole("button", { name: /^Cho thi/ }).click();
+      await page.getByRole("navigation", { name: "Mục chính" }).getByRole("button", { name: /^Thi online/ }).click();
       await expect(page.getByTestId("live-retention-180-warning")).toContainText("180 ngày");
       await page.getByRole("button", { name: "Xóa dữ liệu lớp" }).click();
       const dialog = page.getByTestId("clear-class-dialog");
@@ -160,7 +160,7 @@ test.describe("ADR 0005 — lưu giữ và xóa dữ liệu học sinh", () => {
       await page.getByRole("button", { name: "Nhập dữ liệu mẫu" }).click();
       await expect(page.getByText(/Đã nhập 10 câu từ de-mau-vat-ly-12\.csv/)).toBeVisible();
 
-      await page.getByRole("navigation", { name: "Quy trình làm việc" }).getByRole("button", { name: /^Cho thi/ }).click();
+      await page.getByRole("navigation", { name: "Mục chính" }).getByRole("button", { name: /^Thi online/ }).click();
       await page.locator("#live-relay").fill(relayBase);
       await page.getByRole("button", { name: "Tạo phiên trực tiếp" }).click();
       await expect(page.getByTestId("live-join-link")).toBeVisible();
@@ -224,7 +224,7 @@ test.describe("ADR 0005 — lưu giữ và xóa dữ liệu học sinh", () => {
       await page.getByRole("button", { name: "Nhập dữ liệu mẫu" }).click();
       await expect(page.getByText(/Đã nhập 10 câu từ de-mau-vat-ly-12\.csv/)).toBeVisible();
 
-      await page.getByRole("navigation", { name: "Quy trình làm việc" }).getByRole("button", { name: /^Cho thi/ }).click();
+      await page.getByRole("navigation", { name: "Mục chính" }).getByRole("button", { name: /^Thi online/ }).click();
       await page.locator("#live-relay").fill(relayBase);
       await page.getByRole("button", { name: "Tạo phiên trực tiếp" }).click();
       const joinLink = (await page.getByTestId("live-join-link").innerText()).trim();

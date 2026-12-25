@@ -30,8 +30,8 @@ async function createScanSession(page: Page, relayBase: string): Promise<{ joinL
     await route.fulfill({ response: resp });
   });
   await page.goto("/");
-  await page.getByRole("button", { name: /Cho thi:/ }).click();
-  await page.getByRole("button", { name: "Chấm phiếu" }).click();
+  await page.getByRole("button", { name: /Thi giấy:/ }).click();
+  await page.getByRole("button", { name: "In & chấm phiếu" }).click();
   await expect(page.getByTestId("phone-scan-panel")).toBeVisible();
   await page.getByTestId("phone-scan-relay-input").fill(WEB_ORIGIN);
   await page.getByTestId("phone-scan-start-btn").click();
@@ -60,7 +60,7 @@ test("r10 #1 + #6: phiên scan sống qua đổi tab/tải lại, Đóng phiên 
     const { joinLink } = await createScanSession(page, relayBase);
 
     // Đổi sang tab Trộn đề (rời tab Chấm phiếu).
-    await page.getByRole("navigation", { name: "Quy trình làm việc" }).getByRole("button", { name: /^Trộn đề/ }).click();
+    await page.getByRole("navigation", { name: "Mục chính" }).getByRole("button", { name: /^Tạo đề/ }).click();
 
     // Điện thoại gửi 1 ảnh trong lúc giáo viên đang ở tab Trộn đề.
     const phoneCtx = await browser.newContext({ viewport: { width: 390, height: 844 } });
@@ -79,8 +79,8 @@ test("r10 #1 + #6: phiên scan sống qua đổi tab/tải lại, Đóng phiên 
     // Đợi kéo nền khi giáo viên đang ở tab khác, rồi tải lại trang giáo viên.
     await page.waitForTimeout(800);
     await page.reload();
-    await page.getByRole("button", { name: /Cho thi:/ }).click();
-    await page.getByRole("button", { name: "Chấm phiếu" }).click();
+    await page.getByRole("button", { name: /Thi giấy:/ }).click();
+    await page.getByRole("button", { name: "In & chấm phiếu" }).click();
 
     // Phiên vẫn còn sau reload (khóa+token lưu trong IndexedDB).
     await expect(page.getByTestId("phone-scan-link-input")).toBeVisible();

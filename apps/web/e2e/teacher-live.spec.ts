@@ -31,7 +31,7 @@ test.describe("Màn giáo viên trực tiếp (bước 2.3)", () => {
       await expect(page.getByText(/Đã nhập 10 câu từ de-mau-vat-ly-12\.csv/)).toBeVisible();
 
       // 2. Chuyển sang tab Trực tiếp và tạo phiên trên relay thật
-      await page.getByRole("navigation", { name: "Quy trình làm việc" }).getByRole("button", { name: /^Cho thi/ }).click();
+      await page.getByRole("navigation", { name: "Mục chính" }).getByRole("button", { name: /^Thi online/ }).click();
       await expect(page.getByRole("heading", { name: "Quiz trực tiếp qua QR" })).toBeVisible();
 
       await page.getByLabel("Tên bài kiểm tra").fill("Kiểm tra 15 phút Vật lý");
@@ -105,7 +105,7 @@ test.describe("Màn giáo viên trực tiếp (bước 2.3)", () => {
 
       // Tải lại trang giáo viên sau khi kéo & ack → vẫn phải khôi phục đủ 30 bài từ IndexedDB!
       await page.reload();
-      await page.getByRole("navigation", { name: "Quy trình làm việc" }).getByRole("button", { name: /^Cho thi/ }).click();
+      await page.getByRole("navigation", { name: "Mục chính" }).getByRole("button", { name: /^Thi online/ }).click();
       await expect(page.getByTestId("live-pulled-count")).toHaveText("30", { timeout: 10_000 });
       await expect(page.getByText("HS-01")).toBeVisible();
       await expect(page.getByText("HS-30")).toBeVisible();
@@ -196,7 +196,7 @@ test.describe("Màn giáo viên trực tiếp (bước 2.3)", () => {
       await teacherPage.goto("/");
       await teacherPage.getByRole("button", { name: "Nhập dữ liệu mẫu" }).click();
       await expect(teacherPage.getByText(/Đã nhập 10 câu từ de-mau-vat-ly-12\.csv/)).toBeVisible();
-      await teacherPage.getByRole("navigation", { name: "Quy trình làm việc" }).getByRole("button", { name: /^Cho thi/ }).click();
+      await teacherPage.getByRole("navigation", { name: "Mục chính" }).getByRole("button", { name: /^Thi online/ }).click();
       await teacherPage.getByLabel("Địa chỉ relay").fill(relayBase);
       await teacherPage.getByRole("button", { name: "Tạo phiên trực tiếp" }).click();
 

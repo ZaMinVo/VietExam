@@ -279,7 +279,7 @@ test.describe("sao lưu và khôi phục", () => {
 
     // Ứng dụng mở được trên dữ liệu vừa khôi phục, không lỗi vì ca thi thiếu khóa.
     await target.goto("/");
-    await target.getByRole("navigation", { name: "Quy trình làm việc" }).getByRole("button", { name: /^Cho thi/ }).click();
+    await target.getByRole("navigation", { name: "Mục chính" }).getByRole("button", { name: /^Thi online/ }).click();
     await expect(target.getByRole("button", { name: "Xóa dữ liệu lớp" })).toBeVisible();
     await expect(target.getByText(/Không khôi phục được phiên/)).toHaveCount(0);
     await other.close();

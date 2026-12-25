@@ -5,7 +5,7 @@ const nav = (page: Page, name: RegExp) =>
   page.getByRole("navigation").getByRole("button", { name }).first().click();
 
 async function importThree(page: Page, prefix: string) {
-  await nav(page, /^Tải đề lên/);
+  await nav(page, /^Kho đề/);
   const lines = ["question,A,B,answer", ...[1, 2, 3].map((n) => `${prefix} câu ${n}?,1,2,A`)];
   await page
     .locator("#file-upload")
@@ -14,7 +14,7 @@ async function importThree(page: Page, prefix: string) {
 }
 
 async function drawTwo(page: Page) {
-  await nav(page, /^Trộn đề/);
+  await nav(page, /^Tạo đề/);
   await page.getByRole("button", { name: /Tạo đề theo ma trận/ }).click();
   const matrix = page.getByTestId("blueprint-panel");
   await matrix.getByLabel("Chưa gán chương - Chưa gán").fill("2");
@@ -40,8 +40,8 @@ test("rời tab Trộn đề rồi quay lại, đề vẫn gắn ma trận", asy
   await page.goto("/");
   await importThree(page, "Toán");
   await drawTwo(page);
-  await nav(page, /^Tải đề lên/);
-  await nav(page, /^Trộn đề/);
+  await nav(page, /^Kho đề/);
+  await nav(page, /^Tạo đề/);
   await page.getByRole("button", { name: "Trộn đề thử" }).click();
   await expect(await savedExams(page, 1)).toContainText("Đề ma trận");
 });
@@ -68,15 +68,15 @@ test("đổi kho ngay tại tab Trộn đề, ma trận kho trước không theo
 test("kho vừa xóa vẫn hiện danh sách đề đã tạo", async ({ page }) => {
   await page.goto("/");
   await importThree(page, "Toán");
-  await nav(page, /^Trộn đề/);
+  await nav(page, /^Tạo đề/);
   await page.getByRole("button", { name: "Trộn đề thử" }).click();
   await expect(page.getByTestId("mix-result")).toBeVisible();
-  await nav(page, /^Tải đề lên/);
+  await nav(page, /^Kho đề/);
   await nav(page, /^Kho câu hỏi/);
   await page.getByRole("button", { name: "Xóa kho", exact: true }).click();
   await page.getByRole("button", { name: "Xác nhận xóa câu của kho này" }).click();
 
-  await nav(page, /^Trộn đề/);
+  await nav(page, /^Tạo đề/);
   await expect(page.getByText("Chưa có câu hỏi để trộn")).toBeVisible();
   const saved = await savedExams(page, 1);
   await expect(saved).toContainText("Đề trộn");

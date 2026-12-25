@@ -30,8 +30,8 @@ async function createScanSession(page: Page, relayBase: string): Promise<{ joinL
     await route.fulfill({ response: resp, json });
   });
   await page.goto("/");
-  await page.getByRole("button", { name: /Cho thi:/ }).click();
-  await page.getByRole("button", { name: "Chấm phiếu" }).click();
+  await page.getByRole("button", { name: /Thi giấy:/ }).click();
+  await page.getByRole("button", { name: "In & chấm phiếu" }).click();
   await expect(page.getByTestId("phone-scan-panel")).toBeVisible();
   await page.getByTestId("phone-scan-relay-input").fill(relayBase);
   await page.getByTestId("phone-scan-start-btn").click();

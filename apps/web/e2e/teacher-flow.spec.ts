@@ -68,7 +68,7 @@ test.describe("Luồng giáo viên VietExam (offline-first)", () => {
     await expect(page.getByTestId("duplicate-pair").first().locator('[data-distance="0"]')).toContainText("Giống hệt (0)");
 
     // 4. Cấu hình trộn đề và kiểm tra kết quả tất định
-    await page.getByRole("button", { name: /^Trộn đề/ }).first().click();
+    await page.getByRole("button", { name: /^Tạo đề/ }).first().click();
     await expect(page.getByRole("heading", { name: "Cấu hình trộn đề" })).toBeVisible();
 
     await page.getByLabel("Số mã đề").fill("2");
@@ -114,7 +114,7 @@ test.describe("Luồng giáo viên VietExam (offline-first)", () => {
     await page.getByRole("button", { name: /^Kho câu hỏi/ }).click();
     await expect(page.getByText("10 câu", { exact: true })).toBeVisible();
 
-    await page.getByRole("navigation", { name: "Quy trình làm việc" }).getByRole("button", { name: /^Trộn đề/ }).click();
+    await page.getByRole("navigation", { name: "Mục chính" }).getByRole("button", { name: /^Tạo đề/ }).click();
     await page.getByRole("button", { name: "Trộn đề thử" }).click();
     await expect(page.getByTestId("mix-result").getByText("Mã đề 101")).toBeVisible();
 

@@ -6,7 +6,7 @@ const nav = (page: Page, name: RegExp) =>
 
 /** Header chỉ hiện mục của bước đang mở: từ bước Trộn đề phải quay về bước 1 trước. */
 async function openBankTab(page: Page) {
-  await nav(page, /^Tải đề lên/);
+  await nav(page, /^Kho đề/);
   await nav(page, /^Kho câu hỏi/);
 }
 
@@ -31,6 +31,7 @@ async function selectBank(page: Page, name: string) {
 }
 
 async function importFile(page: Page, file: ReturnType<typeof csv>, message: RegExp) {
+  await nav(page, /^Kho đề/);
   await nav(page, /^Tải đề lên/);
   await page.locator("#file-upload").setInputFiles(file);
   await expect(page.getByText(message)).toBeVisible();
@@ -63,7 +64,7 @@ test("'Xóa kho' chỉ xóa câu của kho đang chọn; kho khác và đề gi�
   ] as const) {
     await createBank(page, subject);
     await importFile(page, csv(`${subject}.csv`, ["question,A,B,answer", `${stem},x,y,A`]), /Đã nhập 1 câu/);
-    await nav(page, /^Trộn đề/);
+    await nav(page, /^Tạo đề/);
     await page.getByRole("button", { name: "Trộn đề thử" }).click();
     await expect(page.getByTestId("mix-result")).toBeVisible();
   }
@@ -118,7 +119,7 @@ test("tick thêm câu sau khi rút ma trận thì đề không còn gắn ma tr�
     csv("mt.csv", ["question,A,B,answer", "Câu một?,1,2,A", "Câu hai?,1,2,A", "Câu ba?,1,2,A"]),
     /Đã nhập 3 câu/,
   );
-  await nav(page, /^Trộn đề/);
+  await nav(page, /^Tạo đề/);
   await page.getByRole("button", { name: /Tạo đề theo ma trận/ }).click();
   const matrix = page.getByTestId("blueprint-panel");
   await matrix.getByLabel("Chưa gán chương - Chưa gán").fill("2");

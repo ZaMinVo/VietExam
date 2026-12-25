@@ -80,11 +80,11 @@ async function setupWithMixedExamAndScanTab(page: Page): Promise<Buffer> {
   await page.goto("/");
   await page.getByRole("button", { name: "Nhập dữ liệu mẫu" }).click();
   await expect(page.getByText(/Đã nhập 10 câu từ de-mau-vat-ly-12\.csv/)).toBeVisible();
-  await page.getByRole("navigation", { name: "Quy trình làm việc" }).getByRole("button", { name: /^Trộn đề/ }).click();
+  await page.getByRole("navigation", { name: "Mục chính" }).getByRole("button", { name: /^Tạo đề/ }).click();
   await page.getByRole("button", { name: "Trộn đề thử" }).click();
   await expect(page.getByText("Đề đã tạo trong kho (1)")).toBeVisible();
-  await page.getByRole("button", { name: /Cho thi:/ }).click();
-  await page.getByRole("button", { name: "Chấm phiếu" }).click();
+  await page.getByRole("button", { name: /Thi giấy:/ }).click();
+  await page.getByRole("button", { name: "In & chấm phiếu" }).click();
   await expect(page.getByTestId("scan-view")).toBeVisible();
   return generateSheetPng(page);
 }
@@ -108,7 +108,7 @@ test("S1: Xóa dữ liệu lớp xóa ảnh phiếu + danh sách lớp ở mọi
   // 1. Nhập đề mẫu vào Kho chung và tạo 1 đề trộn đã lưu.
   await page.getByRole("button", { name: "Nhập dữ liệu mẫu" }).click();
   await expect(page.getByText(/Đã nhập 10 câu từ de-mau-vat-ly-12\.csv/)).toBeVisible();
-  await page.getByRole("navigation", { name: "Quy trình làm việc" }).getByRole("button", { name: /^Trộn đề/ }).click();
+  await page.getByRole("navigation", { name: "Mục chính" }).getByRole("button", { name: /^Tạo đề/ }).click();
   await page.getByRole("button", { name: "Trộn đề thử" }).click();
   await expect(page.getByText("Đề đã tạo trong kho (1)")).toBeVisible();
 
@@ -120,7 +120,7 @@ test("S1: Xóa dữ liệu lớp xóa ảnh phiếu + danh sách lớp ở mọi
   await page.getByRole("dialog").getByRole("button", { name: "Tạo kho", exact: true }).click();
   await expect(page.getByRole("dialog")).toBeHidden();
   await expect(page.getByText("Toán 10 · 2026–2027", { exact: true })).toBeVisible();
-  await page.getByRole("navigation", { name: "Quy trình làm việc" }).getByRole("button", { name: /^Tải đề lên/ }).click();
+  await page.getByRole("navigation", { name: "Mục chính" }).getByRole("button", { name: /^Kho đề/ }).click();
   await page.getByRole("button", { name: "Nhập dữ liệu mẫu" }).click();
   await expect(page.getByText(/Đã nhập 10 câu từ de-mau-vat-ly-12\.csv/)).toBeVisible();
 
@@ -171,7 +171,7 @@ test("S1: Xóa dữ liệu lớp xóa ảnh phiếu + danh sách lớp ở mọi
   await page.reload();
 
   // 4. Không có phiên thi trực tiếp, nhưng vẫn phải thấy nút "Xóa dữ liệu lớp" (ở tab Cho thi hoặc Chấm phiếu).
-  await page.getByRole("navigation", { name: "Quy trình làm việc" }).getByRole("button", { name: /^Cho thi/ }).click();
+  await page.getByRole("navigation", { name: "Mục chính" }).getByRole("button", { name: /^Thi online/ }).click();
   const clearBtn = page.getByRole("button", { name: "Xóa dữ liệu lớp" });
   await expect(clearBtn).toBeVisible();
 
@@ -291,7 +291,7 @@ test("S1 (B): Đang đọc 16 ảnh rồi chuyển sang Cho thi để xóa cũng
   await page.getByTestId("omr-file-input").setInputFiles(files);
   await expect(page.getByRole("button", { name: "Xóa dữ liệu lớp" })).toBeVisible();
 
-  await page.getByRole("navigation", { name: "Quy trình làm việc" }).getByRole("button", { name: /^Cho thi/ }).click();
+  await page.getByRole("navigation", { name: "Mục chính" }).getByRole("button", { name: /^Thi online/ }).click();
   await page.getByRole("button", { name: "Xóa dữ liệu lớp" }).click();
   await page.getByTestId("clear-class-dialog").getByRole("button", { name: "Xác nhận xóa dữ liệu lớp" }).click();
 
@@ -366,7 +366,7 @@ test("S1 (D): Lỗi IndexedDB khi xóa dữ liệu lớp phải báo lỗi rõ, 
   expect((await readDbCounts(page)).scans).toBe(3);
 
   // 2. Thử xóa từ tab Cho thi khi IndexedDB lỗi.
-  await page.getByRole("navigation", { name: "Quy trình làm việc" }).getByRole("button", { name: /^Cho thi/ }).click();
+  await page.getByRole("navigation", { name: "Mục chính" }).getByRole("button", { name: /^Thi online/ }).click();
   await page.getByRole("button", { name: "Xóa dữ liệu lớp" }).click();
   await page.getByTestId("clear-class-dialog").getByRole("button", { name: "Xác nhận xóa dữ liệu lớp" }).click();
 
