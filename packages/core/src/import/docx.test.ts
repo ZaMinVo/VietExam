@@ -359,3 +359,95 @@ describe("importDocx: chapter headings and level labels", () => {
     expect(q).not.toHaveProperty("level");
   });
 });
+
+describe("importDocx: Word formulas (OMML)", () => {
+  const r = (text: string) => `<m:r><w:rPr><w:rFonts w:ascii="Cambria Math"/></w:rPr><m:t>${esc(text)}</m:t></m:r>`;
+  const part = (name: string, inner: string) => `<m:${name}>${inner}</m:${name}>`;
+  const math = (...xml: string[]) => part("oMath", xml.join(""));
+  const frac = (num: string, den: string, pr = "") => part("f", pr + part("num", num) + part("den", den));
+  const sup = (base: string, exp: string) => part("sSup", part("sSupPr", "") + part("e", base) + part("sup", exp));
+  const sub = (base: string, index: string) => part("sSub", part("e", base) + part("sub", index));
+  const rad = (body: string, degree?: string) =>
+    part("rad", degree === undefined
+      ? part("radPr", '<m:degHide m:val="1"/>') + part("deg", "") + part("e", body)
+      : part("deg", degree) + part("e", body));
+  const chr = (name: string, value: string) => `<m:${name} m:val="${value}"/>`;
+  const brackets = (body: string, pr = "") => part("d", pr + part("e", body));
+
+  /** The text the app shows for a stem that holds these formulas, and the import warnings. */
+  const stemOf = (...xml: string[]) => {
+    const body = p("Câu 1. Tính ", ...xml, run(" ?")) + opts(["1", "2", "3", "4"], "A");
+    const result = importDocx(docx(body), "a.docx");
+    return { text: textOf(result.questions[0]!.stem), result };
+  };
+  const linear = (...xml: string[]) => {
+    const { text, result } = stemOf(math(...xml));
+    expect(result.warnings).toEqual([]);
+    return text.replace(/^Tính /, "").replace(/ \?$/, "");
+  };
+
+  it("writes fractions, roots, powers and indexes of the options as linear text", () => {
+    const values = [frac(r("1"), r("2")), frac(r("12"), r("1")), rad(r("16")), sup(r("x"), r("2"))];
+    const body =
+      p("Câu 1. Chỉ số ", math(sub(r("x"), r("2"))), run(" là gì?")) +
+      p(...values.flatMap((v, i) => [run(`${i ? "\t" : ""}${"ABCD"[i]}`, i ? "" : U), run(". "), math(v)]));
+    const { questions, warnings } = importDocx(docx(body), "a.docx");
+    expect(warnings).toEqual([]);
+    const [q] = questions;
+    expect(textOf(q!.stem)).toBe("Chỉ số x_2 là gì?");
+    expect(q!.options.map((o) => textOf(o.content))).toEqual(["(1)/(2)", "(12)/(1)", "√(16)", "x^2"]);
+    // The formula itself is kept for the .docx export.
+    expect(q!.options[0]!.content[0]!.ooxml).toContain("m:f");
+    expect(q!.has_media).toBe(true);
+  });
+
+  it("gives formulas that used to flatten to the same text different questions", () => {
+    const half = stemOf(math(frac(r("1"), r("2")))).result.questions[0]!;
+    const twelve = stemOf(r("12")).result.questions[0]!;
+    expect(half.simhash).not.toBe(twelve.simhash);
+  });
+
+  it("handles nesting and keeps the grouping", () => {
+    expect(linear(frac(sup(r("x"), r("2")) + r("+1"), rad(r("x"))))).toBe("(x^2+1)/(√(x))");
+    expect(linear(rad(r("8"), r("3")))).toBe("³√(8)");
+    expect(linear(rad(r("a"), r("n")))).toBe("ⁿ√(a)");
+    expect(linear(sup(r("2"), r("x+1")))).toBe("2^(x+1)");
+    expect(linear(sup(r("10"), r("-3")))).toBe("10^(-3)");
+    expect(linear(sup(r("2x"), r("2")))).toBe("(2x)^2");
+    expect(linear(sup(frac(r("1"), r("2")), r("10")))).toBe("((1)/(2))^10");
+    expect(linear(sup(brackets(r("x+1")), r("2")))).toBe("(x+1)^2");
+    expect(linear(part("sSubSup", part("e", r("x")) + part("sub", r("1")) + part("sup", r("2"))))).toBe("x_1^2");
+    expect(linear(brackets(r("0;1"), part("dPr", chr("begChr", "[") + chr("endChr", ")"))))).toBe("[0;1)");
+    expect(linear(part("func", part("fName", r("sin")) + part("e", r("x"))))).toBe("sin x");
+    expect(linear(part("func", part("fName", r("cos")) + part("e", brackets(r("2x")))))).toBe("cos(2x)");
+    const func = (name: string) => part("func", part("fName", name) + part("e", r("x")));
+    expect(linear(func(sup(r("sin"), r("2"))))).toBe("sin^2 x");
+    expect(linear(func(sub(r("log"), r("2"))))).toBe("log_2 x");
+    expect(stemOf(part("oMathPara", math(frac(r("a"), r("b"))))).text).toBe("Tính (a)/(b) ?");
+  });
+
+  it.each([
+    ["a sum sign", part("nary", part("naryPr", chr("chr", "∑")) + part("sub", r("1")) + part("sup", r("n")) + part("e", r("i"))), "1ni"],
+    ["a fraction without a bar", frac(r("n"), r("k"), part("fPr", chr("type", "noBar"))), "nk"],
+    ["a vector arrow beside a fraction", frac(r("1"), r("2")) + part("acc", part("e", r("u"))), "12u"],
+    ["a root degree with no small form", rad(r("x"), r("q")), "qx"],
+  ])("keeps the old text and warns about %s", (_, xml, flat) => {
+    const { text, result } = stemOf(math(xml));
+    expect(text).toBe(`Tính ${flat} ?`);
+    expect(result.warnings).toEqual([
+      { code: "OLE_OBJECT", severity: "warning", locator: "para 1", message: "Câu 1 có công thức chưa hiển thị đúng" },
+    ]);
+  });
+
+  it("warns once for a formula in an option, a table or the explanation", () => {
+    const unknown = math(part("limLow", part("e", r("lim")) + part("lim", r("x→0"))));
+    const cell = `<w:tbl><w:tr><w:tc>${p(unknown)}</w:tc></w:tr></w:tbl>`;
+    const body =
+      p("Câu 1. Xem bảng.") + cell + opts(["1", "2", "3", "4"], "A") +
+      p("Câu 2. Chọn.") + p(run("A", U), run(". "), unknown) + p("B. 2") + p("C. 3") + p("D. 4") +
+      p("Câu 3. Chọn.") + opts(["1", "2", "3", "4"], "A") + p("Lời giải: ", unknown);
+    const { questions, warnings } = importDocx(docx(body), "a.docx");
+    expect(questions).toHaveLength(3);
+    expect(warnings.map((w) => w.message)).toEqual([1, 2, 3].map((n) => `Câu ${n} có công thức chưa hiển thị đúng`));
+  });
+});
