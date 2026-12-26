@@ -96,6 +96,16 @@ function analyzePaperSnapshot(events: AttemptEvent[], snapshot: PaperAnswerSnaps
   return analyze(events, snapshot.answerKey, snapshot.questions, { variants: snapshot.variants });
 }
 
+function getLatestSavedExamWithKey(exams: StoredExam[] = []): StoredExam | null {
+  const withKey = exams.filter(
+    (e) =>
+      Boolean(e.answer_key) &&
+      e.variants.some((v) => Boolean(e.answer_key!.variants[v.variant_code])),
+  );
+  if (withKey.length === 0) return null;
+  return [...withKey].sort((a, b) => b.created_at.localeCompare(a.created_at))[0] ?? null;
+}
+
 function snapshotFromCurrentMix(
   questions: Question[],
   mixResult: MixResult | null,
@@ -128,6 +138,16 @@ function snapshotFromCurrentMix(
       examTitle: "Đề đang mở",
       variants: mixed.variants,
       answerKey: mixed.answerKey,
+      questions,
+    };
+  }
+  const saved = getLatestSavedExamWithKey(exams);
+  if (saved && saved.answer_key) {
+    return {
+      examId: saved.id,
+      examTitle: saved.title,
+      variants: saved.variants.filter((v) => Boolean(saved.answer_key!.variants[v.variant_code])),
+      answerKey: saved.answer_key,
       questions,
     };
   }
@@ -219,6 +239,10 @@ export function ReportView(props: ReportViewProps) {
       : null,
   );
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const savedPaperExam = useMemo(() => getLatestSavedExamWithKey(props.exams), [props.exams]);
+  const savedPaperVariantCount = savedPaperExam?.answer_key
+    ? savedPaperExam.variants.filter((v) => Boolean(savedPaperExam.answer_key!.variants[v.variant_code])).length
+    : 0;
 
   useEffect(() => {
     if (!props.defaultSource) return;
@@ -313,7 +337,7 @@ export function ReportView(props: ReportViewProps) {
     setReport(null);
     props.onPaperImportChange(null);
 
-    if (props.questions.length === 0 && !props.mixResult) {
+    if (props.questions.length === 0 && !props.mixResult && !savedPaperExam) {
       setError("Kho câu hỏi đang trống. Vui lòng nhập đề trước khi nhập CSV bài giấy.");
       return;
     }
@@ -532,7 +556,7 @@ export function ReportView(props: ReportViewProps) {
         : h(
             "div",
             { style: { marginTop: "12px" } },
-            props.questions.length === 0 && !props.mixResult
+            props.questions.length === 0 && !props.mixResult && !savedPaperExam
               ? h(
                   "div",
                   { className: "empty-state" },
@@ -559,7 +583,9 @@ export function ReportView(props: ReportViewProps) {
                     { className: "filter-note", style: { marginTop: "6px" } },
                     props.mixResult && props.mixResult.variants.length > 0
                       ? `Đang đối chiếu với ${props.mixResult.variants.length} mã đề đã trộn.`
-                      : `Chưa trộn đề: đang đối chiếu với 1 mã đề mặc định 101 gồm ${props.questions.length} câu.`,
+                      : savedPaperExam
+                        ? `Đang đối chiếu với đề đã lưu mới nhất "${savedPaperExam.title}" (${savedPaperVariantCount} mã đề).`
+                        : `Chưa trộn đề: đang đối chiếu với 1 mã đề mặc định 101 gồm ${props.questions.length} câu.`,
                   ),
                 ),
           ),
