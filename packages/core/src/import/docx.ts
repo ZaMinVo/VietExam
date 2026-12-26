@@ -96,12 +96,107 @@ function checkXmlSize(text: string): void {
   }
 }
 
+/** Wrappers inside a formula whose content counts, and marks that carry none. */
+const MATH_WRAPPERS = ["ins", "moveTo", "smartTag", "sdt", "sdtContent", "hyperlink"];
+const MATH_IGNORED = ["del", "moveFrom", "proofErr", "bookmarkStart", "bookmarkEnd", "commentRangeStart", "commentRangeEnd"];
+const SUPERSCRIPT: Record<string, string> = Object.fromEntries([..."0123456789n+-−()"].map((c, i) => [c, "⁰¹²³⁴⁵⁶⁷⁸⁹ⁿ⁺⁻⁻⁽⁾"[i]!]));
+
+const mathChild = (node: Element, name: string) => children(node).find((c) => c.localName === name && c.namespaceURI === MATH);
+/** `m:val` of a property such as `m:fPr/m:type`; undefined when the property is not there. */
+function mathProperty(node: Element, properties: string, name: string): string | undefined {
+  const holder = mathChild(node, properties);
+  const property = holder && mathChild(holder, name);
+  return property ? (property.getAttributeNS(MATH, "val") ?? "") : undefined;
+}
+
+/** One number, one letter or a function name (as in sin², log₂). */
+const SIMPLE_TERM = /^(\d+([.,]\d+)?|\p{L}\p{M}*|sin|cos|tan|cot|log|ln)$/u;
+
+/** Parentheses around a base or an exponent, unless it is a simple term or already bracketed. */
+function group(node: Element | undefined, text: string): string {
+  const only = node && children(node).filter((c) => c.localName !== "ctrlPr");
+  if (only?.length === 1 && only[0]!.localName === "d") return text;
+  return text.length <= 20 && SIMPLE_TERM.test(text) ? text : `(${text})`;
+}
+
+/** An OMML formula as readable linear text, or undefined when it holds something with no such form. */
+function linearMath(node: Element): string | undefined {
+  const name = node.localName ?? "";
+  if (node.namespaceURI === W) {
+    if (name === "t") return node.textContent ?? "";
+    if (name === "rPr" || MATH_IGNORED.includes(name)) return "";
+    return MATH_WRAPPERS.includes(name) ? linearChildren(node) : undefined;
+  }
+  if (node.namespaceURI !== MATH) return undefined;
+  if (name === "t") return node.textContent ?? "";
+  if (name.endsWith("Pr")) return "";
+  if (["oMath", "oMathPara", "r", "e", "num", "den", "sup", "sub", "deg", "fName"].includes(name)) return linearChildren(node);
+
+  const part = (child: string) => {
+    const element = mathChild(node, child);
+    return element ? linearChildren(element) : undefined;
+  };
+  const grouped = (child: string) => {
+    const text = part(child);
+    return text ? group(mathChild(node, child), text) : undefined;
+  };
+  switch (name) {
+    case "f": {
+      const [num, den] = [part("num"), part("den")];
+      // Without a bar it is a binomial or a stack, not a division.
+      return num && den && mathProperty(node, "fPr", "type") !== "noBar" ? `(${num})/(${den})` : undefined;
+    }
+    case "sSup":
+    case "sSub":
+    case "sSubSup": {
+      const base = grouped("e");
+      const index = name === "sSup" ? "" : grouped("sub");
+      const power = name === "sSub" ? "" : grouped("sup");
+      if (!base || index === undefined || power === undefined) return undefined;
+      return base + (index && `_${index}`) + (power && `^${power}`);
+    }
+    case "rad": {
+      const body = part("e");
+      const hidden = mathProperty(node, "radPr", "degHide");
+      const degree = hidden !== undefined && !["0", "off", "false"].includes(hidden) ? "" : (part("deg") ?? "");
+      const small = [...degree].map((c) => SUPERSCRIPT[c]);
+      return body && small.every(Boolean) ? `${small.join("")}√(${body})` : undefined;
+    }
+    case "d": {
+      const inside = children(node).filter((c) => c.localName === "e" && c.namespaceURI === MATH).map(linearChildren);
+      if (inside.includes(undefined)) return undefined;
+      const open = mathProperty(node, "dPr", "begChr") ?? "(";
+      const close = mathProperty(node, "dPr", "endChr") ?? ")";
+      return open + inside.join(mathProperty(node, "dPr", "sepChr") ?? "|") + close;
+    }
+    case "func": {
+      const [fn, argument] = [part("fName"), part("e")];
+      if (!fn || !argument) return undefined;
+      return argument.startsWith("(") ? fn + argument : `${fn} ${argument}`;
+    }
+    default:
+      return undefined;
+  }
+}
+
+function linearChildren(node: Element): string | undefined {
+  let out = "";
+  for (const c of children(node)) {
+    const text = linearMath(c);
+    if (text === undefined) return undefined;
+    out += text;
+  }
+  return out;
+}
+
 /** A piece of a paragraph: text from one run, or an object (picture, formula) with no text. */
 interface Atom {
   start: number;
   text: string;
   node?: Element;
   rPr?: Element;
+  /** A formula kept as flat text because it has no linear form. */
+  unreadMath?: boolean;
 }
 
 interface Block {
@@ -109,6 +204,8 @@ interface Block {
   node: Element;
   text: string;
   atoms: Atom[];
+  /** A table that holds such a formula; a paragraph says so on its atoms. */
+  unreadMath?: boolean;
 }
 
 const SPACES = /[\u00a0\u2000-\u200b\u202f]/g;
@@ -130,8 +227,10 @@ function readParagraph(node: Element, index: number): Block {
   const walk = (element: Element) => {
     for (const c of children(element)) {
       if (c.namespaceURI === MATH) {
-        const math = all(c).filter((e) => e.localName === "t").map((e) => e.textContent ?? "").join("");
+        const linear = linearMath(c);
+        const math = linear ?? all(c).filter((e) => e.localName === "t").map((e) => e.textContent ?? "").join("");
         add(clean(math), undefined, c);
+        if (linear === undefined) atoms.at(-1)!.unreadMath = true;
       } else if (c.localName === "r") {
         const rPr = child(c, "rPr");
         for (const part of children(c)) {
@@ -160,8 +259,10 @@ function bodyBlocks(body: Element): Block[] {
       if (c.localName === "p") out.push(readParagraph(c, out.length + 1));
       else if (c.localName === "tbl") {
         const paragraphs = all(c).filter((e) => e.localName === "p" && e.namespaceURI === W);
-        const text = paragraphs.map((e) => readParagraph(e, 0).text).join("\n");
-        out.push({ index: out.length + 1, node: c, text, atoms: [] });
+        const read = paragraphs.map((e) => readParagraph(e, 0));
+        const text = read.map((b) => b.text).join("\n");
+        const unreadMath = read.some((b) => b.atoms.some((a) => a.unreadMath));
+        out.push({ index: out.length + 1, node: c, text, atoms: [], unreadMath });
       } else if (c.localName === "sdt" || c.localName === "sdtContent") walk(c);
     }
   };
@@ -638,6 +739,11 @@ function build(context: Context, draft: Draft, answer: string | undefined, name:
   }
 
   const explanation = rich(draft.explanation);
+  const slices = [...draft.stem, ...draft.options.flatMap((o) => o.slices), ...draft.explanation];
+  if (slices.some((s) => (isTable(s.block) ? s.block.unreadMath : sliceAtoms(s).some((a) => a.unreadMath)))) {
+    // OLE_OBJECT is the code labelled "Công thức hoặc đối tượng nhúng".
+    context.warn("OLE_OBJECT", draft.block, `Câu ${draft.number} có công thức chưa hiển thị đúng`);
+  }
   const content = { stem, options };
   return {
     id: `${hash}-${nth}`,
