@@ -96,20 +96,112 @@ function analyzePaperSnapshot(events: AttemptEvent[], snapshot: PaperAnswerSnaps
   return analyze(events, snapshot.answerKey, snapshot.questions, { variants: snapshot.variants });
 }
 
-function getLatestSavedExamWithKey(exams: StoredExam[] = []): StoredExam | null {
-  const withKey = exams.filter(
-    (e) =>
-      Boolean(e.answer_key) &&
-      e.variants.some((v) => Boolean(e.answer_key!.variants[v.variant_code])),
-  );
-  if (withKey.length === 0) return null;
-  return [...withKey].sort((a, b) => b.created_at.localeCompare(a.created_at))[0] ?? null;
+const VARIANT_HEADERS = ["variant_code", "ma de"];
+
+function foldCsvHeader(s: string): string {
+  return s
+    .replace(/^\uFEFF/, "")
+    .trim()
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
+    .replace(/đ/g, "d")
+    .replace(/\s+/g, " ");
+}
+
+function splitCsvLine(line: string, delimiter: string): string[] {
+  const cells: string[] = [];
+  let current = "";
+  let inQuotes = false;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i]!;
+    if (inQuotes) {
+      if (ch === "\"") {
+        if (line[i + 1] === "\"") {
+          current += "\"";
+          i++;
+        } else {
+          inQuotes = false;
+        }
+      } else {
+        current += ch;
+      }
+    } else if (ch === "\"") {
+      inQuotes = true;
+    } else if (ch === delimiter) {
+      cells.push(current);
+      current = "";
+    } else {
+      current += ch;
+    }
+  }
+  cells.push(current);
+  return cells;
+}
+
+function extractPaperVariantCodes(bytes: Uint8Array): string[] {
+  let text: string;
+  try {
+    text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  } catch {
+    return [];
+  }
+  if (text.includes("\0")) return [];
+  const lines = text.split(/\r?\n/);
+  const firstLine = lines[0];
+  if (!firstLine) return [];
+  const count = (d: string) => firstLine.split(d).length;
+  const delimiter = [",", ";", "\t"].reduce((best, d) => (count(d) > count(best) ? d : best));
+  const header = splitCsvLine(firstLine, delimiter);
+  const variantCol = header.findIndex((title) => VARIANT_HEADERS.includes(foldCsvHeader(title)));
+  if (variantCol < 0) return [];
+  const codes = new Set<string>();
+  for (let i = 1; i < lines.length; i++) {
+    const line = lines[i];
+    if (!line || !line.trim()) continue;
+    const cells = splitCsvLine(line, delimiter);
+    const code = (cells[variantCol] ?? "").trim().normalize("NFC");
+    if (code) codes.add(code);
+  }
+  return Array.from(codes);
+}
+
+function getUsableSavedExams(exams: StoredExam[] = [], questions: Question[] = []): StoredExam[] {
+  if (questions.length === 0) return [];
+  const bankIds = new Set(questions.map((q) => q.id));
+  return exams
+    .filter((e) => {
+      if (!e.answer_key) return false;
+      const keyedVariants = e.variants.filter((v) => Boolean(e.answer_key!.variants[v.variant_code]));
+      if (keyedVariants.length === 0) return false;
+      return keyedVariants.every(
+        (v) => v.items.length > 0 && v.items.every((item) => bankIds.has(item.question_id)),
+      );
+    })
+    .sort((a, b) => b.created_at.localeCompare(a.created_at));
+}
+
+function pickSavedExam(usable: StoredExam[], csvVariantCodes: string[]): StoredExam | null {
+  if (usable.length === 0) return null;
+  if (csvVariantCodes.length > 0) {
+    const matched = usable.find((e) => {
+      const codes = new Set(
+        e.variants
+          .filter((v) => Boolean(e.answer_key?.variants[v.variant_code]))
+          .map((v) => v.variant_code),
+      );
+      return csvVariantCodes.every((code) => codes.has(code));
+    });
+    if (matched) return matched;
+  }
+  return usable[0] ?? null;
 }
 
 function snapshotFromCurrentMix(
   questions: Question[],
   mixResult: MixResult | null,
   exams: StoredExam[] = [],
+  csvVariantCodes: string[] = [],
 ): PaperAnswerSnapshot {
   const mixed = mixResult && mixResult.variants.length > 0 ? mixResult : null;
   if (mixed) {
@@ -141,7 +233,7 @@ function snapshotFromCurrentMix(
       questions,
     };
   }
-  const saved = getLatestSavedExamWithKey(exams);
+  const saved = pickSavedExam(getUsableSavedExams(exams, questions), csvVariantCodes);
   if (saved && saved.answer_key) {
     return {
       examId: saved.id,
@@ -239,7 +331,11 @@ export function ReportView(props: ReportViewProps) {
       : null,
   );
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const savedPaperExam = useMemo(() => getLatestSavedExamWithKey(props.exams), [props.exams]);
+  const usableSavedExams = useMemo(
+    () => getUsableSavedExams(props.exams, props.questions),
+    [props.exams, props.questions],
+  );
+  const savedPaperExam = usableSavedExams[0] ?? null;
   const savedPaperVariantCount = savedPaperExam?.answer_key
     ? savedPaperExam.variants.filter((v) => Boolean(savedPaperExam.answer_key!.variants[v.variant_code])).length
     : 0;
@@ -345,7 +441,13 @@ export function ReportView(props: ReportViewProps) {
     setLoadingReport(true);
     try {
       const bytes = await readImportBytes(file, false);
-      const snapshot = snapshotFromCurrentMix(props.questions, props.mixResult, props.exams);
+      const csvVariantCodes = extractPaperVariantCodes(bytes);
+      const snapshot = snapshotFromCurrentMix(
+        props.questions,
+        props.mixResult,
+        props.exams,
+        csvVariantCodes,
+      );
       const parsed = importPaperAnswers(bytes, snapshot.answerKey, snapshot.variants, {
         answered_at: new Date().toISOString(),
       });
@@ -583,9 +685,11 @@ export function ReportView(props: ReportViewProps) {
                     { className: "filter-note", style: { marginTop: "6px" } },
                     props.mixResult && props.mixResult.variants.length > 0
                       ? `Đang đối chiếu với ${props.mixResult.variants.length} mã đề đã trộn.`
-                      : savedPaperExam
-                        ? `Đang đối chiếu với đề đã lưu mới nhất "${savedPaperExam.title}" (${savedPaperVariantCount} mã đề).`
-                        : `Chưa trộn đề: đang đối chiếu với 1 mã đề mặc định 101 gồm ${props.questions.length} câu.`,
+                      : paperImport && usableSavedExams.some((e) => e.id === paperImport.snapshot.examId)
+                        ? `Đang đối chiếu với đề đã lưu "${paperImport.snapshot.examTitle}" (${paperImport.snapshot.variants.length} mã đề).`
+                        : savedPaperExam
+                          ? `Đang đối chiếu với đề đã lưu mới nhất "${savedPaperExam.title}" (${savedPaperVariantCount} mã đề).`
+                          : `Chưa trộn đề: đang đối chiếu với 1 mã đề mặc định 101 gồm ${props.questions.length} câu.`,
                   ),
                 ),
           ),
