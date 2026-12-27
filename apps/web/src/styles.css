@@ -1256,7 +1256,7 @@ details[open] > .details-summary::before {
   min-width: 0;
   max-width: 100%;
   padding: env(safe-area-inset-top, 0px) calc(28px + env(safe-area-inset-right, 0px)) 0 calc(28px + env(safe-area-inset-left, 0px)) !important;
-  height: calc(58px + env(safe-area-inset-top, 0px));
+  height: calc(64px + env(safe-area-inset-top, 0px));
   display: flex;
   align-items: center;
 }
@@ -1276,10 +1276,28 @@ details[open] > .details-summary::before {
 .ve-header-left {
   display: flex;
   align-items: center;
-  gap: 24px;
+  gap: 16px;
   min-width: 0;
-  flex: 1;
+  flex: 0 0 auto;
   height: 100%;
+}
+
+.ve-subnav-bar {
+  background: #fffdf9;
+  border-bottom: 1px solid var(--border);
+  padding: 0 calc(28px + env(safe-area-inset-right, 0px)) 0 calc(28px + env(safe-area-inset-left, 0px));
+  min-width: 0;
+  max-width: 100%;
+}
+
+.ve-subnav-inner {
+  width: 100%;
+  max-width: 1224px;
+  margin: 0 auto;
+  height: 42px;
+  display: flex;
+  align-items: stretch;
+  min-width: 0;
 }
 
 .ve-brand {
@@ -1305,6 +1323,7 @@ details[open] > .details-summary::before {
   font-weight: 700;
   color: var(--text);
   letter-spacing: -0.015em;
+  white-space: nowrap;
 }
 
 .ve-top-nav {
@@ -1370,8 +1389,8 @@ details[open] > .details-summary::before {
 .ve-header-status {
   display: flex;
   align-items: center;
-  gap: 16px;
-  flex-shrink: 0;
+  gap: 12px;
+  flex: 0 0 auto;
 }
 
 .ve-status-inline {
@@ -1614,6 +1633,98 @@ details[open] > .details-summary::before {
 
 .ve-step-rail.is-partial {
   background: linear-gradient(90deg, var(--accent) 0 38%, #e5ddd2 38% 100%);
+}
+
+/* Desktop: 4 bước gọn trên header ngang hàng với logo */
+.ve-steps-strip.is-in-header {
+  margin-bottom: 0;
+  padding: 4px 0;
+  border-bottom: 0;
+  flex: 1 1 0%;
+  min-width: 0;
+  overflow-x: clip;
+  overflow-y: visible;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.ve-steps-strip.is-in-header .ve-steps {
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+}
+
+.ve-steps-strip.is-in-header .ve-step {
+  flex: 0 1 auto;
+  min-width: 0;
+  align-items: center;
+}
+
+.ve-steps-strip.is-in-header .ve-step:last-child {
+  flex: 0 1 auto;
+}
+
+.ve-steps-strip.is-in-header .ve-step-btn {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 10px;
+  margin: 0;
+  border-radius: 10px;
+  max-width: 100%;
+  min-width: 0;
+  flex-shrink: 1;
+  transition: background-color 0.15s ease;
+}
+
+.ve-steps-strip.is-in-header .ve-step-btn:hover {
+  background: #f5efe6;
+}
+
+.ve-steps-strip.is-in-header .ve-step.is-process .ve-step-btn {
+  background: rgba(15, 118, 110, 0.08);
+}
+
+.ve-steps-strip.is-in-header .ve-step-icon {
+  width: 30px;
+  height: 30px;
+}
+
+.ve-steps-strip.is-in-header .ve-step.is-process .ve-step-icon,
+.ve-steps-strip.is-in-header .ve-step.is-error .ve-step-icon {
+  outline-width: 3px;
+}
+
+.ve-steps-strip.is-in-header .ve-step-text {
+  display: grid;
+  line-height: 1.2;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.ve-steps-strip.is-in-header .ve-step-title {
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.ve-steps-strip.is-in-header .ve-step-content {
+  font-size: 11px;
+  max-width: 100%;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ve-steps-strip.is-in-header .ve-step-rail {
+  flex: 0 0 12px;
+  width: 12px;
+  min-width: 8px;
+  margin: 0 4px;
 }
 
 /* Kho câu hỏi ít khung: toolbar phẳng trên nền kem + 1 tấm nền trắng duy nhất */
@@ -2005,9 +2116,52 @@ details[open] > .details-summary::before {
   font-size: 15px;
 }
 
+@media (max-width: 1120px) {
+  .ve-steps-strip.is-in-header .ve-step-btn {
+    padding: 4px 6px;
+    gap: 6px;
+  }
+
+  .ve-steps-strip.is-in-header .ve-step-content {
+    max-width: 118px;
+  }
+
+  .ve-steps-strip.is-in-header .ve-step-rail {
+    display: none;
+  }
+}
+
+@media (min-width: 768px) and (max-width: 991px) {
+  .ve-steps-strip:not(.is-in-header) .ve-steps {
+    gap: 12px;
+  }
+
+  .ve-steps-strip:not(.is-in-header) .ve-step {
+    min-width: 0;
+  }
+
+  .ve-steps-strip:not(.is-in-header) .ve-step-btn {
+    flex-shrink: 1;
+    max-width: 100%;
+    min-width: 0;
+  }
+
+  .ve-steps-strip:not(.is-in-header) .ve-step-content {
+    white-space: normal;
+  }
+
+  .ve-steps-strip:not(.is-in-header) .ve-step-rail {
+    display: none;
+  }
+}
+
 @media (max-width: 1024px) {
   .ve-header {
     padding: env(safe-area-inset-top, 0px) calc(20px + env(safe-area-inset-right, 0px)) 0 calc(20px + env(safe-area-inset-left, 0px)) !important;
+  }
+
+  .ve-subnav-bar {
+    padding: 0 calc(20px + env(safe-area-inset-right, 0px)) 0 calc(20px + env(safe-area-inset-left, 0px));
   }
 
   .ve-main-content {
@@ -2098,6 +2252,7 @@ details[open] > .details-summary::before {
   }
 
   .ve-header,
+  .ve-subnav-bar,
   .ve-steps-strip,
   .ve-bottom-tabs,
   .skip-link {
