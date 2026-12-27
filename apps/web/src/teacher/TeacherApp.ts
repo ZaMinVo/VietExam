@@ -162,6 +162,7 @@ export function TeacherApp() {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const screens = Grid.useBreakpoint();
   const isMobile = screens.md === false;
+  const isStepsInHeader = !isMobile && screens.lg !== false;
 
   useEffect(() => {
     const handleOnline = () => setIsOnline(true);
@@ -973,7 +974,7 @@ export function TeacherApp() {
   const workflowStepsNav = h(
     "nav",
     {
-      className: `ve-steps-strip${isMobile ? "" : " is-in-header"}`,
+      className: `ve-steps-strip${isStepsInHeader ? " is-in-header" : ""}`,
       "aria-label": "Mục chính",
       "data-testid": "workflow-steps",
     },
@@ -1000,16 +1001,18 @@ export function TeacherApp() {
               "span",
               { className: "ve-step-icon", "aria-hidden": "true" },
               item.status === "finish" && activeSection !== item.id
-                ? renderIcon("check", { size: isMobile ? 16 : 15 })
+                ? renderIcon("check", { size: isMobile ? 16 : isStepsInHeader ? 15 : 21 })
                 : item.status === "error"
-                  ? renderIcon("warning", { size: isMobile ? 16 : 15 })
-                  : renderIcon(item.icon, { size: isMobile ? 17 : 16 }),
+                  ? renderIcon("warning", { size: isMobile ? 16 : isStepsInHeader ? 15 : 21 })
+                  : renderIcon(item.icon, { size: isMobile ? 17 : isStepsInHeader ? 16 : 22 }),
             ),
             h(
               "span",
               { className: "ve-step-text" },
               h("span", { className: "ve-step-title" }, isMobile ? item.shortTitle : item.title),
-              !isMobile ? h("span", { className: "ve-step-content" }, item.content) : null,
+              !isMobile
+                ? h("span", { className: "ve-step-content", title: item.content }, item.content)
+                : null,
             ),
           ),
           idx < sectionItems.length - 1
@@ -1052,7 +1055,7 @@ export function TeacherApp() {
               h("p", { className: "brand-title ve-brand-title" }, "VietExam"),
             ),
           ),
-          !isMobile ? workflowStepsNav : null,
+          isStepsInHeader ? workflowStepsNav : null,
           h(
             "div",
             { className: "ve-header-status" },
@@ -1062,10 +1065,12 @@ export function TeacherApp() {
                   {
                     type: "button",
                     className: "ve-status-inline is-warning",
+                    title: `Còn ${warnings.length} cảnh báo khi tải đề`,
+                    "aria-label": `Còn ${warnings.length} cảnh báo khi tải đề`,
                     onClick: () => handleSelectTab("warnings"),
                   },
                   h("span", { className: "ve-status-dot", "aria-hidden": "true" }),
-                  `Còn ${warnings.length} cảnh báo khi tải đề`,
+                  `${warnings.length} cảnh báo`,
                 )
               : null,
             h(
@@ -1116,7 +1121,7 @@ export function TeacherApp() {
       h(
         Layout.Content,
         { id: "main-content", className: "main-content ve-main-content" },
-        isMobile ? workflowStepsNav : null,
+        !isStepsInHeader ? workflowStepsNav : null,
         showBackupReminder
           ? h(
               "div",

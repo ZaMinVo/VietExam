@@ -1,4 +1,21 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Locator } from "@playwright/test";
+
+type Box = { x: number; y: number; width: number; height: number };
+
+function overlapsHorizontally(a: Box, b: Box, tolerance = 1): boolean {
+  return a.x < b.x + b.width - tolerance && b.x < a.x + a.width - tolerance;
+}
+
+async function getBoxes(locators: Locator[]): Promise<Box[]> {
+  const result: Box[] = [];
+  for (const loc of locators) {
+    if ((await loc.count()) > 0 && (await loc.first().isVisible())) {
+      const box = await loc.first().boundingBox();
+      if (box) result.push(box);
+    }
+  }
+  return result;
+}
 
 test.describe("Thanh 4 bước trên header", () => {
   test("desktop 1280x800: 4 bước nằm trong header ngang logo, tab con nằm ngay dưới header", async ({
@@ -96,6 +113,107 @@ test.describe("Thanh 4 bước trên header", () => {
 
       const overflow = await page.evaluate(
         () => document.documentElement.scrollWidth - window.innerWidth,
+      );
+      expect(overflow).toBeLessThanOrEqual(1);
+    });
+  }
+
+  for (const width of [768, 1024, 1280, 1440]) {
+    test(`sau khi nạp đề mẫu ở ${width}px: logo, 4 bước, cảnh báo và trạng thái không giao nhau, không lố màn`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 800 });
+      await page.goto("/");
+
+      await page.getByRole("button", { name: "Nhập dữ liệu mẫu" }).click();
+      await expect(page.getByRole("button", { name: /cảnh báo/i }).first()).toBeVisible();
+
+      const header = page.locator("header.ve-header");
+      const brand = header.locator(".ve-brand");
+      const warnBtn = header.locator("button.ve-status-inline.is-warning");
+      const onlineStatus = header.locator("span.ve-status-inline[role='status']");
+      const stepsNav = page.getByTestId("workflow-steps");
+      const stepButtons = stepsNav.locator("button.ve-step-btn");
+
+      await expect(stepButtons).toHaveCount(4);
+      await expect(warnBtn).toBeVisible();
+      await expect(onlineStatus).toBeVisible();
+
+      // Mọi thành phần trong header không giao nhau theo chiều ngang và nằm trong viewport
+      const headerItems: { name: string; loc: Locator }[] = [
+        { name: "logo", loc: brand },
+        { name: "cảnh báo", loc: warnBtn },
+        { name: "trạng thái mạng", loc: onlineStatus },
+      ];
+      const inHeader = (await header.getByTestId("workflow-steps").count()) > 0;
+      if (width >= 1024) {
+        expect(inHeader).toBe(true);
+      }
+      if (inHeader) {
+        for (let i = 0; i < 4; i++) {
+          headerItems.push({ name: `bước ${i + 1}`, loc: stepButtons.nth(i) });
+        }
+      }
+
+      const namedBoxes: { name: string; box: Box }[] = [];
+      for (const item of headerItems) {
+        const boxes = await getBoxes([item.loc]);
+        expect(boxes.length, `${item.name} phải hiển thị`).toBe(1);
+        const box = boxes[0]!;
+        expect(box.x, `${item.name} không lố trái`).toBeGreaterThanOrEqual(-1);
+        expect(box.x + box.width, `${item.name} không lố phải`).toBeLessThanOrEqual(width + 1);
+        namedBoxes.push({ name: item.name, box });
+      }
+
+      for (let i = 0; i < namedBoxes.length; i++) {
+        for (let j = i + 1; j < namedBoxes.length; j++) {
+          const a = namedBoxes[i]!;
+          const b = namedBoxes[j]!;
+          expect(
+            overlapsHorizontally(a.box, b.box),
+            `${a.name} và ${b.name} bị chồng nhau ở ${width}px`,
+          ).toBe(false);
+        }
+      }
+
+      // Ở màn hẹp (768) nếu thanh bước xuống dưới header thì 4 bước cũng không lố màn và không đè nhau
+      if (!inHeader) {
+        const headerBox = await header.boundingBox();
+        const stepsBox = await stepsNav.boundingBox();
+        expect(stepsBox!.y).toBeGreaterThanOrEqual(headerBox!.y + headerBox!.height - 1);
+        const stripBoxes: Box[] = [];
+        for (let i = 0; i < 4; i++) {
+          const b = await stepButtons.nth(i).boundingBox();
+          expect(b).not.toBeNull();
+          expect(b!.x).toBeGreaterThanOrEqual(-1);
+          expect(b!.x + b!.width).toBeLessThanOrEqual(width + 1);
+          stripBoxes.push(b!);
+        }
+        for (let i = 0; i < stripBoxes.length; i++) {
+          for (let j = i + 1; j < stripBoxes.length; j++) {
+            expect(
+              overlapsHorizontally(stripBoxes[i]!, stripBoxes[j]!),
+              `bước ${i + 1} và bước ${j + 1} bị chồng nhau dưới header ở ${width}px`,
+            ).toBe(false);
+          }
+        }
+      } else {
+        // Tên bước trong header không bao giờ bị cắt chữ
+        const clippedTitles = await header.locator(".ve-step-title").evaluateAll((els) =>
+          els
+            .filter((el) => el.scrollWidth > el.clientWidth + 1)
+            .map((el) => el.textContent?.trim() ?? ""),
+        );
+        expect(clippedTitles, `Tên bước bị cắt ở ${width}px`).toEqual([]);
+      }
+
+      // Dòng cảnh báo rút gọn nhưng giữ toàn văn ở title/aria-label
+      const warnTitle = await warnBtn.getAttribute("title");
+      expect(warnTitle).toMatch(/Còn \d+ cảnh báo khi tải đề/);
+
+      // Không tràn ngang
+      const overflow = await page.evaluate(
+        () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
       );
       expect(overflow).toBeLessThanOrEqual(1);
     });

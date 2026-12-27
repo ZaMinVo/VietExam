@@ -1278,7 +1278,7 @@ details[open] > .details-summary::before {
   align-items: center;
   gap: 16px;
   min-width: 0;
-  flex-shrink: 0;
+  flex: 0 0 auto;
   height: 100%;
 }
 
@@ -1323,6 +1323,7 @@ details[open] > .details-summary::before {
   font-weight: 700;
   color: var(--text);
   letter-spacing: -0.015em;
+  white-space: nowrap;
 }
 
 .ve-top-nav {
@@ -1388,8 +1389,8 @@ details[open] > .details-summary::before {
 .ve-header-status {
   display: flex;
   align-items: center;
-  gap: 16px;
-  flex-shrink: 0;
+  gap: 12px;
+  flex: 0 0 auto;
 }
 
 .ve-status-inline {
@@ -1637,10 +1638,12 @@ details[open] > .details-summary::before {
 /* Desktop: 4 bước gọn trên header ngang hàng với logo */
 .ve-steps-strip.is-in-header {
   margin-bottom: 0;
-  padding: 0;
+  padding: 4px 0;
   border-bottom: 0;
-  flex: 1;
+  flex: 1 1 0%;
   min-width: 0;
+  overflow-x: clip;
+  overflow-y: visible;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1650,13 +1653,19 @@ details[open] > .details-summary::before {
   align-items: center;
   justify-content: center;
   gap: 4px;
-  width: auto;
+  width: 100%;
   max-width: 100%;
+  min-width: 0;
 }
 
 .ve-steps-strip.is-in-header .ve-step {
-  flex: 0 0 auto;
+  flex: 0 1 auto;
+  min-width: 0;
   align-items: center;
+}
+
+.ve-steps-strip.is-in-header .ve-step:last-child {
+  flex: 0 1 auto;
 }
 
 .ve-steps-strip.is-in-header .ve-step-btn {
@@ -1666,6 +1675,9 @@ details[open] > .details-summary::before {
   padding: 5px 10px;
   margin: 0;
   border-radius: 10px;
+  max-width: 100%;
+  min-width: 0;
+  flex-shrink: 1;
   transition: background-color 0.15s ease;
 }
 
@@ -1688,22 +1700,31 @@ details[open] > .details-summary::before {
 }
 
 .ve-steps-strip.is-in-header .ve-step-text {
+  display: grid;
   line-height: 1.2;
+  min-width: 0;
+  flex: 1 1 auto;
 }
 
 .ve-steps-strip.is-in-header .ve-step-title {
   font-size: 13px;
+  white-space: nowrap;
 }
 
 .ve-steps-strip.is-in-header .ve-step-content {
   font-size: 11px;
+  max-width: 100%;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .ve-steps-strip.is-in-header .ve-step-rail {
   flex: 0 0 12px;
   width: 12px;
   min-width: 8px;
-  margin: 0 2px;
+  margin: 0 4px;
 }
 
 /* Kho câu hỏi ít khung: toolbar phẳng trên nền kem + 1 tấm nền trắng duy nhất */
@@ -2101,7 +2122,35 @@ details[open] > .details-summary::before {
     gap: 6px;
   }
 
+  .ve-steps-strip.is-in-header .ve-step-content {
+    max-width: 118px;
+  }
+
   .ve-steps-strip.is-in-header .ve-step-rail {
+    display: none;
+  }
+}
+
+@media (min-width: 768px) and (max-width: 991px) {
+  .ve-steps-strip:not(.is-in-header) .ve-steps {
+    gap: 12px;
+  }
+
+  .ve-steps-strip:not(.is-in-header) .ve-step {
+    min-width: 0;
+  }
+
+  .ve-steps-strip:not(.is-in-header) .ve-step-btn {
+    flex-shrink: 1;
+    max-width: 100%;
+    min-width: 0;
+  }
+
+  .ve-steps-strip:not(.is-in-header) .ve-step-content {
+    white-space: normal;
+  }
+
+  .ve-steps-strip:not(.is-in-header) .ve-step-rail {
     display: none;
   }
 }
