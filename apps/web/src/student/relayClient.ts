@@ -1,3 +1,4 @@
+import { RelayHttpError, RelayNetworkError } from "../teacher/userError";
 import type { RelayPutAttemptBody, RelaySessionResponse } from "./types";
 
 export const MAX_ATTEMPT_PAYLOAD_BYTES = 64 * 1024;
@@ -71,17 +72,22 @@ export async function fetchSession(
   sessionId: string,
   timeoutMs = DEFAULT_REQUEST_TIMEOUT_MS,
 ): Promise<RelaySessionResponse> {
-  const res = await fetchWithTimeout(
-    buildApiUrl(relayBase, `/sessions/${encodeURIComponent(sessionId)}`),
-    {
-      method: "GET",
-      cache: "no-store",
-      credentials: "omit",
-    },
-    timeoutMs,
-  );
+  let res: Response;
+  try {
+    res = await fetchWithTimeout(
+      buildApiUrl(relayBase, `/sessions/${encodeURIComponent(sessionId)}`),
+      {
+        method: "GET",
+        cache: "no-store",
+        credentials: "omit",
+      },
+      timeoutMs,
+    );
+  } catch (cause) {
+    throw new RelayNetworkError("Kiểm tra mạng.", { cause });
+  }
   if (!res.ok) {
-    throw new Error(`Không tải được phiên thi (HTTP ${res.status}).`);
+    throw new RelayHttpError(`Không tải được phiên thi (HTTP ${res.status}).`, res.status);
   }
   return (await res.json()) as RelaySessionResponse;
 }

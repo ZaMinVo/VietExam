@@ -1,5 +1,16 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createLiveSession, defaultRelayUrl } from "../src/teacher/live/relayTeacherClient";
+import {
+  ackAttempts,
+  closeLiveSession,
+  createLiveSession,
+  defaultRelayUrl,
+  deleteLiveSession,
+  publishReveal,
+  pullAttempts,
+  RelayHttpError,
+} from "../src/teacher/live/relayTeacherClient";
+import { fetchSession } from "../src/student/relayClient";
+import { fetchScanSession } from "../src/scanner/relayScannerClient";
 
 describe("defaultRelayUrl", () => {
   afterEach(() => {
@@ -62,5 +73,56 @@ describe("createLiveSession khi không tới được relay", () => {
     await expect(
       createLiveSession("https://relay.example.test", { exam_ciphertext: "x", ends_at: "" }),
     ).rejects.toThrow("Không tạo được phiên trên relay (HTTP 429).");
+  });
+});
+
+const BASE = "https://relay.example.test";
+const calls: [string, () => Promise<unknown>][] = [
+  ["nhận bài", () => pullAttempts(BASE, "s1", "token-bi-mat", "")],
+  ["xác nhận đã nhận", () => ackAttempts(BASE, "s1", "token-bi-mat", [{ attempt_id: "a", seq: 1 }])],
+  ["hiện đáp án", () => publishReveal(BASE, "s1", "token-bi-mat", "x")],
+  ["đóng phiên", () => closeLiveSession(BASE, "s1", "token-bi-mat")],
+  ["xóa phiên", () => deleteLiveSession(BASE, "s1", "token-bi-mat")],
+  ["học sinh mở đề", () => fetchSession(BASE, "s1")],
+  ["điện thoại chụp mở phiên", () => fetchScanSession(BASE, "s1")],
+];
+
+describe("lỗi mạng và lỗi HTTP của relay", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it.each(calls)("%s: mất mạng thì không lọt 'Failed to fetch', giữ lỗi gốc", async (_label, call) => {
+    const cause = new TypeError("Failed to fetch");
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(cause));
+    const err = await call().then(
+      () => null,
+      (e: unknown) => e as Error,
+    );
+    expect(err).toMatchObject({ name: "RelayNetworkError", cause });
+    expect(err?.message).not.toMatch(/Failed to fetch|https?:|token-bi-mat/);
+    expect(err?.message).toMatch(/Kiểm tra mạng/);
+  });
+
+  it.each(calls)("%s: mã HTTP lỗi được giữ ở status", async (_label, call) => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(null, { status: 503 })));
+    const err = await call().then(
+      () => null,
+      (e: unknown) => e,
+    );
+    expect(err).toBeInstanceOf(RelayHttpError);
+    expect((err as RelayHttpError).status).toBe(503);
+  });
+
+  it("tạo phiên trả lỗi HTTP cũng giữ status", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(null, { status: 503 })));
+    await expect(createLiveSession(BASE, { exam_ciphertext: "x", ends_at: "" })).rejects.toMatchObject({
+      status: 503,
+    });
+  });
+
+  it("xóa phiên đã mất (404) vẫn coi là xong", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(null, { status: 404 })));
+    await expect(deleteLiveSession(BASE, "s1", "t")).resolves.toBeUndefined();
   });
 });

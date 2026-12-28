@@ -1,5 +1,8 @@
 /// <reference types="vite/client" />
+import { RelayHttpError, RelayNetworkError } from "../userError";
 import type { LiveCounts } from "./types";
+
+export { RelayHttpError };
 
 export interface CreateSessionResponse {
   session_id: string;
@@ -48,6 +51,15 @@ function buildUrl(relayBase: string, path: string): string {
   return `${relayBase.replace(/\/+$/, "")}/v1${path}`;
 }
 
+/** `fetch` chỉ ném khi không tới được máy chủ (mất mạng, CORS, bị hủy vì quá giờ). */
+async function reach(url: string, init: RequestInit, message = RELAY_UNREACHABLE, op?: "ack"): Promise<Response> {
+  try {
+    return await fetch(url, init);
+  } catch (cause) {
+    throw new RelayNetworkError(message, { cause, ...(op ? { op } : {}) });
+  }
+}
+
 function authHeaders(teacherToken: string, json = false): Record<string, string> {
   const headers: Record<string, string> = {
     Authorization: `Bearer ${teacherToken}`,
@@ -60,21 +72,15 @@ export async function createLiveSession(
   relayBase: string,
   body: { exam_ciphertext: string; ends_at: string; kind?: "quiz" | "scan" },
 ): Promise<CreateSessionResponse> {
-  let res: Response;
-  try {
-    res = await fetch(buildUrl(relayBase, "/sessions"), {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-      cache: "no-store",
-      credentials: "omit",
-    });
-  } catch (cause) {
-    // Lỗi mạng hoặc CORS: trình duyệt chỉ báo "Failed to fetch".
-    throw new Error(RELAY_UNREACHABLE, { cause });
-  }
+  const res = await reach(buildUrl(relayBase, "/sessions"), {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+    cache: "no-store",
+    credentials: "omit",
+  });
   if (!res.ok) {
-    throw new Error(`Không tạo được phiên trên relay (HTTP ${res.status}).`);
+    throw new RelayHttpError(`Không tạo được phiên trên relay (HTTP ${res.status}).`, res.status);
   }
   return (await res.json()) as CreateSessionResponse;
 }
@@ -159,7 +165,7 @@ export async function pullAttempts(
   teacherToken: string,
   afterCursor: string,
 ): Promise<ListAttemptsResponse> {
-  const res = await fetch(
+  const res = await reach(
     buildUrl(
       relayBase,
       `/sessions/${encodeURIComponent(sessionId)}/attempts?after=${encodeURIComponent(afterCursor)}`,
@@ -172,7 +178,7 @@ export async function pullAttempts(
     },
   );
   if (!res.ok) {
-    throw new Error(`Không kéo được bài làm (HTTP ${res.status}).`);
+    throw new RelayHttpError(`Không kéo được bài làm (HTTP ${res.status}).`, res.status);
   }
   return (await res.json()) as ListAttemptsResponse;
 }
@@ -183,15 +189,15 @@ export async function ackAttempts(
   teacherToken: string,
   attemptIds: { attempt_id: string; seq: number }[],
 ): Promise<{ deleted: number }> {
-  const res = await fetch(buildUrl(relayBase, `/sessions/${encodeURIComponent(sessionId)}/ack`), {
+  const res = await reach(buildUrl(relayBase, `/sessions/${encodeURIComponent(sessionId)}/ack`), {
     method: "POST",
     headers: authHeaders(teacherToken, true),
     body: JSON.stringify({ attempt_ids: attemptIds }),
     cache: "no-store",
     credentials: "omit",
-  });
+  }, RELAY_UNREACHABLE, "ack");
   if (!res.ok) {
-    throw new Error(`Không gửi được ack (HTTP ${res.status}).`);
+    throw new RelayHttpError(`Không gửi được ack (HTTP ${res.status}).`, res.status);
   }
   return (await res.json()) as { deleted: number };
 }
@@ -202,7 +208,7 @@ export async function publishReveal(
   teacherToken: string,
   revealCiphertext: string,
 ): Promise<void> {
-  const res = await fetch(buildUrl(relayBase, `/sessions/${encodeURIComponent(sessionId)}/reveal`), {
+  const res = await reach(buildUrl(relayBase, `/sessions/${encodeURIComponent(sessionId)}/reveal`), {
     method: "POST",
     headers: authHeaders(teacherToken, true),
     body: JSON.stringify({ reveal_ciphertext: revealCiphertext }),
@@ -210,17 +216,7 @@ export async function publishReveal(
     credentials: "omit",
   });
   if (!res.ok) {
-    throw new Error(`Không công bố được đáp án (HTTP ${res.status}).`);
-  }
-}
-
-export class RelayHttpError extends Error {
-  constructor(
-    message: string,
-    readonly status: number,
-  ) {
-    super(message);
-    this.name = "RelayHttpError";
+    throw new RelayHttpError(`Không công bố được đáp án (HTTP ${res.status}).`, res.status);
   }
 }
 
@@ -235,7 +231,7 @@ export async function closeLiveSession(
     ? globalThis.setTimeout(() => controller.abort(), options!.timeoutMs)
     : null;
   try {
-    const res = await fetch(buildUrl(relayBase, `/sessions/${encodeURIComponent(sessionId)}/close`), {
+    const res = await reach(buildUrl(relayBase, `/sessions/${encodeURIComponent(sessionId)}/close`), {
       method: "POST",
       headers: authHeaders(teacherToken),
       cache: "no-store",
@@ -255,7 +251,7 @@ export async function deleteLiveSession(
   sessionId: string,
   teacherToken: string,
 ): Promise<void> {
-  const res = await fetch(buildUrl(relayBase, `/sessions/${encodeURIComponent(sessionId)}`), {
+  const res = await reach(buildUrl(relayBase, `/sessions/${encodeURIComponent(sessionId)}`), {
     method: "DELETE",
     headers: authHeaders(teacherToken),
     cache: "no-store",
