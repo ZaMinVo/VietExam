@@ -30,6 +30,34 @@ export interface MixViewProps {
   onGoToImport: () => void;
 }
 
+export const DESKTOP_SAVE_NOTICE = "Đã tạo tệp. Chọn nơi lưu trong hộp thoại.";
+
+export type MixExportNoticeOptions =
+  | { kind: "csv"; variantCode: string }
+  | { kind: "docx"; variantCode: string; missingMedia?: boolean }
+  | { kind: "answer-key"; examId: string };
+
+export function getMixExportNotice(options: MixExportNoticeOptions, protocol?: string): string {
+  const current = protocol ?? (typeof window !== "undefined" ? window.location.protocol : "");
+  const isDesktop = current === "app:";
+  if (options.kind === "csv") {
+    return isDesktop
+      ? DESKTOP_SAVE_NOTICE
+      : `Đã tải xuống tệp CSV mã đề ${options.variantCode} (đã chặn formula injection).`;
+  }
+  if (options.kind === "answer-key") {
+    return isDesktop ? DESKTOP_SAVE_NOTICE : `Đã tải xuống bảng đáp án (${options.examId}).`;
+  }
+  if (options.missingMedia) {
+    return isDesktop
+      ? `${DESKTOP_SAVE_NOTICE} Lưu ý: kho thiếu tệp hình/công thức gốc. Vui lòng nhập lại tệp .docx gốc để giữ hình.`
+      : `Đã tải xuống .docx mã đề ${options.variantCode}, nhưng kho thiếu tệp hình/công thức gốc. Vui lòng nhập lại tệp .docx gốc để giữ hình.`;
+  }
+  return isDesktop
+    ? DESKTOP_SAVE_NOTICE
+    : `Đã tải xuống tệp .docx mã đề ${options.variantCode} (không kèm đáp án).`;
+}
+
 function downloadBytes(bytes: Uint8Array, fileName: string, mimeType: string) {
   const copy = new Uint8Array(bytes.byteLength);
   copy.set(bytes);
@@ -157,7 +185,7 @@ export function MixView(props: MixViewProps) {
     if (!variant) return;
     const bytes = exportExam(variant, props.questions, "csv");
     downloadBytes(bytes, `vietexam-ma-de-${variant.variant_code}.csv`, "text/csv;charset=utf-8");
-    setNotice(`Đã tải xuống tệp CSV mã đề ${variant.variant_code} (đã chặn formula injection).`);
+    setNotice(getMixExportNotice({ kind: "csv", variantCode: variant.variant_code }));
   };
 
   const handleExportDocx = (variantIndex: number) => {
@@ -177,11 +205,9 @@ export function MixView(props: MixViewProps) {
         "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
       );
       if (missingMedia.length > 0 || needsMedia) {
-        setNotice(
-          `Đã tải xuống .docx mã đề ${variant.variant_code}, nhưng kho thiếu tệp hình/công thức gốc. Vui lòng nhập lại tệp .docx gốc để giữ hình.`,
-        );
+        setNotice(getMixExportNotice({ kind: "docx", variantCode: variant.variant_code, missingMedia: true }));
       } else {
-        setNotice(`Đã tải xuống tệp .docx mã đề ${variant.variant_code} (không kèm đáp án).`);
+        setNotice(getMixExportNotice({ kind: "docx", variantCode: variant.variant_code, missingMedia: false }));
       }
     } catch (err) {
       setMixError(
@@ -202,7 +228,7 @@ export function MixView(props: MixViewProps) {
         `vietexam-dap-an-${result.answerKey.exam_id}.docx`,
         "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
       );
-      setNotice(`Đã tải xuống bảng đáp án (${result.answerKey.exam_id}).`);
+      setNotice(getMixExportNotice({ kind: "answer-key", examId: result.answerKey.exam_id }));
     } catch (err) {
       setMixError(err instanceof Error ? `Không xuất được bảng đáp án: ${err.message}` : "Không xuất được bảng đáp án.");
     }
