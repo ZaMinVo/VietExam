@@ -100,6 +100,8 @@ export function MixView(props: MixViewProps) {
   );
   const [variantError, setVariantError] = useState<string | null>(null);
   const customVariantInputRef = useRef<HTMLInputElement | null>(null);
+  const variantErrorRef = useRef<HTMLDivElement | null>(null);
+  const mixErrorRef = useRef<HTMLDivElement | null>(null);
   const shouldFocusCustomRef = useRef(false);
   const savingRef = useRef(false);
   const result = props.result;
@@ -111,9 +113,21 @@ export function MixView(props: MixViewProps) {
       setVariantMode("4");
     } else {
       setVariantMode("other");
-      setCustomVariantText((prev) => (prev === "" ? String(props.config.variant_count) : prev));
+      setCustomVariantText(String(props.config.variant_count));
     }
   }, [props.config.variant_count]);
+
+  useEffect(() => {
+    if (mixError) {
+      mixErrorRef.current?.scrollIntoView({ block: "center" });
+    }
+  }, [mixError]);
+
+  useEffect(() => {
+    if (variantError) {
+      variantErrorRef.current?.scrollIntoView({ block: "center" });
+    }
+  }, [variantError]);
 
   useEffect(() => {
     if (variantMode === "other" && shouldFocusCustomRef.current) {
@@ -181,7 +195,7 @@ export function MixView(props: MixViewProps) {
       const parsed = /^\d+$/.test(trimmed) ? Number(trimmed) : NaN;
       if (!Number.isInteger(parsed) || parsed < 1 || parsed > 20) {
         setVariantError("Nhập số mã đề từ 1 đến 20.");
-        customVariantInputRef.current?.focus();
+        customVariantInputRef.current?.focus({ preventScroll: true });
         return;
       }
       effectiveConfig = { ...props.config, variant_count: parsed };
@@ -336,6 +350,17 @@ export function MixView(props: MixViewProps) {
     ),
 
     blueprintPanel((exam) => {
+      const vc = exam.mix_config.variant_count;
+      setVariantError(null);
+      setMixError(null);
+      if (vc === 2) {
+        setVariantMode("2");
+      } else if (vc === 4) {
+        setVariantMode("4");
+      } else {
+        setVariantMode("other");
+        setCustomVariantText(String(vc));
+      }
       props.onConfigChange(exam.mix_config);
       setDraw(exam.mix_config.question_ids, exam.blueprint);
       props.onResultChange({
@@ -440,6 +465,7 @@ export function MixView(props: MixViewProps) {
                   ? h(
                       "div",
                       {
+                        ref: variantErrorRef,
                         id: "mix-variant-error",
                         className: "banner banner-error",
                         role: "alert",
@@ -529,7 +555,7 @@ export function MixView(props: MixViewProps) {
         ),
       ),
       mixError
-        ? h("div", { className: "banner banner-error", role: "alert", style: { marginTop: "12px", marginBottom: 0 } }, h("span", null, mixError))
+        ? h("div", { ref: mixErrorRef, className: "banner banner-error", role: "alert", style: { marginTop: "12px", marginBottom: 0 } }, h("span", null, mixError))
         : null,
       notice && !mixError
         ? h("div", { className: "banner banner-success", role: "status", "aria-live": "polite", style: { marginTop: "12px", marginBottom: 0 } }, h("span", null, notice))

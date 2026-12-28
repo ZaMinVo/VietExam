@@ -50,6 +50,21 @@ describe("toUserMessage: bảng câu lỗi (mục 4)", () => {
     );
   });
 
+  it("phiên chụp phiếu mất mạng gọi đúng nút Kéo ảnh ngay", () => {
+    expect(toUserMessage(offline(), "nhan-anh")).toBe(
+      'Chưa nhận được ảnh phiếu vì mất kết nối. Kiểm tra mạng rồi bấm "Kéo ảnh ngay" lại.',
+    );
+    expect(toUserMessage(offline("ack"), "nhan-anh")).toBe(
+      'Đã lưu ảnh phiếu trên máy nhưng chưa xác nhận được với máy chủ. Kiểm tra mạng rồi bấm "Kéo ảnh ngay" lại.',
+    );
+  });
+
+  it("lỗi lưu đề đang chấm không bảo bấm trộn lại", () => {
+    expect(toUserMessage(new Error("boom"), "chon-de-cham")).toBe(
+      "Chưa lưu được đề đang chấm. Chọn lại đề một lần nữa.",
+    );
+  });
+
   it("404 khi mở phiên mới không bảo là phiên hết hạn", () => {
     expect(toUserMessage(http(404), "mo-phien")).toBe(
       "Chưa mở được phiên thi. Kiểm tra địa chỉ máy chủ rồi bấm lại.",

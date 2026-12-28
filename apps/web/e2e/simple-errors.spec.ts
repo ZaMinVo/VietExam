@@ -160,4 +160,33 @@ test.describe("đợt 1: lỗi tiếng Việt đúng chỗ, ít thông báo, ch�
     await expect(alert).toContainText("Chưa mở được phiên chụp phiếu. Kiểm tra mạng rồi thử lại.");
     await expect(alert).not.toContainText(/Failed to fetch/i);
   });
+
+  test("E: lỗi lưu đề đang chấm ở Thi giấy → không bảo bấm trộn lại", async ({ page }) => {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Nhập dữ liệu mẫu" }).click();
+    await expect(page.getByText(/Đã nhập 10 câu/)).toBeVisible();
+
+    await page.getByRole("navigation", { name: "Mục chính" }).getByRole("button", { name: /^Tạo đề/ }).click();
+    await page.locator("#mix-seed").fill("de-1");
+    await page.getByRole("button", { name: "Trộn đề thử" }).click();
+    await expect(page.getByText(/Đã tạo và lưu .* mã đề với mã trộn "de-1"/)).toBeVisible();
+
+    await page.locator("#mix-seed").fill("de-2");
+    await page.getByRole("button", { name: "Trộn đề thử" }).click();
+    await expect(page.getByText(/Đã tạo và lưu .* mã đề với mã trộn "de-2"/)).toBeVisible();
+
+    await page.getByRole("navigation", { name: "Mục chính" }).getByRole("button", { name: /^Thi giấy/ }).click();
+    await page.evaluate(() => {
+      IDBObjectStore.prototype.put = () => {
+        throw new DOMException("gia lap", "UnknownError");
+      };
+    });
+    await page.getByTestId("omr-exam-select").locator(".ant-select-selector").or(page.getByTestId("omr-exam-select").getByRole("combobox")).first().click();
+    await page.locator(".ant-select-item-option").filter({ hasText: "de-1" }).click();
+
+    const alert = page.getByTestId("class-data-error");
+    await expect(alert).toBeVisible();
+    await expect(alert).toContainText("Chưa lưu được đề đang chấm. Chọn lại đề một lần nữa.");
+    await expect(alert).not.toContainText(/trộn lại/i);
+  });
 });

@@ -38,7 +38,7 @@ test.describe("Nhãn mục Thi online cập nhật ngay khi tạo/xóa phiên", 
         await expect(page.getByRole("heading", { name: "Quiz trực tiếp qua QR" })).toBeVisible();
 
         await page.getByLabel("Tên bài kiểm tra").fill("Kiểm tra stepper 15 phút");
-        await page.getByLabel("Địa chỉ relay").fill(relayBase);
+        await page.getByLabel("Địa chỉ máy chủ thi").fill(relayBase);
         await page.getByRole("button", { name: "Tạo phiên trực tiếp" }).click();
         await expect(page.getByTestId("live-join-link")).toBeVisible();
 
@@ -92,7 +92,7 @@ test.describe("Nhãn mục Thi online cập nhật ngay khi tạo/xóa phiên", 
         .getByRole("button", { name: /^Thi online/ });
       await onlineBtn.click();
       await page.getByLabel("Tên bài kiểm tra").fill("Phiên sao lưu");
-      await page.getByLabel("Địa chỉ relay").fill(relayBase);
+      await page.getByLabel("Địa chỉ máy chủ thi").fill(relayBase);
       await page.getByRole("button", { name: "Tạo phiên trực tiếp" }).click();
       await expect(page.getByTestId("live-join-link")).toBeVisible();
 

@@ -135,7 +135,14 @@ export function TeacherApp() {
     | null
   >(null);
   const deletedBanksRef = useRef<Set<string>>(new Set());
+  const globalErrorRef = useRef<HTMLDivElement | null>(null);
   const [globalError, setGlobalError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (globalError && activeTab !== "import") {
+      globalErrorRef.current?.scrollIntoView({ block: "center" });
+    }
+  }, [globalError, activeTab]);
 
   useEffect(() => {
     activeBankIdRef.current = activeBankId;
@@ -559,7 +566,7 @@ export function TeacherApp() {
     (examId: string) => {
       setOmrExamId(examId);
       void saveOmrExamId(examId, activeBankIdRef.current).catch((err) => {
-        setOmrClassError(toUserMessage(err, "luu-de"));
+        setOmrClassError(toUserMessage(err, "chon-de-cham"));
       });
     },
     [],
@@ -1145,6 +1152,7 @@ export function TeacherApp() {
           ? h(
               "div",
               {
+                ref: globalErrorRef,
                 className: "banner banner-error",
                 role: "alert",
                 "data-testid": "global-error-banner",

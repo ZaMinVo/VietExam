@@ -502,9 +502,9 @@ export function usePhoneScanSession(opts: UsePhoneScanSessionOptions): PhoneScan
                 ackError.op === "ack"
                   ? ackError
                   : new RelayNetworkError(ackError.message, { cause: ackError, op: "ack" }),
-                "nhan-bai",
+                "nhan-anh",
               )
-            : `Đã lưu phiếu trên máy nhưng chưa xác nhận được với máy chủ. ${toUserMessage(ackError, "nhan-bai")}`,
+            : `Đã lưu phiếu trên máy nhưng chưa xác nhận được với máy chủ. ${toUserMessage(ackError, "nhan-anh")}`,
         );
       } else if (saveFailedNow > 0) {
         setError("Chưa lưu được ảnh phiếu vào máy tính nên chưa xác nhận xóa bản mã trên máy chủ.");
@@ -515,7 +515,7 @@ export function usePhoneScanSession(opts: UsePhoneScanSessionOptions): PhoneScan
       }
     } catch (err) {
       if (getOmrEpoch() === startEpoch) {
-        setError(toUserMessage(err, "nhan-bai"));
+        setError(toUserMessage(err, "nhan-anh"));
       }
     } finally {
       pullingRef.current = false;

@@ -499,7 +499,7 @@ test("phiên online đã lưu question_order: trộn lại đề seed khác (kh�
     await page.getByRole("navigation", { name: "Mục chính" }).getByRole("button", { name: /^Thi online/ }).click();
     await expect(page.getByRole("heading", { name: "Quiz trực tiếp qua QR" })).toBeVisible();
     await page.getByLabel("Tên bài kiểm tra").fill("Phiên remix test");
-    await page.getByLabel("Địa chỉ relay").fill(relayBase);
+    await page.getByLabel("Địa chỉ máy chủ thi").fill(relayBase);
     await page.getByRole("button", { name: "Tạo phiên trực tiếp" }).click();
 
     const joinLinkEl = page.getByTestId("live-join-link");

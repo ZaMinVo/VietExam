@@ -33,7 +33,7 @@ for (const [width, height] of [[1280, 800], [390, 844]] as const) {
       await page.getByRole("button", { name: "Nhập dữ liệu mẫu" }).click();
       await expect(page.getByText(/Đã nhập 10 câu/)).toBeVisible();
       await nav(page, /^Thi online/);
-      await page.getByLabel("Địa chỉ relay").fill(base);
+      await page.getByLabel("Địa chỉ máy chủ thi").fill(base);
       await page.getByRole("button", { name: "Tạo phiên trực tiếp" }).click();
       const joinLink = (await page.getByTestId("live-join-link").textContent()) ?? "";
       const key = await importKey(keyFromJoinUrl(joinLink) ?? "");

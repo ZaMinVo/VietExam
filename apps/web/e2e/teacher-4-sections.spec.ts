@@ -223,7 +223,7 @@ test.describe("Dashboard giáo viên 4 mục", () => {
       const mainNav = page.getByRole("navigation", { name: "Mục chính" });
       await mainNav.getByRole("button", { name: /^Thi online:/ }).click();
       await page.getByLabel("Tên bài kiểm tra").fill("Kiểm tra bấm lại nguồn");
-      await page.getByLabel("Địa chỉ relay").fill(relayBase);
+      await page.getByLabel("Địa chỉ máy chủ thi").fill(relayBase);
       await page.getByRole("button", { name: "Tạo phiên trực tiếp" }).click();
 
       const joinLinkEl = page.getByTestId("live-join-link");

@@ -45,6 +45,8 @@ const STEP_MESSAGES = {
   "mo-phien": "Chưa mở được phiên thi. Kiểm tra địa chỉ máy chủ rồi bấm lại.",
   "khoi-phuc-phien": "Chưa mở lại được phiên thi cũ. Tải lại trang rồi thử lại.",
   "nhan-bai": "Chưa nhận được bài. Bấm \"Nhận bài\" lại.",
+  "nhan-anh": "Chưa nhận được ảnh phiếu. Bấm \"Kéo ảnh ngay\" lại.",
+  "chon-de-cham": "Chưa lưu được đề đang chấm. Chọn lại đề một lần nữa.",
   "hien-dap-an": "Chưa hiện được đáp án. Bấm lại một lần nữa.",
   "dong-phien": "Chưa đóng được phiên. Bấm lại một lần nữa.",
   "xoa-phien": "Chưa xóa được phiên. Bấm lại một lần nữa.",
@@ -61,6 +63,7 @@ export const USER_ERROR_STEPS = Object.keys(STEP_MESSAGES) as Buoc[];
 /** Câu khi mất mạng; bước không có ở đây dùng câu chung cộng lời nhắc kiểm tra mạng. */
 const OFFLINE_MESSAGES: Partial<Record<Buoc, string>> = {
   "nhan-bai": "Chưa nhận được bài vì mất kết nối. Kiểm tra mạng rồi bấm \"Nhận bài\" lại.",
+  "nhan-anh": "Chưa nhận được ảnh phiếu vì mất kết nối. Kiểm tra mạng rồi bấm \"Kéo ảnh ngay\" lại.",
   "hien-dap-an": "Chưa hiện được đáp án. Kiểm tra mạng rồi bấm lại.",
   "dong-phien": "Chưa đóng được phiên. Kiểm tra mạng rồi bấm lại.",
   "xoa-phien": "Chưa xóa được phiên. Kiểm tra mạng rồi bấm lại.",
@@ -132,6 +135,9 @@ function knownMessage(err: unknown, buoc: Buoc): string | null {
 
   if (err instanceof RelayNetworkError) {
     if (err.op === "ack") {
+      if (buoc === "nhan-anh") {
+        return "Đã lưu ảnh phiếu trên máy nhưng chưa xác nhận được với máy chủ. Kiểm tra mạng rồi bấm \"Kéo ảnh ngay\" lại.";
+      }
       return "Đã lưu bài trên máy nhưng chưa xác nhận được với máy chủ. Kiểm tra mạng rồi bấm \"Nhận bài\" lại.";
     }
     return OFFLINE_MESSAGES[buoc] ?? `${STEP_MESSAGES[buoc].split(". ")[0]}. Kiểm tra mạng rồi thử lại.`;
