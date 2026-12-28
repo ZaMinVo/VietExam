@@ -67,6 +67,7 @@ import type { SavePhoneItemResult, ScannedItem } from "./omr/ScanView";
 import { usePhoneScanSession } from "./omr/usePhoneScanSession";
 import type { ImageLike } from "@vietexam/core/omr/types";
 import { BankView } from "./components/BankView";
+import { AppSidebar } from "./components/AppSidebar";
 import { DuplicatesView } from "./components/DuplicatesView";
 import { ImportView } from "./components/ImportView";
 import { MixView, type MatrixDraw } from "./components/MixView";
@@ -164,6 +165,7 @@ export function TeacherApp() {
   const screens = Grid.useBreakpoint();
   const isMobile = screens.md === false;
   const isStepsInHeader = !isMobile && screens.lg !== false;
+  const isNarrowTablet = !isMobile && screens.lg === false;
 
   useEffect(() => {
     const handleOnline = () => setIsOnline(true);
@@ -1049,6 +1051,16 @@ export function TeacherApp() {
       : "Dùng được khi mất mạng"
     : "Đang mất mạng";
 
+  const bankSwitcherNode = h(BankSwitcherBar, {
+    banks,
+    activeBankId,
+    onSelectBank: handleSelectBank,
+    onCreateBank: handleCreateBank,
+    onRenameBank: handleRenameBank,
+    onDeleteBank: handleDeleteBank,
+    onOpenBackup: () => setBackupOpen(true),
+  });
+
   return h(
     ConfigProvider,
     { locale: viVN, theme: vietExamTheme },
@@ -1102,10 +1114,6 @@ export function TeacherApp() {
         ),
       ),
 
-      !isMobile
-        ? h("div", { className: "ve-subnav-bar" }, h("div", { className: "ve-subnav-inner" }, topNav))
-        : null,
-
       isMobile
         ? h(
             Drawer,
@@ -1122,18 +1130,22 @@ export function TeacherApp() {
         : null,
 
       h(
-        Layout.Content,
-        { id: "main-content", className: "main-content ve-main-content" },
-        !isStepsInHeader ? workflowStepsNav : null,
-        h(BankSwitcherBar, {
-          banks,
-          activeBankId,
-          onSelectBank: handleSelectBank,
-          onCreateBank: handleCreateBank,
-          onRenameBank: handleRenameBank,
-          onDeleteBank: handleDeleteBank,
-          onOpenBackup: () => setBackupOpen(true),
-        }),
+        "div",
+        {
+          className: `ve-shell${isMobile ? " is-mobile" : isNarrowTablet ? " is-compact" : " is-desktop"}`,
+        },
+        !isMobile
+          ? h(AppSidebar, {
+              compact: isNarrowTablet,
+              bankBar: bankSwitcherNode,
+              subNav: topNav,
+            })
+          : null,
+        h(
+          Layout.Content,
+          { id: "main-content", className: "main-content ve-main-content" },
+          !isStepsInHeader ? workflowStepsNav : null,
+          isMobile ? bankSwitcherNode : null,
         oldSessionCount > 0
           ? h(
               "div",
@@ -1422,6 +1434,7 @@ export function TeacherApp() {
                 : null,
             )
           : null,
+        ),
       ),
 
       h(
@@ -1429,17 +1442,17 @@ export function TeacherApp() {
         {
           className: "ve-footer",
           style: {
-            borderTop: "1px solid var(--border, #dfdcd3)",
+            borderTop: "1px solid var(--border, #a9cbd9)",
             padding: "14px 20px",
             textAlign: "center",
             fontSize: "13px",
-            color: "var(--text-muted, #526071)",
+            color: "var(--text-muted, #3f5a67)",
           },
         },
         h("span", null, "VietExam · Dữ liệu lưu trên máy bạn · "),
-        h("a", { href: "/privacy.html", style: { color: "var(--accent, #1d4e6f)", fontWeight: 600 } }, "Chính sách quyền riêng tư"),
+        h("a", { href: "/privacy.html", style: { color: "var(--accent, #0f4c6b)", fontWeight: 600 } }, "Chính sách quyền riêng tư"),
         h("span", null, " · "),
-        h("a", { href: "/terms.html", style: { color: "var(--accent, #1d4e6f)", fontWeight: 600 } }, "Điều khoản sử dụng"),
+        h("a", { href: "/terms.html", style: { color: "var(--accent, #0f4c6b)", fontWeight: 600 } }, "Điều khoản sử dụng"),
       ),
 
       backupOpen
