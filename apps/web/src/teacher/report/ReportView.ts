@@ -649,7 +649,7 @@ export function ReportView(props: ReportViewProps) {
             ? h(
                 "p",
                 { className: "page-desc", style: { marginTop: "12px" } },
-                "Chưa có phiên trực tiếp nào trong IndexedDB. Bạn có thể chuyển sang mục \"Nhập CSV bài giấy\".",
+                "Chưa có phiên trực tiếp nào đã lưu trên máy. Bạn có thể chuyển sang mục \"Nhập CSV bài giấy\".",
               )
             : h(
                 "div",

@@ -88,6 +88,7 @@ function findMissingMedia(variantQuestions: Question[], media: Record<string, Ui
 
 export function MixView(props: MixViewProps) {
   const [mixError, setMixError] = useState<string | null>(null);
+  const [mixErrorSeq, setMixErrorSeq] = useState(0);
   const [notice, setNotice] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [variantMode, setVariantMode] = useState<"2" | "4" | "other">(() =>
@@ -99,6 +100,7 @@ export function MixView(props: MixViewProps) {
       : String(props.config.variant_count),
   );
   const [variantError, setVariantError] = useState<string | null>(null);
+  const [variantErrorSeq, setVariantErrorSeq] = useState(0);
   const customVariantInputRef = useRef<HTMLInputElement | null>(null);
   const variantErrorRef = useRef<HTMLDivElement | null>(null);
   const mixErrorRef = useRef<HTMLDivElement | null>(null);
@@ -107,27 +109,16 @@ export function MixView(props: MixViewProps) {
   const result = props.result;
 
   useEffect(() => {
-    if (props.config.variant_count === 2) {
-      setVariantMode("2");
-    } else if (props.config.variant_count === 4) {
-      setVariantMode("4");
-    } else {
-      setVariantMode("other");
-      setCustomVariantText(String(props.config.variant_count));
-    }
-  }, [props.config.variant_count]);
-
-  useEffect(() => {
     if (mixError) {
       mixErrorRef.current?.scrollIntoView({ block: "center" });
     }
-  }, [mixError]);
+  }, [mixError, mixErrorSeq]);
 
   useEffect(() => {
     if (variantError) {
       variantErrorRef.current?.scrollIntoView({ block: "center" });
     }
-  }, [variantError]);
+  }, [variantError, variantErrorSeq]);
 
   useEffect(() => {
     if (variantMode === "other" && shouldFocusCustomRef.current) {
@@ -195,6 +186,7 @@ export function MixView(props: MixViewProps) {
       const parsed = /^\d+$/.test(trimmed) ? Number(trimmed) : NaN;
       if (!Number.isInteger(parsed) || parsed < 1 || parsed > 20) {
         setVariantError("Nhập số mã đề từ 1 đến 20.");
+        setVariantErrorSeq((n) => n + 1);
         customVariantInputRef.current?.focus({ preventScroll: true });
         return;
       }
@@ -206,6 +198,7 @@ export function MixView(props: MixViewProps) {
     } catch (err) {
       props.onResultChange(null);
       setMixError(toUserMessage(err, "tron-de"));
+      setMixErrorSeq((n) => n + 1);
       return;
     }
     const saved: StoredExam = {
@@ -226,6 +219,7 @@ export function MixView(props: MixViewProps) {
       setNotice(`Đã tạo và lưu ${mixed.variants.length} mã đề với mã trộn "${effectiveConfig.seed}".`);
     } catch (err) {
       setMixError(toUserMessage(err, "luu-de"));
+      setMixErrorSeq((n) => n + 1);
     } finally {
       savingRef.current = false;
       setSaving(false);
@@ -310,7 +304,7 @@ export function MixView(props: MixViewProps) {
           "div",
           null,
           h("h1", { id: "mix-heading", className: "page-title" }, "Cấu hình trộn đề"),
-          h("p", { className: "page-desc" }, "Cần có câu hỏi trong kho IndexedDB trước khi cấu hình trộn mã đề."),
+          h("p", { className: "page-desc" }, "Cần có câu hỏi trong kho trên máy trước khi cấu hình trộn mã đề."),
         ),
       ),
       h(

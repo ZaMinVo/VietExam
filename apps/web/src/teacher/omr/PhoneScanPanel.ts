@@ -83,13 +83,13 @@ export function PhoneScanPanel(props: PhoneScanPanelProps) {
               h(
                 "p",
                 { className: "ve-omr-hint" },
-                "Tạo mã QR tạm thời để điện thoại chụp phiếu và gửi bản mã đầu cuối về máy này. Relay không đọc được ảnh.",
+                "Tạo mã QR tạm thời để điện thoại chụp phiếu và gửi ảnh đã khóa kín về máy này. Máy chủ không đọc được ảnh.",
               ),
               h(Input, {
                 value: relayUrl,
                 onChange: (e) => setRelayUrl(e.target.value),
-                placeholder: "Địa chỉ máy chủ relay (vd: https://exam.example.com)",
-                "aria-label": "Địa chỉ máy chủ relay cho phiên chụp phiếu",
+                placeholder: "Địa chỉ máy chủ (vd: https://exam.example.com)",
+                "aria-label": "Địa chỉ máy chủ cho phiên chụp phiếu",
                 "data-testid": "phone-scan-relay-input",
                 disabled: creating,
               }),
@@ -119,7 +119,7 @@ export function PhoneScanPanel(props: PhoneScanPanelProps) {
                 ),
                 streamStatus === "connected" ? h(Tag, { color: "blue" }, "Đang lắng nghe") : null,
                 h(Tag, null, `Đã nhận: ${receivedCount}`),
-                h(Tag, null, `Trên relay: ${counts.submitted}`),
+                h(Tag, null, `Trên máy chủ: ${counts.submitted}`),
               ),
               qrSvgDataUrl
                 ? h(
