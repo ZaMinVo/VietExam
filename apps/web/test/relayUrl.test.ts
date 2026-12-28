@@ -1,7 +1,28 @@
-import { describe, expect, it } from "vitest";
-import { defaultRelayUrl } from "../src/teacher/live/relayTeacherClient";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { createLiveSession, defaultRelayUrl } from "../src/teacher/live/relayTeacherClient";
 
 describe("defaultRelayUrl", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it("web http(s) dùng origin, bỏ qua VITE_DEFAULT_RELAY_URL", () => {
+    vi.stubEnv("VITE_DEFAULT_RELAY_URL", "https://relay.example.test");
+    expect(defaultRelayUrl("https://exam.vietexam.vn")).toBe("https://exam.vietexam.vn");
+  });
+
+  it("app desktop dùng VITE_DEFAULT_RELAY_URL khi có", () => {
+    vi.stubEnv("VITE_DEFAULT_RELAY_URL", " https://relay.example.test/ ");
+    expect(defaultRelayUrl("app://vietexam")).toBe("https://relay.example.test");
+  });
+
+  it("app desktop để trống khi biến vắng, rỗng hoặc không phải http(s)", () => {
+    for (const value of [undefined, "", "relay.example.test", "file:///tmp/relay"]) {
+      vi.stubEnv("VITE_DEFAULT_RELAY_URL", value);
+      expect(defaultRelayUrl("app://vietexam")).toBe("");
+    }
+  });
+
   it("dùng origin khi là http hoặc https", () => {
     expect(defaultRelayUrl("http://127.0.0.1:4173")).toBe("http://127.0.0.1:4173");
     expect(defaultRelayUrl("https://exam.vietexam.vn/some/path")).toBe("https://exam.vietexam.vn");
@@ -12,5 +33,34 @@ describe("defaultRelayUrl", () => {
     expect(defaultRelayUrl("file:///Applications/VietExam.app")).toBe("");
     expect(defaultRelayUrl("")).toBe("");
     expect(defaultRelayUrl(undefined)).toBe("");
+  });
+});
+
+describe("createLiveSession khi không tới được relay", () => {
+  const MESSAGE = "Không kết nối được máy chủ thi. Kiểm tra mạng và địa chỉ relay.";
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it.each([
+    ["Thi online", undefined],
+    ["nhận ảnh từ điện thoại", "scan" as const],
+  ])("%s: fetch ném lỗi thì báo tiếng Việt, giữ lỗi gốc", async (_label, kind) => {
+    const cause = new TypeError("Failed to fetch");
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(cause));
+    const promise = createLiveSession("https://relay.example.test", {
+      exam_ciphertext: "x",
+      ends_at: "2026-12-28T10:00:00.000Z",
+      ...(kind ? { kind } : {}),
+    });
+    await expect(promise).rejects.toMatchObject({ message: MESSAGE, cause });
+  });
+
+  it("relay trả lỗi HTTP thì vẫn báo mã HTTP", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(null, { status: 429 })));
+    await expect(
+      createLiveSession("https://relay.example.test", { exam_ciphertext: "x", ends_at: "" }),
+    ).rejects.toThrow("Không tạo được phiên trên relay (HTTP 429).");
   });
 });
