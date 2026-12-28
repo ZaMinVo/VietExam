@@ -3,6 +3,7 @@ import { Alert, Button, Collapse, InputNumber, Space, Tag, Typography } from "an
 import type { BlueprintCell, Level, Question, QuestionId } from "@vietexam/core/schema";
 import { drawByBlueprint, type Shortfall } from "../coreAdapter";
 import type { StoredExam } from "../storage";
+import { toUserMessage } from "../userError";
 import { formatLevelLabel } from "./levels";
 
 const LEVELS: readonly { key: Level | undefined; label: string }[] = [
@@ -86,7 +87,7 @@ export function BlueprintPanel(props: BlueprintPanelProps) {
       props.onApplyDraw(result.question_ids, cells);
       setSuccess(`Đã rút ngẫu nhiên ${result.question_ids.length} câu theo ma trận và chọn sẵn để trộn đề.`);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Không thể rút câu theo ma trận.");
+      setError(toUserMessage(err, "rut-ma-tran"));
     }
   };
 

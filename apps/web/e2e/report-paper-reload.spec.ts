@@ -17,6 +17,7 @@ test.describe("ReportView: nhập CSV bài giấy sau khi tải lại trang (L1)
     await expect(page.getByText(/Đã nhập \d+ câu/)).toBeVisible();
 
     await page.getByRole("navigation", { name: "Mục chính" }).getByRole("button", { name: /^Tạo đề/ }).click();
+    await page.getByText("Số khác", { exact: true }).click();
     await page.locator("#mix-variant-count").fill("1");
     await page.locator("#mix-seed").fill("giay-1");
     await page.getByRole("button", { name: "Trộn đề thử" }).click();
@@ -151,6 +152,7 @@ test.describe("ReportView: nhập CSV bài giấy sau khi tải lại trang (L1)
     await expect(page.getByText(/Đã nhập \d+ câu/)).toBeVisible();
 
     await page.getByRole("navigation", { name: "Mục chính" }).getByRole("button", { name: /^Tạo đề/ }).click();
+    await page.getByText("Số khác", { exact: true }).click();
     await page.locator("#mix-variant-count").fill("1");
     await page.locator("#mix-seed").fill("giay-1");
     await page.getByRole("button", { name: "Trộn đề thử" }).click();
@@ -199,12 +201,13 @@ test.describe("ReportView: nhập CSV bài giấy sau khi tải lại trang (L1)
     await expect(page.getByText(/Đã nhập \d+ câu/)).toBeVisible();
 
     await page.getByRole("navigation", { name: "Mục chính" }).getByRole("button", { name: /^Tạo đề/ }).click();
-    await page.locator("#mix-variant-count").fill("2");
+    await page.getByText("2", { exact: true }).click();
     await page.locator("#mix-seed").fill("giay-cu");
     await page.getByRole("button", { name: "Trộn đề thử" }).click();
     await expect(page.getByText(/Đã tạo và lưu.*giay-cu/)).toBeVisible();
 
     // 2. Trộn đề 2 (mới hơn) chỉ gồm 1 mã đề (101) với seed giay-moi.
+    await page.getByText("Số khác", { exact: true }).click();
     await page.locator("#mix-variant-count").fill("1");
     await page.locator("#mix-seed").fill("giay-moi");
     await page.getByRole("button", { name: "Trộn đề thử" }).click();

@@ -1,4 +1,5 @@
 import { createElement as h, useMemo, useState } from "react";
+import { Popconfirm } from "antd";
 import type { Question, QuestionId, SearchHit } from "@vietexam/core/schema";
 import { buildIndex, search } from "../coreAdapter";
 import { renderIcon } from "../icons";
@@ -321,14 +322,24 @@ export function BankView(props: BankViewProps) {
                               q.keep_option_order ? "Cho đảo" : "Khóa thứ tự",
                             ),
                             h(
-                              "button",
+                              Popconfirm,
                               {
-                                type: "button",
-                                className: "ve-link-btn is-danger",
-                                "aria-label": `Xóa câu ${q.id}`,
-                                onClick: () => void props.onDeleteQuestion(q.id),
+                                title: "Xóa câu hỏi này?",
+                                description: "Câu hỏi sẽ bị xóa khỏi kho. Bấm Hủy nếu thầy cô chưa muốn xóa.",
+                                okText: "Xóa câu",
+                                cancelText: "Hủy",
+                                okButtonProps: { danger: true },
+                                onConfirm: () => void props.onDeleteQuestion(q.id),
                               },
-                              "Xóa",
+                              h(
+                                "button",
+                                {
+                                  type: "button",
+                                  className: "ve-link-btn is-danger",
+                                  "aria-label": `Xóa câu ${q.id}`,
+                                },
+                                "Xóa",
+                              ),
                             ),
                           ),
                         ),

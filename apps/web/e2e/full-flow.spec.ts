@@ -97,8 +97,8 @@ for (const [format, makeFile] of [["CSV", csvFile], [".docx", docxFile]] as cons
     await expect(page.getByText(KEPT[2]!.stem)).toBeVisible();
 
     await nav(page, /^Tạo đề/);
-    await page.getByLabel("Số mã đề").fill("2");
-    await page.getByLabel("Seed tất định").fill("full-flow");
+    await page.getByText("2", { exact: true }).click();
+    await page.getByLabel("Mã trộn").fill("full-flow");
     await page.getByRole("button", { name: "Trộn đề thử" }).click();
     const result = page.getByTestId("mix-result");
 
@@ -153,8 +153,8 @@ test("sửa 5 lỗi luồng giáo viên: giữ cả hai bền, giữ kết quả
 
   // 2. Đổi tab không làm mất kết quả trộn và bảng đáp án
   await nav(page, /^Tạo đề/);
-  await page.getByLabel("Số mã đề").fill("2");
-  await page.getByLabel("Seed tất định").fill("persist-mix-seed");
+  await page.getByText("2", { exact: true }).click();
+  await page.getByLabel("Mã trộn").fill("persist-mix-seed");
   await page.getByRole("button", { name: "Trộn đề thử" }).click();
   const mixResult = page.getByTestId("mix-result");
   await expect(mixResult).toBeVisible();

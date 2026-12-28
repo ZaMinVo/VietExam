@@ -223,7 +223,7 @@ test.describe("Dashboard giáo viên 4 mục", () => {
       const mainNav = page.getByRole("navigation", { name: "Mục chính" });
       await mainNav.getByRole("button", { name: /^Thi online:/ }).click();
       await page.getByLabel("Tên bài kiểm tra").fill("Kiểm tra bấm lại nguồn");
-      await page.getByLabel("Địa chỉ relay").fill(relayBase);
+      await page.getByLabel("Địa chỉ máy chủ thi").fill(relayBase);
       await page.getByRole("button", { name: "Tạo phiên trực tiếp" }).click();
 
       const joinLinkEl = page.getByTestId("live-join-link");
@@ -269,7 +269,7 @@ test.describe("Dashboard giáo viên 4 mục", () => {
       );
 
       await expect(page.getByTestId("live-submitted-count")).toHaveText("3", { timeout: 10_000 });
-      await page.getByRole("button", { name: "Kéo bài & ack" }).click();
+      await page.getByRole("button", { name: "Nhận bài" }).click();
       await expect(page.getByTestId("live-pulled-count")).toHaveText("3", { timeout: 10_000 });
 
       // 2. Mở Báo cáo phiên online → bấm lại nút "Phiên trực tiếp (1)" đang chọn → không mất báo cáo.

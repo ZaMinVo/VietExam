@@ -47,7 +47,7 @@ test("P2 điểm 4: từ chối join_url_base khác origin với relayBase", asy
   await page.getByTestId("phone-scan-relay-input").fill("http://127.0.0.1:49999");
   await page.getByTestId("phone-scan-start-btn").click();
 
-  await expect(page.getByText(/khác địa chỉ relay đã nhập/)).toBeVisible();
+  await expect(page.getByText(/khác địa chỉ đã nhập/)).toBeVisible();
   await expect(page.getByTestId("phone-scan-link-input")).toBeHidden();
 });
 

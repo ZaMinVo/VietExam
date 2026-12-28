@@ -1,5 +1,6 @@
 import { createElement as h, useCallback, useEffect, useRef, useState } from "react";
 import { decryptBody, encryptBody, importKey, type SessionKey } from "@vietexam/core/crypto";
+import { toUserMessage } from "../teacher/userError";
 import { compressFileToScanPayload, compressVideoToScanPayload } from "./imageCompress";
 import {
   fetchScanSession,
@@ -322,11 +323,7 @@ export function ScannerApp() {
         }
       } catch (err) {
         if (cancelled) return;
-        setSessionError(
-          err instanceof Error
-            ? err.message
-            : "Không mở được phiên chụp phiếu. Kiểm tra mạng hoặc quét lại mã QR.",
-        );
+        setSessionError(toUserMessage(err, "mo-phien-chup"));
         setLoading(false);
       }
     };
@@ -395,7 +392,7 @@ export function ScannerApp() {
             const payload = await compressFileToScanPayload(file);
             await enqueuePayload(payload);
           } catch (err) {
-            setActionError(err instanceof Error ? err.message : `Không xử lý được ảnh "${file.name}".`);
+            setActionError(toUserMessage(err, "xu-ly-anh"));
           }
         }
       } finally {
@@ -440,7 +437,7 @@ export function ScannerApp() {
       const payload = await compressVideoToScanPayload(videoRef.current);
       await enqueuePayload(payload);
     } catch (err) {
-      setActionError(err instanceof Error ? err.message : "Không chụp được ảnh từ camera.");
+      setActionError(toUserMessage(err, "xu-ly-anh"));
     } finally {
       setBusy(false);
     }

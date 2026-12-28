@@ -1,3 +1,4 @@
+import { RelayHttpError, RelayNetworkError } from "../teacher/userError";
 import type { RelayPutScanBody, RelayScanSessionResponse } from "./types";
 
 /** Matches MAX_SCAN_BYTES in apps/relay/src/server.ts (ADR 0006). */
@@ -74,20 +75,28 @@ export async function fetchScanSession(
   sessionId: string,
   timeoutMs = DEFAULT_SCAN_TIMEOUT_MS,
 ): Promise<RelayScanSessionResponse> {
-  const res = await fetchWithTimeout(
-    buildApiUrl(relayBase, `/sessions/${encodeURIComponent(sessionId)}`),
-    {
-      method: "GET",
-      cache: "no-store",
-      credentials: "omit",
-    },
-    timeoutMs,
-  );
+  let res: Response;
+  try {
+    res = await fetchWithTimeout(
+      buildApiUrl(relayBase, `/sessions/${encodeURIComponent(sessionId)}`),
+      {
+        method: "GET",
+        cache: "no-store",
+        credentials: "omit",
+      },
+      timeoutMs,
+    );
+  } catch (cause) {
+    throw new RelayNetworkError("Không mở được phiên chụp phiếu vì mất kết nối. Kiểm tra mạng rồi thử lại.", { cause });
+  }
   if (res.status === 404) {
-    throw new Error("Không tìm thấy phiên nhận ảnh hoặc phiên đã bị xóa. Vui lòng quét lại mã QR.");
+    throw new RelayHttpError(
+      "Không tìm thấy phiên nhận ảnh hoặc phiên đã bị xóa. Vui lòng quét lại mã QR.",
+      res.status,
+    );
   }
   if (!res.ok) {
-    throw new Error(`Không tải được phiên nhận ảnh (HTTP ${res.status}).`);
+    throw new RelayHttpError(`Không tải được phiên nhận ảnh (HTTP ${res.status}).`, res.status);
   }
   return (await res.json()) as RelayScanSessionResponse;
 }

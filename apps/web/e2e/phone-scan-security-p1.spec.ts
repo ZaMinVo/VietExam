@@ -87,6 +87,7 @@ async function setupExamAndSvg(page: Page): Promise<{ svg: string; variantCode: 
 
   await page.getByRole("button", { name: /Tạo đề:/ }).click();
   await page.locator("#mix-seed").fill("p1-security-e2e");
+  await page.getByText("Số khác", { exact: true }).click();
   await page.locator("#mix-variant-count").fill("1");
   await page.getByRole("button", { name: "Trộn đề thử" }).click();
   await expect(page.getByText(/Đã tạo và lưu 1 mã đề/)).toBeVisible();

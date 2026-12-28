@@ -114,47 +114,6 @@ export function ImportView(props: ImportViewProps) {
     h(
       "div",
       { className: "card" },
-      props.hasExistingQuestions
-        ? h(
-            "div",
-            {
-              className: "banner banner-info",
-              role: "radiogroup",
-              "aria-label": "Cách xử lý khi nhập tệp tiếp theo",
-              style: { marginBottom: "14px" },
-            },
-            h("strong", { style: { fontSize: "13.5px" } }, "Kho đang có câu hỏi — chọn cách nhập:"),
-            h(
-              "div",
-              { className: "btn-row" },
-              h(
-                "label",
-                { className: "checkbox-row" },
-                h("input", {
-                  type: "radio",
-                  name: "import-mode",
-                  value: "merge",
-                  checked: props.importMode === "merge",
-                  onChange: () => props.onImportModeChange("merge"),
-                }),
-                h("span", null, "Gộp vào kho (mặc định)"),
-              ),
-              h(
-                "label",
-                { className: "checkbox-row" },
-                h("input", {
-                  type: "radio",
-                  name: "import-mode",
-                  value: "replace",
-                  checked: props.importMode === "replace",
-                  onChange: () => props.onImportModeChange("replace"),
-                }),
-                h("span", null, "Thay cả kho"),
-              ),
-            ),
-          )
-        : null,
-
       h(
         "div",
         {
@@ -192,9 +151,9 @@ export function ImportView(props: ImportViewProps) {
               type: "button",
               className: "btn btn-primary",
               disabled: props.importing,
-              onClick: () => void props.onImportSample(),
+              onClick: () => inputRef.current?.click(),
             },
-            props.importing ? "Đang nhập…" : "Nhập dữ liệu mẫu",
+            props.importing ? "Đang nhập…" : "Chọn tệp từ máy",
           ),
           h(
             "button",
@@ -202,9 +161,9 @@ export function ImportView(props: ImportViewProps) {
               type: "button",
               className: "btn",
               disabled: props.importing,
-              onClick: () => inputRef.current?.click(),
+              onClick: () => void props.onImportSample(),
             },
-            "Chọn tệp từ máy",
+            "Nhập dữ liệu mẫu",
           ),
         ),
         h(
@@ -213,6 +172,43 @@ export function ImportView(props: ImportViewProps) {
           `Tệp mẫu: ${SAMPLE_CSV_NAME}`,
         ),
       ),
+
+      props.hasExistingQuestions
+        ? h(
+            "div",
+            {
+              className: "import-mode-row",
+              role: "radiogroup",
+              "aria-label": "Cách xử lý khi nhập tệp tiếp theo",
+              style: { marginTop: "12px", display: "flex", flexWrap: "wrap", alignItems: "center", gap: "12px", fontSize: "13.5px" },
+            },
+            h("span", { style: { color: "var(--text-muted)" } }, "Khi nhập tệp tiếp theo:"),
+            h(
+              "label",
+              { className: "checkbox-row" },
+              h("input", {
+                type: "radio",
+                name: "import-mode",
+                value: "merge",
+                checked: props.importMode === "merge",
+                onChange: () => props.onImportModeChange("merge"),
+              }),
+              h("span", null, "Gộp vào kho (mặc định)"),
+            ),
+            h(
+              "label",
+              { className: "checkbox-row" },
+              h("input", {
+                type: "radio",
+                name: "import-mode",
+                value: "replace",
+                checked: props.importMode === "replace",
+                onChange: () => props.onImportModeChange("replace"),
+              }),
+              h("span", null, "Thay cả kho"),
+            ),
+          )
+        : null,
 
       props.lastImport
         ? h(
@@ -246,11 +242,6 @@ export function ImportView(props: ImportViewProps) {
               "div",
               { className: "filter-bar" },
               h("strong", null, `Chi tiết cảnh báo / thông tin gần nhất (${props.lastWarnings.length})`),
-              h(
-                "button",
-                { type: "button", className: "btn btn-sm", onClick: props.onGoToWarnings },
-                "Mở màn Cảnh báo",
-              ),
             ),
             h(
               "div",

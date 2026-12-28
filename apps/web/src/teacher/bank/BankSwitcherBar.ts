@@ -1,6 +1,7 @@
 import { createElement as h, useState } from "react";
 import { Button, Input, Modal, Popconfirm, Select, Space, Typography } from "antd";
 import { DEFAULT_BANK_ID, type Bank, type BankDetails } from "../storage";
+import { toUserMessage } from "../userError";
 
 export interface BankSwitcherBarProps {
   banks: Bank[];
@@ -18,6 +19,7 @@ export function BankSwitcherBar(props: BankSwitcherBarProps) {
   const [grade, setGrade] = useState("");
   const [schoolYear, setSchoolYear] = useState("2026–2027");
   const [formError, setFormError] = useState<string | null>(null);
+  const [barError, setBarError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
   const activeBank = props.banks.find((b) => b.id === props.activeBankId) ?? props.banks[0] ?? null;
@@ -60,7 +62,7 @@ export function BankSwitcherBar(props: BankSwitcherBarProps) {
       }
       setModalMode(null);
     } catch (err) {
-      setFormError(err instanceof Error ? err.message : "Không thể lưu thông tin kho.");
+      setFormError(toUserMessage(err, "luu-kho"));
     } finally {
       setSaving(false);
     }
@@ -83,7 +85,10 @@ export function BankSwitcherBar(props: BankSwitcherBarProps) {
         "aria-label": "Chọn kho theo môn",
         style: { minWidth: 210 },
         options: props.banks.map((b) => ({ label: b.name, value: b.id })),
-        onChange: (value: unknown) => props.onSelectBank(String(value)),
+        onChange: (value: unknown) => {
+          setBarError(null);
+          props.onSelectBank(String(value));
+        },
       }),
       h(Button, { size: "small", onClick: openCreate }, "+ Tạo kho"),
       h(Button, { size: "small", disabled: isDefault, onClick: openRename }, "Đổi tên"),
@@ -97,7 +102,12 @@ export function BankSwitcherBar(props: BankSwitcherBarProps) {
               okText: "Xóa kho",
               cancelText: "Hủy",
               okButtonProps: { danger: true },
-              onConfirm: () => void props.onDeleteBank(props.activeBankId),
+              onConfirm: () => {
+                setBarError(null);
+                void props.onDeleteBank(props.activeBankId).catch((err) => {
+                  setBarError(toUserMessage(err, "xoa-kho"));
+                });
+              },
             },
             h(Button, { size: "small", danger: true }, "Xóa kho này"),
           ),
@@ -107,6 +117,13 @@ export function BankSwitcherBar(props: BankSwitcherBarProps) {
       { size: "small", onClick: props.onOpenBackup },
       "Sao lưu / Khôi phục",
     ),
+    barError
+      ? h(
+          Typography.Text,
+          { type: "danger", role: "alert", style: { width: "100%", fontSize: 13 } },
+          barError,
+        )
+      : null,
 
     h(
       Modal,

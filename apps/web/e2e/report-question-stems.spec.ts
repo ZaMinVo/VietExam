@@ -152,6 +152,7 @@ test("báo cáo bài giấy 1 mã trộn (12 câu): 'Câu n' khớp vị trí tr
 
   // Trộn 1 mã đề 101 với seed cố định.
   await page.getByRole("navigation", { name: "Mục chính" }).getByRole("button", { name: /^Tạo đề/ }).click();
+  await page.getByText("Số khác", { exact: true }).click();
   await page.locator("#mix-variant-count").fill("1");
   await page.locator("#mix-seed").fill("thu-vi-tri-1-ma");
   await page.getByRole("button", { name: "Trộn đề thử" }).click();
@@ -226,7 +227,7 @@ test("báo cáo bài giấy 2 mã trộn (12 câu): hiện dòng phụ theo từ
   await expect(page.getByText(/Đã nhập 12 câu từ de-12-cau-2-ma\.csv/)).toBeVisible();
 
   await page.getByRole("navigation", { name: "Mục chính" }).getByRole("button", { name: /^Tạo đề/ }).click();
-  await page.locator("#mix-variant-count").fill("2");
+  await page.getByText("2", { exact: true }).click();
   await page.locator("#mix-seed").fill("thu-vi-tri-2-ma");
   await page.getByRole("button", { name: "Trộn đề thử" }).click();
   await expect(page.getByRole("button", { name: "Xuất CSV mã 101" })).toBeVisible();
@@ -481,7 +482,8 @@ test("phiên online đã lưu question_order: trộn lại đề seed khác (kh�
 
     // 1. Trộn 1 mã đề 101 với seed thu-dien-thoai và ghi lại vị trí thật.
     await page.getByRole("navigation", { name: "Mục chính" }).getByRole("button", { name: /^Tạo đề/ }).click();
-    await page.locator("#mix-variant-count").fill("1");
+    await page.getByText("Số khác", { exact: true }).click();
+  await page.locator("#mix-variant-count").fill("1");
     await page.locator("#mix-seed").fill("thu-dien-thoai");
     await page.getByRole("button", { name: "Trộn đề thử" }).click();
     await expect(page.getByRole("button", { name: "Xuất CSV mã 101" })).toBeVisible();
@@ -497,7 +499,7 @@ test("phiên online đã lưu question_order: trộn lại đề seed khác (kh�
     await page.getByRole("navigation", { name: "Mục chính" }).getByRole("button", { name: /^Thi online/ }).click();
     await expect(page.getByRole("heading", { name: "Quiz trực tiếp qua QR" })).toBeVisible();
     await page.getByLabel("Tên bài kiểm tra").fill("Phiên remix test");
-    await page.getByLabel("Địa chỉ relay").fill(relayBase);
+    await page.getByLabel("Địa chỉ máy chủ thi").fill(relayBase);
     await page.getByRole("button", { name: "Tạo phiên trực tiếp" }).click();
 
     const joinLinkEl = page.getByTestId("live-join-link");
@@ -558,12 +560,13 @@ test("phiên online đã lưu question_order: trộn lại đề seed khác (kh�
     });
     expect(res.status).toBe(200);
     await expect(page.getByTestId("live-submitted-count")).toHaveText("1", { timeout: 10_000 });
-    await page.getByRole("button", { name: /Kéo bài/ }).click();
+    await page.getByRole("button", { name: "Nhận bài" }).click();
     await expect(page.getByText("HS-REMIX-01")).toBeVisible({ timeout: 10_000 });
 
     // 3. Quay lại Trộn đề, trộn lại với seed-khac (KHÔNG tải lại trang).
     await page.getByRole("navigation", { name: "Mục chính" }).getByRole("button", { name: /^Tạo đề/ }).click();
-    await page.locator("#mix-variant-count").fill("1");
+    await page.getByText("Số khác", { exact: true }).click();
+  await page.locator("#mix-variant-count").fill("1");
     await page.locator("#mix-seed").fill("seed-khac");
     await page.getByRole("button", { name: "Trộn đề thử" }).click();
     await expect(page.getByRole("button", { name: "Xuất CSV mã 101" })).toBeVisible();

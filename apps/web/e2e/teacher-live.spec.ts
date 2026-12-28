@@ -35,7 +35,7 @@ test.describe("Màn giáo viên trực tiếp (bước 2.3)", () => {
       await expect(page.getByRole("heading", { name: "Quiz trực tiếp qua QR" })).toBeVisible();
 
       await page.getByLabel("Tên bài kiểm tra").fill("Kiểm tra 15 phút Vật lý");
-      await page.getByLabel("Địa chỉ relay").fill(relayBase);
+      await page.getByLabel("Địa chỉ máy chủ thi").fill(relayBase);
       await page.getByRole("button", { name: "Tạo phiên trực tiếp" }).click();
 
       const joinLinkEl = page.getByTestId("live-join-link");
@@ -51,7 +51,7 @@ test.describe("Màn giáo viên trực tiếp (bước 2.3)", () => {
 
       // Kiểm tra QR image đã render SVG
       await expect(page.getByRole("img", { name: "Mã QR tham gia bài kiểm tra" })).toBeVisible();
-      await expect(page.getByText("SSE trực tiếp")).toBeVisible();
+      await expect(page.getByText("Đang kết nối trực tiếp")).toBeVisible();
 
       // 3. Mô phỏng 30 học sinh giả gửi bài (mã hóa bằng đúng khóa + AAD)
       const studentCodes = Array.from({ length: 30 }, (_, i) => `HS-${String(i + 1).padStart(2, "0")}`);
@@ -98,10 +98,10 @@ test.describe("Màn giáo viên trực tiếp (bước 2.3)", () => {
       await expect(page.getByTestId("live-joined-count")).toHaveText("30", { timeout: 10_000 });
       await expect(page.getByTestId("live-submitted-count")).toHaveText("30", { timeout: 10_000 });
 
-      // 5. Kéo bài & ack → lưu IndexedDB trước, rồi relay xóa 30 bản mã
-      await page.getByRole("button", { name: "Kéo bài & ack" }).click();
+      // 5. Nhận bài → lưu IndexedDB trước, rồi relay xóa 30 bản mã
+      await page.getByRole("button", { name: "Nhận bài" }).click();
       await expect(page.getByTestId("live-pulled-count")).toHaveText("30", { timeout: 10_000 });
-      await expect(page.getByText(/relay đã xóa 30 bản mã/)).toBeVisible();
+      await expect(page.getByText(/máy chủ đã xóa 30 bản tạm/)).toBeVisible();
 
       // Tải lại trang giáo viên sau khi kéo & ack → vẫn phải khôi phục đủ 30 bài từ IndexedDB!
       await page.reload();
@@ -197,7 +197,7 @@ test.describe("Màn giáo viên trực tiếp (bước 2.3)", () => {
       await teacherPage.getByRole("button", { name: "Nhập dữ liệu mẫu" }).click();
       await expect(teacherPage.getByText(/Đã nhập 10 câu từ de-mau-vat-ly-12\.csv/)).toBeVisible();
       await teacherPage.getByRole("navigation", { name: "Mục chính" }).getByRole("button", { name: /^Thi online/ }).click();
-      await teacherPage.getByLabel("Địa chỉ relay").fill(relayBase);
+      await teacherPage.getByLabel("Địa chỉ máy chủ thi").fill(relayBase);
       await teacherPage.getByRole("button", { name: "Tạo phiên trực tiếp" }).click();
 
       const joinLink = (await teacherPage.getByTestId("live-join-link").textContent()) ?? "";
@@ -216,7 +216,7 @@ test.describe("Màn giáo viên trực tiếp (bước 2.3)", () => {
 
       // Giáo viên thấy SSE 1/1 và kéo + ack thấy đúng HS-REAL-01
       await expect(teacherPage.getByTestId("live-submitted-count")).toHaveText("1", { timeout: 10_000 });
-      await teacherPage.getByRole("button", { name: "Kéo bài & ack" }).click();
+      await teacherPage.getByRole("button", { name: "Nhận bài" }).click();
       await expect(teacherPage.getByTestId("live-pulled-count")).toHaveText("1", { timeout: 10_000 });
       await expect(teacherPage.getByText("HS-REAL-01")).toBeVisible();
     } finally {

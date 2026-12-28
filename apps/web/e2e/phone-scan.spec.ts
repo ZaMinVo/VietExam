@@ -89,6 +89,7 @@ async function getPrintedSheetSvgAndKey(page: Page): Promise<{ svg: string; vari
 
   await page.getByRole("button", { name: /Tạo đề:/ }).click();
   await page.locator("#mix-seed").fill("phone-scan-e2e");
+  await page.getByText("Số khác", { exact: true }).click();
   await page.locator("#mix-variant-count").fill("1");
   await page.getByRole("button", { name: "Trộn đề thử" }).click();
   await expect(page.getByText(/Đã tạo và lưu 1 mã đề/)).toBeVisible();

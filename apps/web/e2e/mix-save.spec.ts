@@ -71,7 +71,7 @@ test.describe("MixView: lưu đề an toàn trước khi báo thành công", () 
     await page.getByRole("button", { name: "Trộn đề thử" }).click();
 
     const alert = page.getByRole("alert");
-    await expect(alert).toContainText(/lưu.*thất bại|QuotaExceededError giả lập/i);
+    await expect(alert).toContainText(/Chưa lưu được đề vào kho|Máy hết chỗ lưu/i);
     await expect(alert).not.toContainText("..");
     await expect(page.getByText(/Đã tạo và lưu/)).toBeHidden();
   });
@@ -96,7 +96,7 @@ test.describe("MixView: lưu đề an toàn trước khi báo thành công", () 
     await page.getByRole("button", { name: "Trộn đề thử" }).click();
 
     const alert = page.getByRole("alert");
-    await expect(alert).toContainText("Không tìm thấy kho câu hỏi. Vui lòng thử lại.");
+    await expect(alert).toContainText("Không tìm thấy kho câu hỏi.");
     await expect(alert).not.toContainText("..");
   });
 });
