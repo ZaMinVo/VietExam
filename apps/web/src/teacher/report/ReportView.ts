@@ -763,7 +763,7 @@ export function ReportView(props: ReportViewProps) {
                 { className: "empty-state-desc" },
                 source === "live"
                   ? liveEvents.length === 0
-                    ? "Phiên đã chọn chưa có bài nào được kéo về máy. Hãy vào tab Trực tiếp → Kéo bài & ack."
+                    ? "Phiên đã chọn chưa có bài nào được kéo về máy. Hãy vào tab Trực tiếp → Nhận bài."
                     : "Không có dữ liệu hợp lệ để phân tích."
                   : paperFileName
                     ? "Không có dòng bài làm nào đọc được. Xem cảnh báo ở trên; số cột câu trong tệp phải khớp số câu của đề đang đối chiếu."

@@ -114,6 +114,7 @@ export function TeacherApp() {
   const [mixResult, setMixResult] = useState<MixResult | null>(null);
   const [lastImport, setLastImport] = useState<LastImportMeta | null>(null);
   const [mixConfig, setMixConfig] = useState<MixConfig>(DEFAULT_MIX_CONFIG);
+  const [mixConfigVersion, setMixConfigVersion] = useState(0);
   const [matrixDraw, setMatrixDraw] = useState<MatrixDraw | null>(null);
   const [paperImport, setPaperImport] = useState<PaperImport | null>(null);
   const [omrItems, setOmrItems] = useState<ScannedItem[]>([]);
@@ -230,6 +231,7 @@ export function TeacherApp() {
         question_ids: loadedQuestions.map((q) => q.id),
       });
     }
+    setMixConfigVersion((v) => v + 1);
   }, []);
 
   useEffect(() => {
@@ -623,6 +625,7 @@ export function TeacherApp() {
             const nextConfig: MixConfig = { ...mixConfig, question_ids: nextIds };
             await saveMixConfig(nextConfig, activeBankId);
             setMixConfig(nextConfig);
+            setMixConfigVersion((v) => v + 1);
             setMixResult(null);
 
             const meta: LastImportMeta = {
@@ -653,6 +656,7 @@ export function TeacherApp() {
           };
           await saveMixConfig(nextConfig, activeBankId);
           setMixConfig(nextConfig);
+          setMixConfigVersion((v) => v + 1);
         }
 
         const meta: LastImportMeta = {
@@ -750,6 +754,7 @@ export function TeacherApp() {
       setLastImport(null);
       setPaperImport(null);
       setMixConfig(DEFAULT_MIX_CONFIG);
+      setMixConfigVersion((v) => v + 1);
     } catch (err) {
       setGlobalError(toUserMessage(err, "xoa-kho"));
     }
@@ -1214,8 +1219,8 @@ export function TeacherApp() {
           : null,
         activeTab === "mix"
           ? h(MixView, {
-              // Đổi kho thì bỏ hết trạng thái tạm của tab (số câu trong ma trận, thông báo).
-              key: activeBankId,
+              // Đổi kho hoặc cấu hình bị thay từ bên ngoài thì dựng lại màn để ô chọn khớp cấu hình.
+              key: `${activeBankId}:${mixConfigVersion}`,
               draw: matrixDraw,
               onDrawChange: setMatrixDraw,
               bankId: activeBankId,

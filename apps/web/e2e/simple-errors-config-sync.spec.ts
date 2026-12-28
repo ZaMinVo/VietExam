@@ -35,6 +35,15 @@ async function restoreReplace(page: Page, path: string) {
   await expect(page.getByRole("dialog")).toBeHidden();
 }
 
+async function restoreMerge(page: Page, path: string) {
+  await page.getByRole("button", { name: "Sao lưu / Khôi phục" }).click();
+  await page.locator("#backup-file-upload").setInputFiles(path);
+  await page.getByRole("button", { name: "Khôi phục (Gộp)" }).click();
+  await expect(page.getByRole("dialog").getByText(/Đã gộp dữ liệu/)).toBeVisible();
+  await page.locator(".ant-modal-footer").getByRole("button", { name: "Đóng" }).click();
+  await expect(page.getByRole("dialog")).toBeHidden();
+}
+
 for (const [saved, current] of [["4", "2"], ["2", "4"]] as const) {
   test(`khôi phục bản sao lưu ${saved} mã khi đang chọn ${current}: lựa chọn khớp số được trộn`, async ({ page }) => {
     await sample(page);
@@ -65,6 +74,47 @@ test("khôi phục bản sao lưu 4 mã khi ô Số khác đang ghi 7: số trê
       : await page.locator('input[name="mix-variant-mode"]:checked').getAttribute("value");
   await page.getByRole("button", { name: "Trộn đề thử" }).click();
   await expect(page.getByText(`Đã tạo và lưu ${shown} mã đề`)).toBeVisible();
+});
+
+test("khôi phục Thay thế bản sao lưu Số khác (5 mã) khi đang chọn 2: ô hiện 5 và trộn ra 5", async ({ page }) => {
+  await sample(page);
+  await choose(page, "Số khác");
+  await page.locator("#mix-variant-count").fill("5");
+  const path = await backup(page);
+  await choose(page, "2");
+  await restoreReplace(page, path);
+
+  await expect(page.locator('input[name="mix-variant-mode"]:checked')).toHaveValue("other");
+  await expect(page.locator("#mix-variant-count")).toHaveValue("5");
+  await page.getByRole("button", { name: "Trộn đề thử" }).click();
+  await expect(page.getByText("Đã tạo và lưu 5 mã đề")).toBeVisible();
+});
+
+test("khôi phục Gộp bản sao lưu 4 mã khi kho đang lưu 2 mã: giữ cấu hình cũ và khớp số được trộn", async ({ page }) => {
+  await sample(page);
+  await choose(page, "4");
+  const path = await backup(page);
+  await choose(page, "2");
+  await page.waitForTimeout(300);
+  await restoreMerge(page, path);
+
+  await expect(page.locator('input[name="mix-variant-mode"]:checked')).toHaveValue("2");
+  await page.getByRole("button", { name: "Trộn đề thử" }).click();
+  await expect(page.getByText("Đã tạo và lưu 2 mã đề")).toBeVisible();
+});
+
+test("khôi phục Gộp khi đang chọn Số khác với giá trị chưa lưu (99): ô quay về đúng cấu hình đã lưu", async ({ page }) => {
+  await sample(page);
+  await choose(page, "4");
+  const path = await backup(page);
+  await choose(page, "Số khác");
+  await page.locator("#mix-variant-count").fill("99");
+  await restoreMerge(page, path);
+
+  await expect(page.locator('input[name="mix-variant-mode"]:checked')).toHaveValue("4");
+  await expect(page.locator("#mix-variant-count")).toHaveCount(0);
+  await page.getByRole("button", { name: "Trộn đề thử" }).click();
+  await expect(page.getByText("Đã tạo và lưu 4 mã đề")).toBeVisible();
 });
 
 test("tải lại trang và đổi kho: lựa chọn khớp cấu hình của đúng kho", async ({ page }) => {
