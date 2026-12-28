@@ -16,6 +16,18 @@ export interface BackupModalProps {
   onRestored: () => Promise<void>;
 }
 
+export const DESKTOP_SAVE_NOTICE = "Đã tạo tệp. Chọn nơi lưu trong hộp thoại.";
+
+export function getBackupExportNotice(includeResults: boolean, protocol?: string): string {
+  const current = protocol ?? (typeof window !== "undefined" ? window.location.protocol : "");
+  if (current === "app:") {
+    return DESKTOP_SAVE_NOTICE;
+  }
+  return includeResults
+    ? "Đã tải tệp sao lưu (có kèm kết quả học sinh; không chứa khóa phiên thi)."
+    : "Đã tải tệp sao lưu kho, câu hỏi, ảnh và đề thi (không kèm kết quả học sinh hay khóa phiên thi).";
+}
+
 export function BackupModal(props: BackupModalProps) {
   const fileRef = useRef<HTMLInputElement | null>(null);
   const [includeResults, setIncludeResults] = useState(false);
@@ -40,11 +52,7 @@ export function BackupModal(props: BackupModalProps) {
       anchor.click();
       anchor.remove();
       URL.revokeObjectURL(url);
-      setNotice(
-        includeResults
-          ? "Đã tải tệp sao lưu (có kèm kết quả học sinh; không chứa khóa phiên thi)."
-          : "Đã tải tệp sao lưu kho, câu hỏi, ảnh và đề thi (không kèm kết quả học sinh hay khóa phiên thi).",
-      );
+      setNotice(getBackupExportNotice(includeResults));
     } catch (err) {
       setError(err instanceof BackupError || err instanceof Error ? err.message : "Không thể tạo bản sao lưu.");
     } finally {

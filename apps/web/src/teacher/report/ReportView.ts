@@ -59,6 +59,22 @@ type SourceKind = "live" | "paper";
 
 const LABELS = "ABCDEF";
 
+export const DESKTOP_SAVE_NOTICE = "Đã tạo tệp. Chọn nơi lưu trong hộp thoại.";
+
+export function getReportExportNotice(
+  format: "csv-items" | "csv-attempts" | "html",
+  protocol?: string,
+): string {
+  const current = protocol ?? (typeof window !== "undefined" ? window.location.protocol : "");
+  if (current === "app:") {
+    return DESKTOP_SAVE_NOTICE;
+  }
+  if (format === "html") {
+    return "Đã tải tệp HTML tự chứa.";
+  }
+  return `Đã tải tệp CSV (${format === "csv-items" ? "theo câu" : "theo học sinh"}).`;
+}
+
 function downloadBytes(bytes: Uint8Array, fileName: string, mimeType: string): void {
   const copy = new Uint8Array(bytes.byteLength);
   copy.set(bytes);
@@ -498,7 +514,7 @@ export function ReportView(props: ReportViewProps) {
     const bytes = exportReport(report, "csv", { table });
     const suffix = table === "items" ? "theo-cau" : "theo-hoc-sinh";
     downloadBytes(bytes, `vietexam-bao-cao-${suffix}.csv`, "text/csv;charset=utf-8");
-    setExportNotice(`Đã tải tệp CSV (${table === "items" ? "theo câu" : "theo học sinh"}).`);
+    setExportNotice(getReportExportNotice(table === "items" ? "csv-items" : "csv-attempts"));
   };
 
   const questionStems = useMemo(() => {
@@ -541,7 +557,7 @@ export function ReportView(props: ReportViewProps) {
       questionPositions,
     });
     downloadBytes(bytes, "vietexam-bao-cao.html", "text/html;charset=utf-8");
-    setExportNotice("Đã tải tệp HTML tự chứa.");
+    setExportNotice(getReportExportNotice("html"));
   };
 
   const handlePrintPdf = () => {
