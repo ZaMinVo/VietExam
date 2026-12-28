@@ -1,3 +1,4 @@
+/// <reference types="vite/client" />
 import type { LiveCounts } from "./types";
 
 export interface CreateSessionResponse {
@@ -21,21 +22,27 @@ export interface ListAttemptsResponse {
   cursor: string;
 }
 
-/**
- * Trả về địa chỉ relay mặc định từ origin hiện tại.
- * Trong app desktop (ví dụ scheme `app://vietexam`), origin không phải http(s)
- * nên trả rỗng để giáo viên tự nhập địa chỉ relay thay vì suy ra sai.
- */
-export function defaultRelayUrl(locationOrigin?: string): string {
-  if (!locationOrigin) return "";
+function httpOrigin(value: string | undefined): string {
+  if (!value) return "";
   try {
-    const url = new URL(locationOrigin);
-    if (url.protocol !== "http:" && url.protocol !== "https:") return "";
-    return url.origin;
+    const url = new URL(value.trim());
+    return url.protocol === "http:" || url.protocol === "https:" ? url.origin : "";
   } catch {
     return "";
   }
 }
+
+/**
+ * Trả về địa chỉ relay mặc định từ origin hiện tại.
+ * Trong app desktop (ví dụ scheme `app://vietexam`), origin không phải http(s)
+ * nên dùng `VITE_DEFAULT_RELAY_URL` (lúc build); không có biến thì để trống cho giáo viên tự nhập.
+ */
+export function defaultRelayUrl(locationOrigin?: string): string {
+  if (!locationOrigin) return "";
+  return httpOrigin(locationOrigin) || httpOrigin(import.meta.env.VITE_DEFAULT_RELAY_URL);
+}
+
+const RELAY_UNREACHABLE = "Không kết nối được máy chủ thi. Kiểm tra mạng và địa chỉ relay.";
 
 function buildUrl(relayBase: string, path: string): string {
   return `${relayBase.replace(/\/+$/, "")}/v1${path}`;
@@ -53,13 +60,19 @@ export async function createLiveSession(
   relayBase: string,
   body: { exam_ciphertext: string; ends_at: string; kind?: "quiz" | "scan" },
 ): Promise<CreateSessionResponse> {
-  const res = await fetch(buildUrl(relayBase, "/sessions"), {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-    cache: "no-store",
-    credentials: "omit",
-  });
+  let res: Response;
+  try {
+    res = await fetch(buildUrl(relayBase, "/sessions"), {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+      cache: "no-store",
+      credentials: "omit",
+    });
+  } catch (cause) {
+    // Lỗi mạng hoặc CORS: trình duyệt chỉ báo "Failed to fetch".
+    throw new Error(RELAY_UNREACHABLE, { cause });
+  }
   if (!res.ok) {
     throw new Error(`Không tạo được phiên trên relay (HTTP ${res.status}).`);
   }
