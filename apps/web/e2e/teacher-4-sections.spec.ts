@@ -269,7 +269,7 @@ test.describe("Dashboard giáo viên 4 mục", () => {
       );
 
       await expect(page.getByTestId("live-submitted-count")).toHaveText("3", { timeout: 10_000 });
-      await page.getByRole("button", { name: "Kéo bài & ack" }).click();
+      await page.getByRole("button", { name: "Nhận bài" }).click();
       await expect(page.getByTestId("live-pulled-count")).toHaveText("3", { timeout: 10_000 });
 
       // 2. Mở Báo cáo phiên online → bấm lại nút "Phiên trực tiếp (1)" đang chọn → không mất báo cáo.

@@ -64,7 +64,7 @@ test.describe("ADR 0005 — lưu giữ và xóa dữ liệu học sinh", () => {
         body: JSON.stringify({ seq: 1, submitted: true, ciphertext: ct }),
       });
       expect(putRes.status).toBe(200);
-      await page.getByRole("button", { name: "Kéo bài & ack" }).click();
+      await page.getByRole("button", { name: "Nhận bài" }).click();
       await expect(page.getByTestId("live-pulled-count")).toHaveText("1");
 
       // 4. Giả lập phiên cũ hơn 180 ngày để kiểm tra nhắc nhẹ.
@@ -95,7 +95,7 @@ test.describe("ADR 0005 — lưu giữ và xóa dữ liệu học sinh", () => {
 
       // 5. Mở tab Trực tiếp → bấm "Xóa dữ liệu lớp" và kiểm tra hộp thoại xác nhận.
       await page.getByRole("navigation", { name: "Mục chính" }).getByRole("button", { name: /^Thi online/ }).click();
-      await expect(page.getByTestId("live-retention-180-warning")).toContainText("180 ngày");
+      await expect(page.getByTestId("retention-180-banner")).toContainText("180 ngày");
       await page.getByRole("button", { name: "Xóa dữ liệu lớp" }).click();
       const dialog = page.getByTestId("clear-class-dialog");
       await expect(dialog).toBeVisible();

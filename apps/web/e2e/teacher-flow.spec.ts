@@ -71,8 +71,8 @@ test.describe("Luồng giáo viên VietExam (offline-first)", () => {
     await page.getByRole("button", { name: /^Tạo đề/ }).first().click();
     await expect(page.getByRole("heading", { name: "Cấu hình trộn đề" })).toBeVisible();
 
-    await page.getByLabel("Số mã đề").fill("2");
-    await page.getByLabel("Seed tất định").fill("kiem-thu-e2e-2026");
+    await page.getByText("2", { exact: true }).click();
+    await page.getByLabel("Mã trộn").fill("kiem-thu-e2e-2026");
     await page.getByRole("button", { name: "Trộn đề thử" }).click();
 
     const mixResult = page.getByTestId("mix-result");

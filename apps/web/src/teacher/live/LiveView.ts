@@ -16,11 +16,10 @@ import {
   type StoredLiveSession,
 } from "../storage";
 import {
-  findOldTeacherSessions,
   isSessionUnexpired,
   resolveClearAllClassResult,
-  TEACHER_RETENTION_DAYS,
 } from "../retention";
+import { toUserMessage } from "../userError";
 import {
   attemptContext,
   decryptBody,
@@ -244,7 +243,7 @@ export function LiveView(props: LiveViewProps) {
         }
       } catch (err) {
         if (!cancelled) {
-          setError(err instanceof Error ? `Không khôi phục được phiên từ IndexedDB: ${err.message}` : "Không khôi phục được phiên từ IndexedDB.");
+          setError(toUserMessage(err, "khoi-phuc-phien"));
         }
       }
     }
@@ -358,7 +357,7 @@ export function LiveView(props: LiveViewProps) {
       await refreshClassCounts();
       startLiveStream(active);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Không thể tạo phiên trực tiếp.");
+      setError(toUserMessage(err, "mo-phien"));
     } finally {
       setBusy(false);
     }
@@ -456,7 +455,7 @@ export function LiveView(props: LiveViewProps) {
       setNotice(`Đã lưu ${nextList.length} bài vào IndexedDB (ack ${toAck.length}, relay đã xóa ${deletedCount} bản mã).`);
       await refreshClassCounts();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Không thể kéo bài từ relay.");
+      setError(toUserMessage(err, "nhan-bai"));
     } finally {
       setBusy(false);
     }
@@ -479,7 +478,7 @@ export function LiveView(props: LiveViewProps) {
       setSession(updated);
       setNotice("Đã công bố đáp án. Học sinh sẽ thấy đáp án ở lần tải lại tiếp theo.");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Không thể công bố đáp án.");
+      setError(toUserMessage(err, "hien-dap-an"));
     } finally {
       setBusy(false);
     }
@@ -497,7 +496,7 @@ export function LiveView(props: LiveViewProps) {
       setSession(updated);
       setNotice("Đã đóng phiên thi. Học sinh không thể gửi bài mới.");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Không thể đóng phiên.");
+      setError(toUserMessage(err, "dong-phien"));
     } finally {
       setBusy(false);
     }
@@ -612,7 +611,7 @@ export function LiveView(props: LiveViewProps) {
     }
   };
 
-  const oldClassSessions = useMemo(() => findOldTeacherSessions(allSessions), [allSessions]);
+
 
   // Màn chiếu: CHỈ hiện QR, link, số đếm và `student_code` — tuyệt đối không hiện thông tin cá nhân khác.
   if (session && projectorMode) {
@@ -703,7 +702,7 @@ export function LiveView(props: LiveViewProps) {
         h(
           "p",
           { className: "page-desc" },
-          "Mỗi phiên sinh một khóa AES-256-GCM mới nằm trong phần #k= của mã QR. Relay chỉ lưu bản mã tạm thời và xóa ngay sau khi xác nhận (ack).",
+          "Bài làm được khóa kín khi gửi qua mạng.",
         ),
       ),
       session
@@ -714,18 +713,6 @@ export function LiveView(props: LiveViewProps) {
           )
         : null,
     ),
-
-    oldClassSessions.length > 0
-      ? h(
-          "div",
-          { className: "banner banner-warning", role: "status", "data-testid": "live-retention-180-warning" },
-          h(
-            "span",
-            null,
-            `Có ${oldClassSessions.length} phiên lưu quá ${TEACHER_RETENTION_DAYS} ngày. Nên xuất báo cáo trước khi xóa dữ liệu lớp.`,
-          ),
-        )
-      : null,
 
     (() => {
       const scanCount = props.omrScanCount ?? omrCounts.scanCount;
@@ -818,10 +805,6 @@ export function LiveView(props: LiveViewProps) {
       );
     })(),
 
-    error ? h("div", { className: "banner banner-error", role: "alert" }, h("span", null, error)) : null,
-    corruptWarning ? h("div", { className: "banner banner-warning", role: "alert", "data-testid": "corrupt-warning" }, h("span", null, corruptWarning)) : null,
-    notice ? h("div", { className: "banner banner-success", role: "status", "aria-live": "polite" }, h("span", null, notice)) : null,
-
     !session
       ? h(
           "div",
@@ -833,6 +816,7 @@ export function LiveView(props: LiveViewProps) {
                 h("p", { className: "empty-state-title" }, "Chưa có câu hỏi để tạo phiên"),
                 h("p", { className: "empty-state-desc" }, "Hãy nhập tệp CSV hoặc .docx trước khi phát đề trực tiếp."),
                 h("button", { type: "button", className: "btn btn-primary", onClick: props.onGoToImport }, "Đi tới Nhập tệp"),
+                error ? h("div", { className: "banner banner-error", role: "alert", style: { marginTop: "12px", marginBottom: 0 } }, h("span", null, error)) : null,
               )
             : h(
                 "form",
@@ -901,6 +885,8 @@ export function LiveView(props: LiveViewProps) {
                   { className: "btn-row" },
                   h("button", { type: "submit", className: "btn btn-primary", disabled: busy }, busy ? "Đang tạo phiên…" : "Tạo phiên trực tiếp"),
                 ),
+                error ? h("div", { className: "banner banner-error", role: "alert", style: { marginTop: "12px", marginBottom: 0 } }, h("span", null, error)) : null,
+                notice && !error ? h("div", { className: "banner banner-success", role: "status", "aria-live": "polite", style: { marginTop: "12px", marginBottom: 0 } }, h("span", null, notice)) : null,
               ),
         )
       : h(
@@ -974,7 +960,7 @@ export function LiveView(props: LiveViewProps) {
                   h(
                     "button",
                     { type: "button", className: "btn btn-primary", disabled: busy, onClick: () => void handlePullAndAck() },
-                    "Kéo bài & ack",
+                    "Nhận bài",
                   ),
                   h(
                     "button",
@@ -1012,6 +998,9 @@ export function LiveView(props: LiveViewProps) {
                         "Xóa phiên",
                       ),
                 ),
+                error ? h("div", { className: "banner banner-error", role: "alert", style: { marginTop: "12px", marginBottom: 0 } }, h("span", null, error)) : null,
+                corruptWarning ? h("div", { className: "banner banner-warning", role: "alert", "data-testid": "corrupt-warning", style: { marginTop: "12px", marginBottom: 0 } }, h("span", null, corruptWarning)) : null,
+                notice && !error ? h("div", { className: "banner banner-success", role: "status", "aria-live": "polite", style: { marginTop: "12px", marginBottom: 0 } }, h("span", null, notice)) : null,
               ),
             ),
           ),
@@ -1021,7 +1010,7 @@ export function LiveView(props: LiveViewProps) {
             { className: "card" },
             h("h2", { className: "card-title" }, `Bài làm đã kéo về (${pulled.length})`),
             pulled.length === 0
-              ? h("p", { className: "page-desc" }, "Chưa có bài làm nào được kéo về. Bấm \"Kéo bài & ack\" để lấy và giải mã trên máy.")
+              ? h("p", { className: "page-desc" }, "Chưa có bài làm nào được nhận về. Bấm \"Nhận bài\" để lấy bài làm về máy.")
               : h(
                   "div",
                   { className: "table-wrap" },

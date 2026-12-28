@@ -35,6 +35,7 @@ import {
   type StoredPhoneScanSession,
 } from "../storage";
 import type { SavePhoneItemFn, SavePhoneItemResult, ScannedItem } from "./ScanView";
+import { RelayNetworkError, toUserMessage } from "../userError";
 
 function isValidPhonePayload(value: unknown): value is ScanPhonePayload {
   if (!value || typeof value !== "object") return false;
@@ -338,10 +339,7 @@ export function usePhoneScanSession(opts: UsePhoneScanSessionOptions): PhoneScan
           decodedImage = decoded.image;
         } catch (decodeErr) {
           readThrew = true;
-          readErrMessage =
-            decodeErr instanceof Error
-              ? `Không đọc được ảnh phiếu từ điện thoại: ${decodeErr.message}`
-              : "Không đọc được ảnh phiếu từ điện thoại (lỗi bộ đọc).";
+          readErrMessage = toUserMessage(decodeErr, "xu-ly-anh");
         }
         if (isBankDeleted(active.bankId) || getOmrEpoch() !== startEpoch) return;
 
@@ -390,10 +388,7 @@ export function usePhoneScanSession(opts: UsePhoneScanSessionOptions): PhoneScan
               continue;
             }
             readThrew = true;
-            readErrMessage =
-              err instanceof Error
-                ? `Không đọc được ảnh phiếu từ điện thoại: ${err.message}`
-                : "Không đọc được ảnh phiếu từ điện thoại (lỗi bộ đọc).";
+            readErrMessage = toUserMessage(err, "xu-ly-anh");
             saveStatus = "stale";
           }
           if (getOmrEpoch() !== startEpoch) return;
@@ -502,9 +497,14 @@ export function usePhoneScanSession(opts: UsePhoneScanSessionOptions): PhoneScan
       }
       if (ackError) {
         setError(
-          ackError instanceof Error
-            ? `Đã lưu phiếu trên máy nhưng chưa xác nhận được với máy chủ: ${ackError.message}`
-            : "Đã lưu phiếu trên máy nhưng chưa xác nhận được với máy chủ.",
+          ackError instanceof RelayNetworkError
+            ? toUserMessage(
+                ackError.op === "ack"
+                  ? ackError
+                  : new RelayNetworkError(ackError.message, { cause: ackError, op: "ack" }),
+                "nhan-bai",
+              )
+            : `Đã lưu phiếu trên máy nhưng chưa xác nhận được với máy chủ. ${toUserMessage(ackError, "nhan-bai")}`,
         );
       } else if (saveFailedNow > 0) {
         setError("Chưa lưu được ảnh phiếu vào máy tính nên chưa xác nhận xóa bản mã trên máy chủ.");
@@ -515,7 +515,7 @@ export function usePhoneScanSession(opts: UsePhoneScanSessionOptions): PhoneScan
       }
     } catch (err) {
       if (getOmrEpoch() === startEpoch) {
-        setError(err instanceof Error ? err.message : "Không kéo được ảnh từ máy chủ relay.");
+        setError(toUserMessage(err, "nhan-bai"));
       }
     } finally {
       pullingRef.current = false;
@@ -635,7 +635,7 @@ export function usePhoneScanSession(opts: UsePhoneScanSessionOptions): PhoneScan
         await persistSession(next);
         setNotice("Đã tạo phiên nhận ảnh. Mở mã QR bằng điện thoại để chụp phiếu.");
       } catch (err) {
-        setError(err instanceof Error ? err.message : "Không tạo được phiên nhận ảnh từ điện thoại.");
+        setError(toUserMessage(err, "mo-phien"));
       } finally {
         setCreating(false);
       }
@@ -690,9 +690,8 @@ export function usePhoneScanSession(opts: UsePhoneScanSessionOptions): PhoneScan
         alreadyGone = true;
       } else {
         setClosing(false);
-        const reason = err instanceof Error ? err.message : "lỗi kết nối";
         setError(
-          `Chưa đóng được phiên trên máy chủ (${reason}). Khóa phiên vẫn được giữ trên máy để bạn thử lại.`,
+          `${toUserMessage(err, "dong-phien")} Khóa phiên vẫn được giữ trên máy để bạn thử lại.`,
         );
         return;
       }
@@ -724,9 +723,8 @@ export function usePhoneScanSession(opts: UsePhoneScanSessionOptions): PhoneScan
       await deleteLiveSession(active.relayBase, active.sessionId, active.teacherToken);
     } catch (err) {
       setClosing(false);
-      const reason = err instanceof Error ? err.message : "lỗi kết nối";
       setError(
-        `Chưa xóa được phiên trên máy chủ (${reason}). Khóa phiên vẫn được giữ trên máy để bạn thử lại.`,
+        `${toUserMessage(err, "xoa-phien")} Khóa phiên vẫn được giữ trên máy để bạn thử lại.`,
       );
       return;
     }

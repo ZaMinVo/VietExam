@@ -21,11 +21,9 @@ test("B1 kho theo môn: tạo/đổi tên/xóa, cách ly trùng lặp, lọc ch�
 
   await page.goto("/");
 
-  // 1. Lời nhắc sao lưu hiển thị và đóng được.
-  const reminder = page.getByTestId("backup-reminder-banner");
-  await expect(reminder).toBeVisible();
-  await reminder.getByRole("button", { name: "Đóng gợi ý sao lưu" }).click();
-  await expect(reminder).toBeHidden();
+  // 1. Mẹo sao lưu đã bỏ ở đợt 1; nút "Sao lưu / Khôi phục" vẫn ở thanh kho.
+  await expect(page.getByTestId("backup-reminder-banner")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Sao lưu / Khôi phục" })).toBeVisible();
 
   // 2. Nhập CSV có chapter + level vào Kho chung.
   await page.locator("#file-upload").setInputFiles(

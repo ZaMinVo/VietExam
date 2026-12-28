@@ -1,5 +1,6 @@
 import { createElement as h, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { AttemptEvent, AttemptSnapshot, OptionId, QuestionId, RichBlock } from "@vietexam/core/schema";
+import { toUserMessage } from "../teacher/userError";
 import { createExamCrypto, type ExamCrypto } from "./crypto";
 import { fetchSession, parseStudentLink, putAttemptSnapshot, type ParsedStudentLink } from "./relayClient";
 import {
@@ -319,11 +320,7 @@ export function StudentApp() {
           // Khi mất mạng hoặc relay tạm lỗi, vẫn giữ được bài nếu đã cache trong IndexedDB;
           // nếu chưa có đề thì tự động thử tải lại sau ít giây.
           if (!cachedExam && !cancelled) {
-            setLoadError(
-              err instanceof Error
-                ? `Không tải được đề thi: ${err.message} (đang tự thử lại…)`
-                : "Không tải được đề thi từ máy chủ trung chuyển (đang tự thử lại…).",
-            );
+            setLoadError(toUserMessage(err, "tai-de"));
             const delay = Math.min(10_000, 1500 * Math.pow(2, Math.min(loadRetryTick, 3)));
             loadRetryTimer = window.setTimeout(() => {
               if (!cancelled) setLoadRetryTick((tick) => tick + 1);
@@ -334,9 +331,9 @@ export function StudentApp() {
         if (!cancelled && savedAttempt && savedAttempt.pending_seq !== null && !savedAttempt.session_closed) {
           void flushQueue();
         }
-      } catch (err) {
+      } catch {
         if (!cancelled) {
-          setLoadError(err instanceof Error ? err.message : "Khóa giải mã trong mã QR không hợp lệ.");
+          setLoadError("Khóa giải mã trong mã QR không hợp lệ. Hãy xin giáo viên mã QR mới.");
         }
       } finally {
         if (!cancelled) setLoading(false);

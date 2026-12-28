@@ -98,8 +98,8 @@ test.describe("Màn giáo viên trực tiếp (bước 2.3)", () => {
       await expect(page.getByTestId("live-joined-count")).toHaveText("30", { timeout: 10_000 });
       await expect(page.getByTestId("live-submitted-count")).toHaveText("30", { timeout: 10_000 });
 
-      // 5. Kéo bài & ack → lưu IndexedDB trước, rồi relay xóa 30 bản mã
-      await page.getByRole("button", { name: "Kéo bài & ack" }).click();
+      // 5. Nhận bài → lưu IndexedDB trước, rồi relay xóa 30 bản mã
+      await page.getByRole("button", { name: "Nhận bài" }).click();
       await expect(page.getByTestId("live-pulled-count")).toHaveText("30", { timeout: 10_000 });
       await expect(page.getByText(/relay đã xóa 30 bản mã/)).toBeVisible();
 
@@ -216,7 +216,7 @@ test.describe("Màn giáo viên trực tiếp (bước 2.3)", () => {
 
       // Giáo viên thấy SSE 1/1 và kéo + ack thấy đúng HS-REAL-01
       await expect(teacherPage.getByTestId("live-submitted-count")).toHaveText("1", { timeout: 10_000 });
-      await teacherPage.getByRole("button", { name: "Kéo bài & ack" }).click();
+      await teacherPage.getByRole("button", { name: "Nhận bài" }).click();
       await expect(teacherPage.getByTestId("live-pulled-count")).toHaveText("1", { timeout: 10_000 });
       await expect(teacherPage.getByText("HS-REAL-01")).toBeVisible();
     } finally {

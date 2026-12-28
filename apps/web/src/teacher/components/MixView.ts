@@ -1,7 +1,8 @@
-import { Suspense, createElement as h, lazy, useMemo, useRef, useState } from "react";
+import { Suspense, createElement as h, lazy, useEffect, useMemo, useRef, useState } from "react";
 import type { BlueprintCell, MixConfig, Question, QuestionId } from "@vietexam/core/schema";
 import { exportAnswerKey, exportExam, mixExam, type MixResult } from "../coreAdapter";
 import type { StoredExam } from "../storage";
+import { toUserMessage } from "../userError";
 
 const BlueprintPanel = lazy(() =>
   import("../bank/BlueprintPanel").then((mod) => ({ default: mod.BlueprintPanel })),
@@ -89,8 +90,37 @@ export function MixView(props: MixViewProps) {
   const [mixError, setMixError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [variantMode, setVariantMode] = useState<"2" | "4" | "other">(() =>
+    props.config.variant_count === 2 ? "2" : props.config.variant_count === 4 ? "4" : "other",
+  );
+  const [customVariantText, setCustomVariantText] = useState<string>(() =>
+    props.config.variant_count === 2 || props.config.variant_count === 4
+      ? ""
+      : String(props.config.variant_count),
+  );
+  const [variantError, setVariantError] = useState<string | null>(null);
+  const customVariantInputRef = useRef<HTMLInputElement | null>(null);
+  const shouldFocusCustomRef = useRef(false);
   const savingRef = useRef(false);
   const result = props.result;
+
+  useEffect(() => {
+    if (props.config.variant_count === 2) {
+      setVariantMode("2");
+    } else if (props.config.variant_count === 4) {
+      setVariantMode("4");
+    } else {
+      setVariantMode("other");
+      setCustomVariantText((prev) => (prev === "" ? String(props.config.variant_count) : prev));
+    }
+  }, [props.config.variant_count]);
+
+  useEffect(() => {
+    if (variantMode === "other" && shouldFocusCustomRef.current) {
+      shouldFocusCustomRef.current = false;
+      customVariantInputRef.current?.focus();
+    }
+  }, [variantMode]);
 
   const byId = useMemo(() => {
     const map = new Map<QuestionId, Question>();
@@ -144,20 +174,32 @@ export function MixView(props: MixViewProps) {
     if (savingRef.current) return;
     setMixError(null);
     setNotice(null);
+    setVariantError(null);
+    let effectiveConfig = props.config;
+    if (variantMode === "other") {
+      const trimmed = customVariantText.trim();
+      const parsed = /^\d+$/.test(trimmed) ? Number(trimmed) : NaN;
+      if (!Number.isInteger(parsed) || parsed < 1 || parsed > 20) {
+        setVariantError("Nhập số mã đề từ 1 đến 20.");
+        customVariantInputRef.current?.focus();
+        return;
+      }
+      effectiveConfig = { ...props.config, variant_count: parsed };
+    }
     let mixed: MixResult;
     try {
-      mixed = mixExam(props.questions, props.config);
+      mixed = mixExam(props.questions, effectiveConfig);
     } catch (err) {
       props.onResultChange(null);
-      setMixError(err instanceof Error ? err.message : "Không thể trộn đề.");
+      setMixError(toUserMessage(err, "tron-de"));
       return;
     }
     const saved: StoredExam = {
       id: crypto.randomUUID(),
       bank_id: props.bankId,
-      title: activeBlueprint ? `Đề ma trận (${props.config.seed})` : `Đề trộn (${props.config.seed})`,
+      title: activeBlueprint ? `Đề ma trận (${effectiveConfig.seed})` : `Đề trộn (${effectiveConfig.seed})`,
       ...(activeBlueprint ? { blueprint: activeBlueprint } : {}),
-      mix_config: props.config,
+      mix_config: effectiveConfig,
       variants: mixed.variants,
       answer_key: mixed.answerKey,
       created_at: new Date().toISOString(),
@@ -167,13 +209,9 @@ export function MixView(props: MixViewProps) {
     setSaving(true);
     try {
       await props.onSaveExam(saved);
-      setNotice(
-        `Đã tạo và lưu ${mixed.variants.length} mã đề tất định với mã trộn "${props.config.seed}".`,
-      );
+      setNotice(`Đã tạo và lưu ${mixed.variants.length} mã đề với mã trộn "${effectiveConfig.seed}".`);
     } catch (err) {
-      const cleaned = err instanceof Error ? err.message.trim().replace(/\.+$/, "") : "";
-      const detail = cleaned ? `: ${cleaned}` : "";
-      setMixError(`Đã trộn đề nhưng lưu vào kho thất bại${detail}. Vui lòng thử lại.`);
+      setMixError(toUserMessage(err, "luu-de"));
     } finally {
       savingRef.current = false;
       setSaving(false);
@@ -210,11 +248,7 @@ export function MixView(props: MixViewProps) {
         setNotice(getMixExportNotice({ kind: "docx", variantCode: variant.variant_code, missingMedia: false }));
       }
     } catch (err) {
-      setMixError(
-        err instanceof Error
-          ? `Không xuất được .docx mã đề ${variant.variant_code}: ${err.message}`
-          : `Không xuất được .docx mã đề ${variant.variant_code}.`,
-      );
+      setMixError(toUserMessage(err, "xuat-tep"));
     }
   };
 
@@ -230,7 +264,7 @@ export function MixView(props: MixViewProps) {
       );
       setNotice(getMixExportNotice({ kind: "answer-key", examId: result.answerKey.exam_id }));
     } catch (err) {
-      setMixError(err instanceof Error ? `Không xuất được bảng đáp án: ${err.message}` : "Không xuất được bảng đáp án.");
+      setMixError(toUserMessage(err, "xuat-tep"));
     }
   };
 
@@ -296,23 +330,10 @@ export function MixView(props: MixViewProps) {
         h(
           "p",
           { className: "page-desc" },
-          "Thiết lập số mã đề, seed tất định, cân bằng chủ đề và nhóm câu khóa cuối (gọi trực tiếp mixExam của @vietexam/core).",
+          "Chọn số mã đề, câu hỏi cần dùng và trộn thành nhiều đề khác nhau.",
         ),
       ),
     ),
-
-    h(
-      "div",
-      { className: "banner banner-info" },
-      h(
-        "span",
-        null,
-        "Ghi chú: Cùng kho câu hỏi, cấu hình và seed (chuẩn hóa NFC) sẽ luôn sinh ra cùng thứ tự câu và đáp án.",
-      ),
-    ),
-
-    mixError ? h("div", { className: "banner banner-error", role: "alert" }, h("span", null, mixError)) : null,
-    notice ? h("div", { className: "banner banner-success", role: "status", "aria-live": "polite" }, h("span", null, notice)) : null,
 
     blueprintPanel((exam) => {
       props.onConfigChange(exam.mix_config);
@@ -327,31 +348,113 @@ export function MixView(props: MixViewProps) {
     h(
       "div",
       { className: "card" },
-      h("h2", { className: "card-title" }, "Thông số chung"),
+      h("h2", { className: "card-title" }, "Cần mấy mã đề?"),
       h(
         "div",
         { className: "field-grid" },
         h(
           "div",
           { className: "field" },
-          h("label", { htmlFor: "mix-variant-count" }, "Số mã đề"),
-          h("input", {
-            id: "mix-variant-count",
-            type: "number",
-            min: 1,
-            max: 20,
-            value: props.config.variant_count,
-            onChange: (e: Event) => {
-              const raw = Number((e.target as HTMLInputElement).value);
-              const clamped = Number.isFinite(raw) ? Math.max(1, Math.min(20, Math.floor(raw))) : 1;
-              updateConfig({ variant_count: clamped });
+          h(
+            "div",
+            {
+              className: "variant-choice-group",
+              role: "radiogroup",
+              "aria-label": "Cần mấy mã đề?",
+              style: { display: "flex", flexWrap: "wrap", gap: "8px", marginBottom: variantMode === "other" ? "10px" : "0" },
             },
-          }),
+            (["2", "4", "other"] as const).map((mode) => {
+              const label = mode === "other" ? "Số khác" : mode;
+              const selected = variantMode === mode;
+              return h(
+                "label",
+                {
+                  key: mode,
+                  className: `btn${selected ? " is-selected" : ""}`,
+                  style: {
+                    minWidth: "76px",
+                    justifyContent: "center",
+                    fontWeight: selected ? 700 : 500,
+                    borderColor: selected ? "var(--accent)" : undefined,
+                    background: selected ? "var(--accent-soft)" : undefined,
+                    color: selected ? "var(--accent-strong, var(--accent))" : undefined,
+                    cursor: "pointer",
+                  },
+                },
+                h("input", {
+                  type: "radio",
+                  name: "mix-variant-mode",
+                  value: mode,
+                  checked: selected,
+                  className: "sr-only",
+                  onChange: () => {
+                    setVariantError(null);
+                    setMixError(null);
+                    setVariantMode(mode);
+                    if (mode === "2" || mode === "4") {
+                      updateConfig({ variant_count: Number(mode) });
+                    } else {
+                      shouldFocusCustomRef.current = true;
+                      if (customVariantText === "" && props.config.variant_count !== 2 && props.config.variant_count !== 4) {
+                        setCustomVariantText(String(props.config.variant_count));
+                      }
+                    }
+                  },
+                }),
+                label,
+              );
+            }),
+          ),
+          variantMode === "other"
+            ? h(
+                "div",
+                { style: { marginTop: "6px" } },
+                h("label", { htmlFor: "mix-variant-count", className: "sr-only" }, "Nhập số mã đề (từ 1 đến 20)"),
+                h("input", {
+                  ref: customVariantInputRef,
+                  id: "mix-variant-count",
+                  type: "text",
+                  inputMode: "numeric",
+                  placeholder: "Nhập số từ 1 đến 20",
+                  value: customVariantText,
+                  "aria-invalid": variantError ? "true" : undefined,
+                  "aria-describedby": variantError ? "mix-variant-error" : undefined,
+                  onChange: (e: Event) => {
+                    const raw = (e.target as HTMLInputElement).value;
+                    setCustomVariantText(raw);
+                    const trimmed = raw.trim();
+                    const parsed = /^\d+$/.test(trimmed) ? Number(trimmed) : NaN;
+                    if (Number.isInteger(parsed) && parsed >= 1 && parsed <= 20) {
+                      setVariantError(null);
+                      updateConfig({ variant_count: parsed });
+                    }
+                  },
+                  onKeyDown: (e: KeyboardEvent) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      void handleMix();
+                    }
+                  },
+                }),
+                variantError
+                  ? h(
+                      "div",
+                      {
+                        id: "mix-variant-error",
+                        className: "banner banner-error",
+                        role: "alert",
+                        style: { marginTop: "8px", marginBottom: 0 },
+                      },
+                      h("span", null, variantError),
+                    )
+                  : null,
+              )
+            : null,
         ),
         h(
           "div",
           { className: "field" },
-          h("label", { htmlFor: "mix-seed" }, "Seed tất định"),
+          h("label", { htmlFor: "mix-seed" }, "Mã trộn"),
           h("input", {
             id: "mix-seed",
             type: "text",
@@ -359,6 +462,11 @@ export function MixView(props: MixViewProps) {
             placeholder: "Ví dụ: gk1-vatly-12",
             onChange: (e: Event) => updateConfig({ seed: (e.target as HTMLInputElement).value }),
           }),
+          h(
+            "p",
+            { style: { fontSize: "12.5px", color: "var(--text-muted)", margin: "4px 0 0" } },
+            "Cùng bộ câu hỏi và mã trộn sẽ luôn cho ra cùng thứ tự đề.",
+          ),
         ),
       ),
       h(
@@ -372,7 +480,7 @@ export function MixView(props: MixViewProps) {
             checked: props.config.shuffle_options,
             onChange: (e: Event) => updateConfig({ shuffle_options: (e.target as HTMLInputElement).checked }),
           }),
-          h("span", null, "Đảo thứ tự phương án (tự bỏ qua câu có keep_option_order = true)"),
+          h("span", null, "Đảo thứ tự phương án (giữ nguyên các câu đã khóa thứ tự)"),
         ),
         h(
           "label",
@@ -382,7 +490,7 @@ export function MixView(props: MixViewProps) {
             checked: props.config.balance_topics,
             onChange: (e: Event) => updateConfig({ balance_topics: (e.target as HTMLInputElement).checked }),
           }),
-          h("span", null, "Cân bằng chủ đề (xen kẽ vòng tròn các chủ đề đã chọn)"),
+          h("span", null, "Xen kẽ đều các chủ đề đã chọn"),
         ),
       ),
       h(
@@ -420,6 +528,12 @@ export function MixView(props: MixViewProps) {
           "Bỏ chọn tất cả",
         ),
       ),
+      mixError
+        ? h("div", { className: "banner banner-error", role: "alert", style: { marginTop: "12px", marginBottom: 0 } }, h("span", null, mixError))
+        : null,
+      notice && !mixError
+        ? h("div", { className: "banner banner-success", role: "status", "aria-live": "polite", style: { marginTop: "12px", marginBottom: 0 } }, h("span", null, notice))
+        : null,
     ),
 
     h(

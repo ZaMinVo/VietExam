@@ -75,6 +75,7 @@ import { LiveView } from "./live/LiveView";
 import { ReportView, type PaperImport } from "./report/ReportView";
 import { renderIcon, type IconName } from "./icons";
 import { vietExamTheme } from "./theme";
+import { toUserMessage } from "./userError";
 
 type TabId = "import" | "warnings" | "bank" | "duplicates" | "mix" | "live" | "scan" | "report";
 type SectionId = "bank" | "mix" | "online" | "paper";
@@ -89,7 +90,6 @@ const DEFAULT_MIX_CONFIG: MixConfig = {
 };
 
 const ACTIVE_BANK_STORAGE_KEY = "vietexam-active-bank-id";
-const BACKUP_REMINDER_KEY = "vietexam-backup-reminder-dismissed";
 
 export function TeacherApp() {
   const [activeTab, setActiveTab] = useState<TabId>("import");
@@ -106,13 +106,6 @@ export function TeacherApp() {
   });
   const [exams, setExams] = useState<StoredExam[]>([]);
   const [backupOpen, setBackupOpen] = useState(false);
-  const [showBackupReminder, setShowBackupReminder] = useState<boolean>(() => {
-    try {
-      return window.localStorage.getItem(BACKUP_REMINDER_KEY) !== "1";
-    } catch {
-      return true;
-    }
-  });
   const [questions, setQuestions] = useState<Question[]>([]);
   const [media, setMedia] = useState<Record<string, Uint8Array>>({});
   const [warnings, setWarnings] = useState<StoredWarning[]>([]);
@@ -257,11 +250,7 @@ export function TeacherApp() {
         await loadBankData(resolvedBankId);
       } catch (err) {
         if (!cancelled) {
-          setGlobalError(
-            err instanceof Error
-              ? `Không thể đọc dữ liệu trên trình duyệt: ${err.message}`
-              : "Không thể đọc dữ liệu trên trình duyệt.",
-          );
+          setGlobalError(toUserMessage(err, "tai-du-lieu"));
         }
       } finally {
         if (!cancelled) setLoading(false);
@@ -285,7 +274,7 @@ export function TeacherApp() {
       setLoading(true);
       setGlobalError(null);
       void loadBankData(bankId)
-        .catch((err) => setGlobalError(err instanceof Error ? err.message : "Không thể chuyển kho."))
+        .catch((err) => setGlobalError(toUserMessage(err, "chuyen-kho")))
         .finally(() => setLoading(false));
     },
     [loadBankData],
@@ -359,15 +348,6 @@ export function TeacherApp() {
     },
     [activeBankId],
   );
-
-  const dismissBackupReminder = useCallback(() => {
-    setShowBackupReminder(false);
-    try {
-      window.localStorage.setItem(BACKUP_REMINDER_KEY, "1");
-    } catch {
-      // Bỏ qua nếu localStorage bị chặn.
-    }
-  }, []);
 
   const getOmrEpoch = useCallback(() => omrEpochRef.current, []);
 
@@ -506,7 +486,11 @@ export function TeacherApp() {
             setOmrClassCounts(counts);
           }
         })
-        .catch(() => {});
+        .catch((err) => {
+          if (writeEpoch === omrEpochRef.current) {
+            setOmrClassError(toUserMessage(err, "luu-danh-sach"));
+          }
+        });
     },
     [],
   );
@@ -574,7 +558,9 @@ export function TeacherApp() {
   const handleOmrExamIdChange = useCallback(
     (examId: string) => {
       setOmrExamId(examId);
-      void saveOmrExamId(examId, activeBankIdRef.current).catch(() => {});
+      void saveOmrExamId(examId, activeBankIdRef.current).catch((err) => {
+        setOmrClassError(toUserMessage(err, "luu-de"));
+      });
     },
     [],
   );
@@ -582,9 +568,13 @@ export function TeacherApp() {
   const persistMixConfig = useCallback(
     (next: MixConfig) => {
       setMixConfig(next);
-      void saveMixConfig(next, activeBankId).catch((err) => {
-        setGlobalError(err instanceof Error ? `Không thể lưu cấu hình trộn: ${err.message}` : "Không thể lưu cấu hình trộn.");
-      });
+      void saveMixConfig(next, activeBankId)
+        .then(() => {
+          setGlobalError(null);
+        })
+        .catch((err) => {
+          setGlobalError(toUserMessage(err, "luu-cau-hinh"));
+        });
     },
     [activeBankId],
   );
@@ -669,7 +659,7 @@ export function TeacherApp() {
         await saveLastImportMeta(meta, activeBankId);
         setLastImport(meta);
       } catch (err) {
-        setGlobalError(err instanceof Error ? `Lỗi khi nhập tệp: ${err.message}` : "Lỗi khi nhập tệp.");
+        setGlobalError(toUserMessage(err, "nhap-tep"));
       } finally {
         setImporting(false);
       }
@@ -692,7 +682,7 @@ export function TeacherApp() {
         const bytes = await readImportBytes(file, isDocx);
         await applyImportResult(file.name, bytes, isDocx);
       } catch (err) {
-        setGlobalError(err instanceof Error ? `Lỗi khi đọc tệp: ${err.message}` : "Lỗi khi đọc tệp.");
+        setGlobalError(toUserMessage(err, "nhap-tep"));
         setImporting(false);
       }
     },
@@ -704,21 +694,31 @@ export function TeacherApp() {
       const target = questions.find((q) => q.id === id);
       if (!target) return;
       const updated: Question = { ...target, keep_option_order: !target.keep_option_order };
-      await saveQuestion(updated, activeBankId);
-      setQuestions((prev) => prev.map((q) => (q.id === id ? updated : q)));
+      setGlobalError(null);
+      try {
+        await saveQuestion(updated, activeBankId);
+        setQuestions((prev) => prev.map((q) => (q.id === id ? updated : q)));
+      } catch (err) {
+        setGlobalError(toUserMessage(err, "luu-cau-hoi"));
+      }
     },
     [activeBankId, questions],
   );
 
   const handleDeleteQuestion = useCallback(
     async (id: QuestionId) => {
-      await deleteQuestion(id, activeBankId);
-      setQuestions((prev) => prev.filter((q) => q.id !== id));
-      persistMixConfig({
-        ...mixConfig,
-        question_ids: mixConfig.question_ids.filter((item) => item !== id),
-        locked_tail: mixConfig.locked_tail.filter((item) => item !== id),
-      });
+      setGlobalError(null);
+      try {
+        await deleteQuestion(id, activeBankId);
+        setQuestions((prev) => prev.filter((q) => q.id !== id));
+        persistMixConfig({
+          ...mixConfig,
+          question_ids: mixConfig.question_ids.filter((item) => item !== id),
+          locked_tail: mixConfig.locked_tail.filter((item) => item !== id),
+        });
+      } catch (err) {
+        setGlobalError(toUserMessage(err, "xoa-cau"));
+      }
     },
     [activeBankId, mixConfig, persistMixConfig],
   );
@@ -733,14 +733,19 @@ export function TeacherApp() {
   );
 
   const handleClearBank = useCallback(async () => {
-    await clearBank(activeBankId);
-    setQuestions([]);
-    setWarnings([]);
-    setDuplicateDecisions({});
-    setMixResult(null);
-    setLastImport(null);
-    setPaperImport(null);
-    setMixConfig(DEFAULT_MIX_CONFIG);
+    setGlobalError(null);
+    try {
+      await clearBank(activeBankId);
+      setQuestions([]);
+      setWarnings([]);
+      setDuplicateDecisions({});
+      setMixResult(null);
+      setLastImport(null);
+      setPaperImport(null);
+      setMixConfig(DEFAULT_MIX_CONFIG);
+    } catch (err) {
+      setGlobalError(toUserMessage(err, "xoa-kho"));
+    }
   }, [activeBankId]);
 
   const hasErrorWarnings = useMemo(
@@ -1059,20 +1064,6 @@ export function TeacherApp() {
           h(
             "div",
             { className: "ve-header-status" },
-            !isMobile && warnings.length > 0
-              ? h(
-                  "button",
-                  {
-                    type: "button",
-                    className: "ve-status-inline is-warning",
-                    title: `Còn ${warnings.length} cảnh báo khi tải đề`,
-                    "aria-label": `Còn ${warnings.length} cảnh báo khi tải đề`,
-                    onClick: () => handleSelectTab("warnings"),
-                  },
-                  h("span", { className: "ve-status-dot", "aria-hidden": "true" }),
-                  `${warnings.length} cảnh báo`,
-                )
-              : null,
             h(
               "span",
               {
@@ -1122,36 +1113,6 @@ export function TeacherApp() {
         Layout.Content,
         { id: "main-content", className: "main-content ve-main-content" },
         !isStepsInHeader ? workflowStepsNav : null,
-        showBackupReminder
-          ? h(
-              "div",
-              {
-                role: "status",
-                "aria-label": "Gợi ý sao lưu dữ liệu",
-                "data-testid": "backup-reminder-banner",
-                className: "ve-backup-reminder",
-              },
-              h(
-                "span",
-                { className: "ve-backup-reminder-text" },
-                "Mẹo an toàn: Hãy sao lưu dữ liệu trước khi nâng cấp trình duyệt hoặc chuyển máy tính.",
-              ),
-              h(
-                "div",
-                { style: { display: "flex", alignItems: "center", gap: 8, flexShrink: 0 } },
-                h(
-                  Button,
-                  { size: "small", type: "primary", onClick: () => setBackupOpen(true) },
-                  "Sao lưu ngay",
-                ),
-                h(
-                  Button,
-                  { size: "small", type: "text", "aria-label": "Đóng gợi ý sao lưu", onClick: dismissBackupReminder },
-                  "×",
-                ),
-              ),
-            )
-          : null,
         h(BankSwitcherBar, {
           banks,
           activeBankId,
@@ -1178,6 +1139,28 @@ export function TeacherApp() {
                       )
                     : null,
               }),
+            )
+          : null,
+        globalError && activeTab !== "import"
+          ? h(
+              "div",
+              {
+                className: "banner banner-error",
+                role: "alert",
+                "data-testid": "global-error-banner",
+                style: { marginBottom: "14px" },
+              },
+              h("span", null, globalError),
+              h(
+                "button",
+                {
+                  type: "button",
+                  className: "btn btn-sm",
+                  "aria-label": "Đóng thông báo lỗi",
+                  onClick: () => setGlobalError(null),
+                },
+                "×",
+              ),
             )
           : null,
         activeTab === "import"

@@ -130,19 +130,18 @@ test.describe("Thanh 4 bước trên header", () => {
 
       const header = page.locator("header.ve-header");
       const brand = header.locator(".ve-brand");
-      const warnBtn = header.locator("button.ve-status-inline.is-warning");
       const onlineStatus = header.locator("span.ve-status-inline[role='status']");
       const stepsNav = page.getByTestId("workflow-steps");
       const stepButtons = stepsNav.locator("button.ve-step-btn");
 
       await expect(stepButtons).toHaveCount(4);
-      await expect(warnBtn).toBeVisible();
+      // Đợt 1 đã bỏ nút cảnh báo ở góc phải header; cảnh báo nằm trong "Cần xem lại (n)".
+      await expect(header.locator("button.ve-status-inline.is-warning")).toHaveCount(0);
       await expect(onlineStatus).toBeVisible();
 
       // Mọi thành phần trong header không giao nhau theo chiều ngang và nằm trong viewport
       const headerItems: { name: string; loc: Locator }[] = [
         { name: "logo", loc: brand },
-        { name: "cảnh báo", loc: warnBtn },
         { name: "trạng thái mạng", loc: onlineStatus },
       ];
       const inHeader = (await header.getByTestId("workflow-steps").count()) > 0;
@@ -206,10 +205,6 @@ test.describe("Thanh 4 bước trên header", () => {
         );
         expect(clippedTitles, `Tên bước bị cắt ở ${width}px`).toEqual([]);
       }
-
-      // Dòng cảnh báo rút gọn nhưng giữ toàn văn ở title/aria-label
-      const warnTitle = await warnBtn.getAttribute("title");
-      expect(warnTitle).toMatch(/Còn \d+ cảnh báo khi tải đề/);
 
       // Không tràn ngang
       const overflow = await page.evaluate(
