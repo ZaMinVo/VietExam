@@ -65,3 +65,42 @@ for (const width of [900, 1280]) {
     await expect(page.locator(".ve-main-content")).toBeVisible();
   });
 }
+
+test("768px: khi khối gập còn đóng vẫn thấy tên kho đang mở, đổi kho tên đổi theo và không tràn ngang", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 768, height: 800 });
+  await loadSample(page);
+
+  const summary = page.locator(".ve-sidebar-collapse-summary");
+  const bankBadge = summary.locator(".ve-sidebar-collapse-bank");
+  await expect(page.locator(".ve-bank-bar")).toBeHidden();
+  await expect(bankBadge).toBeVisible();
+  const initialText = (await bankBadge.textContent())?.trim() ?? "";
+  expect(initialText).toContain("Kho:");
+  expect(await overflowX(page)).toBeLessThanOrEqual(1);
+
+  // Mở khối gập, tạo kho có tên dài rồi gập lại để kiểm tra cập nhật tên và không tràn ngang.
+  await summary.click();
+  const bar = page.locator(".ve-bank-bar");
+  await bar.getByRole("button", { name: "+ Tạo kho" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Môn học").fill("Vật lý hạt nhân nâng cao chuyên sâu");
+  await dialog.getByLabel("Lớp / Khối").fill("12A1");
+  await dialog.getByLabel("Năm học").fill("2026–2027");
+  await dialog.getByRole("button", { name: "Tạo kho" }).click();
+  await expect(dialog).toBeHidden();
+
+  await summary.click();
+  await expect(bar).toBeHidden();
+  await expect(bankBadge).toBeVisible();
+  await expect(bankBadge).toContainText("Vật lý hạt nhân nâng cao chuyên sâu");
+  expect(await overflowX(page)).toBeLessThanOrEqual(1);
+});
+
+test("390px: tab đang chọn ở thanh dưới dùng màu xanh đậm var(--deep)", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await loadSample(page);
+  const activeColor = await page.locator(".ve-bottom-tab.is-active").evaluate((el) => getComputedStyle(el).color);
+  expect(activeColor).toBe("rgb(15, 76, 107)");
+});

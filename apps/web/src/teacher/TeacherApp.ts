@@ -1051,6 +1051,8 @@ export function TeacherApp() {
       : "Dùng được khi mất mạng"
     : "Đang mất mạng";
 
+  const activeBankName = banks.find((b) => b.id === activeBankId)?.name ?? banks[0]?.name ?? "";
+
   const bankSwitcherNode = h(BankSwitcherBar, {
     banks,
     activeBankId,
@@ -1138,6 +1140,7 @@ export function TeacherApp() {
           ? h(AppSidebar, {
               compact: isNarrowTablet,
               bankBar: bankSwitcherNode,
+              activeBankName,
               subNav: topNav,
             })
           : null,

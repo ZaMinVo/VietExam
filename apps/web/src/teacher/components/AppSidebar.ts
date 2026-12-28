@@ -5,6 +5,8 @@ export interface AppSidebarProps {
   compact: boolean;
   /** Thanh chọn/quản lý kho câu hỏi (.ve-bank-bar). */
   bankBar: ReactNode;
+  /** Tên kho đang mở, hiển thị ngay trên tiêu đề khối gập ở màn 768–991px. */
+  activeBankName?: string;
   /** Vùng điều hướng mục con ("Mục con của …"). Luôn hiển thị ở cả desktop và 768–991px. */
   subNav: ReactNode;
   /** Chỗ dành cho bộ lọc / chú giải riêng của từng màn ở các đợt sau. */
@@ -18,6 +20,7 @@ export interface AppSidebarProps {
  */
 export function AppSidebar(props: AppSidebarProps) {
   if (props.compact) {
+    const bankLabel = props.activeBankName?.trim();
     return h(
       "div",
       { className: "ve-sidebar ve-sidebar-compact" },
@@ -25,7 +28,21 @@ export function AppSidebar(props: AppSidebarProps) {
       h(
         "details",
         { className: "ve-sidebar-collapse" },
-        h("summary", { className: "ve-sidebar-collapse-summary" }, "Lọc và chú giải"),
+        h(
+          "summary",
+          { className: "ve-sidebar-collapse-summary" },
+          h("span", { className: "ve-sidebar-collapse-label" }, "Lọc và chú giải"),
+          bankLabel
+            ? h(
+                "span",
+                {
+                  className: "ve-sidebar-collapse-bank",
+                  title: bankLabel,
+                },
+                `Kho: ${bankLabel}`,
+              )
+            : null,
+        ),
         h(
           "div",
           { className: "ve-sidebar-collapse-body" },
