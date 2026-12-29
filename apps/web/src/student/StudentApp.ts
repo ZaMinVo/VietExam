@@ -624,7 +624,14 @@ export function StudentApp() {
           h(
             "div",
             { className: "brand" },
-            h("span", { className: "brand-mark", "aria-hidden": "true" }, "VE"),
+            h("img", {
+              src: "/icons/icon.svg",
+              alt: "",
+              width: 34,
+              height: 34,
+              className: "brand-mark",
+              "aria-hidden": "true",
+            }),
             h(
               "div",
               null,

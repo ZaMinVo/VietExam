@@ -162,7 +162,7 @@ function printablePage(pageTitle: string, svg: string): string {
       justify-content: space-between;
       gap: 12px;
       padding: 12px 16px;
-      background: #1d4e6f;
+      background: #0f4c6b;
       color: #fff;
     }
     .print-toolbar p {
@@ -175,7 +175,7 @@ function printablePage(pageTitle: string, svg: string): string {
       border: 0;
       border-radius: 6px;
       background: #fff;
-      color: #1d4e6f;
+      color: #0f4c6b;
       font-weight: 700;
       font-size: 14px;
       cursor: pointer;
