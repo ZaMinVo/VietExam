@@ -1,13 +1,32 @@
-import { createElement as h, useMemo, useState } from "react";
+import { createElement as h, useEffect, useMemo, useState } from "react";
 import { Popconfirm } from "antd";
 import type { Question, QuestionId, SearchHit } from "@vietexam/core/schema";
 import { buildIndex, search } from "../coreAdapter";
 import { renderIcon } from "../icons";
 import { formatLevelLabel } from "../bank/levels";
+import {
+  chapterKey,
+  levelKey,
+  UNASSIGNED,
+  type BankSummary,
+} from "../bank/bankSummary";
 
 export interface BankViewProps {
   loading: boolean;
+  bankId: string;
   questions: Question[];
+  summary: BankSummary;
+  topicFilter: string;
+  onTopicFilterChange: (next: string) => void;
+  chapterFilter: string;
+  onChapterFilterChange: (next: string) => void;
+  levelFilter: string;
+  onLevelFilterChange: (next: string) => void;
+  query: string;
+  onQueryChange: (next: string) => void;
+  pendingDuplicateCount: number;
+  duplicatesScanning: boolean;
+  onGoToDuplicates: () => void;
   onToggleKeepOrder: (id: QuestionId) => Promise<void>;
   onDeleteQuestion: (id: QuestionId) => Promise<void>;
   onClearBank: () => Promise<void>;
@@ -16,23 +35,34 @@ export interface BankViewProps {
 }
 
 export function BankView(props: BankViewProps) {
-  const [topicFilter, setTopicFilter] = useState("all");
-  const [chapterFilter, setChapterFilter] = useState("all");
-  const [levelFilter, setLevelFilter] = useState("all");
-  const [query, setQuery] = useState("");
+  const {
+    summary,
+    topicFilter,
+    chapterFilter,
+    levelFilter,
+    query,
+  } = props;
   const [confirmClear, setConfirmClear] = useState(false);
+  const [expandedIds, setExpandedIds] = useState<Set<QuestionId>>(() => new Set());
+
+  // Đổi kho thì thu gọn lại và tắt hộp xác nhận xóa.
+  useEffect(() => {
+    setExpandedIds(new Set());
+    setConfirmClear(false);
+  }, [props.bankId]);
+
+  const toggleExpand = (id: QuestionId) => {
+    setExpandedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
 
   const topics = useMemo(() => {
     const set = new Set<string>();
     for (const q of props.questions) set.add(q.topic);
-    return Array.from(set).sort((a, b) => a.localeCompare(b, "vi"));
-  }, [props.questions]);
-
-  const chapters = useMemo(() => {
-    const set = new Set<string>();
-    for (const q of props.questions) {
-      if (q.chapter) set.add(q.chapter);
-    }
     return Array.from(set).sort((a, b) => a.localeCompare(b, "vi"));
   }, [props.questions]);
 
@@ -60,16 +90,14 @@ export function BankView(props: BankViewProps) {
       }
     }
     const list = base.filter((q) => {
-      if (chapterFilter !== "all") {
-        if (chapterFilter === "__none__" ? Boolean(q.chapter) : q.chapter !== chapterFilter) return false;
-      }
-      if (levelFilter !== "all") {
-        if (levelFilter === "__none__" ? Boolean(q.level) : q.level !== levelFilter) return false;
-      }
+      if (chapterFilter !== "all" && chapterKey(q) !== chapterFilter) return false;
+      if (levelFilter !== "all" && levelKey(q) !== levelFilter) return false;
       return true;
     });
     return { visible: list, hitMap: map };
   }, [byId, chapterFilter, levelFilter, props.questions, query, searchIndex, topicFilter]);
+
+  const hasFilters = Boolean(query.trim()) || topicFilter !== "all" || chapterFilter !== "all" || levelFilter !== "all";
 
   return h(
     "section",
@@ -87,7 +115,7 @@ export function BankView(props: BankViewProps) {
           "Lưu ngay trên máy thầy cô, mở lại hoặc mất mạng vẫn còn đủ câu hỏi.",
         ),
       ),
-      props.questions.length > 0
+      !props.loading && props.questions.length > 0
         ? h(
             "div",
             { className: "btn-row" },
@@ -148,15 +176,77 @@ export function BankView(props: BankViewProps) {
           : h(
               "div",
               null,
+              summary.hasChapters
+                ? h(
+                    "div",
+                    {
+                      className: "ve-chapter-strip",
+                      role: "group",
+                      "aria-label": "Dải màu phân bố câu theo chương",
+                      "data-testid": "chapter-color-strip",
+                    },
+                    summary.chapters.map((ch) => {
+                      const isActive = chapterFilter === ch.key;
+                      const isDimmed = chapterFilter !== "all" && !isActive;
+                      return h(
+                        "button",
+                        {
+                          key: ch.key,
+                          type: "button",
+                          className: `ve-chapter-seg${isActive ? " is-active" : ""}${isDimmed ? " is-dimmed" : ""}`,
+                          style: {
+                            flexGrow: ch.count,
+                            backgroundColor: ch.color,
+                          },
+                          "aria-pressed": isActive,
+                          "aria-label": `${ch.label}: ${ch.count} câu`,
+                          title: `${ch.label}: ${ch.count} câu`,
+                          "data-chapter-key": ch.key,
+                          onClick: () => props.onChapterFilterChange(isActive ? "all" : ch.key),
+                        },
+                        h("span", { className: "ve-chapter-seg-label" }, `${ch.label} (${ch.count})`),
+                      );
+                    }),
+                  )
+                : null,
+
+              props.pendingDuplicateCount > 0
+                ? h(
+                    "div",
+                    {
+                      className: "ve-dup-banner",
+                      role: "status",
+                      "data-testid": "bank-dup-banner",
+                    },
+                    h(
+                      "span",
+                      { className: "ve-dup-banner-text" },
+                      `Phát hiện ${props.pendingDuplicateCount} cặp câu gần trùng chưa duyệt.`,
+                    ),
+                    h(
+                      "button",
+                      {
+                        type: "button",
+                        className: "btn btn-sm",
+                        onClick: props.onGoToDuplicates,
+                      },
+                      "Xem câu bị trùng",
+                    ),
+                  )
+                : null,
+
               h(
                 "div",
                 { className: "ve-bank-toolbar" },
                 h(
                   "div",
                   { className: "ve-bank-count" },
-                  h("strong", null, `${props.questions.length} câu`),
-                  visible.length !== props.questions.length
+                  h("strong", null, `${summary.total} câu`),
+                  visible.length !== summary.total
                     ? h("span", { className: "ve-muted-inline" }, ` (đang hiện ${visible.length} câu)`)
+                    : null,
+                  props.duplicatesScanning
+                    ? h("span", { className: "ve-muted-inline", role: "status" }, " · Đang dò câu gần trùng…")
                     : null,
                 ),
                 h(
@@ -173,7 +263,7 @@ export function BankView(props: BankViewProps) {
                       className: "ve-search-input",
                       value: query,
                       placeholder: "Tìm câu hỏi…",
-                      onChange: (e: Event) => setQuery((e.target as HTMLInputElement).value),
+                      onChange: (e: Event) => props.onQueryChange((e.target as HTMLInputElement).value),
                     }),
                   ),
                   h("span", { className: "ve-toolbar-sep", "aria-hidden": "true" }),
@@ -184,9 +274,9 @@ export function BankView(props: BankViewProps) {
                       "aria-label": "Lọc theo chủ đề",
                       className: "ve-select-inline",
                       value: topicFilter,
-                      onChange: (e: Event) => setTopicFilter((e.target as HTMLSelectElement).value),
+                      onChange: (e: Event) => props.onTopicFilterChange((e.target as HTMLSelectElement).value),
                     },
-                    h("option", { value: "all" }, `Tất cả chủ đề (${props.questions.length})`),
+                    h("option", { value: "all" }, `Tất cả chủ đề (${summary.total})`),
                     topics.map((topic) => h("option", { key: topic, value: topic }, topic)),
                   ),
                   h(
@@ -196,11 +286,12 @@ export function BankView(props: BankViewProps) {
                       "aria-label": "Lọc theo chương",
                       className: "ve-select-inline",
                       value: chapterFilter,
-                      onChange: (e: Event) => setChapterFilter((e.target as HTMLSelectElement).value),
+                      onChange: (e: Event) => props.onChapterFilterChange((e.target as HTMLSelectElement).value),
                     },
                     h("option", { value: "all" }, "Mọi chương"),
-                    chapters.map((ch) => h("option", { key: ch, value: ch }, ch)),
-                    h("option", { value: "__none__" }, "Chưa gán chương"),
+                    summary.chapters.map((ch) =>
+                      h("option", { key: ch.key, value: ch.key }, `${ch.label} (${ch.count})`),
+                    ),
                   ),
                   h(
                     "select",
@@ -209,25 +300,24 @@ export function BankView(props: BankViewProps) {
                       "aria-label": "Lọc theo mức độ",
                       className: "ve-select-inline",
                       value: levelFilter,
-                      onChange: (e: Event) => setLevelFilter((e.target as HTMLSelectElement).value),
+                      onChange: (e: Event) => props.onLevelFilterChange((e.target as HTMLSelectElement).value),
                     },
                     h("option", { value: "all" }, "Mọi mức độ"),
-                    h("option", { value: "nhan_biet" }, "Nhận biết"),
-                    h("option", { value: "thong_hieu" }, "Thông hiểu"),
-                    h("option", { value: "van_dung" }, "Vận dụng"),
-                    h("option", { value: "__none__" }, "Chưa gán mức độ"),
+                    summary.levels.map((lv) =>
+                      h("option", { key: lv.key, value: lv.key }, `${lv.label} (${lv.count})`),
+                    ),
                   ),
-                  query.trim() || topicFilter !== "all" || chapterFilter !== "all" || levelFilter !== "all"
+                  hasFilters
                     ? h(
                         "button",
                         {
                           type: "button",
                           className: "ve-link-btn",
                           onClick: () => {
-                            setQuery("");
-                            setTopicFilter("all");
-                            setChapterFilter("all");
-                            setLevelFilter("all");
+                            props.onQueryChange("");
+                            props.onTopicFilterChange("all");
+                            props.onChapterFilterChange("all");
+                            props.onLevelFilterChange("all");
                           },
                         },
                         "Xóa lọc",
@@ -245,104 +335,162 @@ export function BankView(props: BankViewProps) {
                       { className: "empty-state-desc" },
                       query.trim()
                         ? `Không có câu khớp với “${query.trim()}”. Thầy cô thử kiểm tra lại dấu tiếng Việt hoặc chọn Tất cả.`
-                        : "Không có câu hỏi trong chủ đề đã chọn.",
+                        : "Không có câu hỏi theo bộ lọc đã chọn.",
                     ),
                   )
                 : h(
                     "div",
-                    { className: "ve-surface-sheet ve-q-list" },
+                    { className: "ve-surface-sheet ve-q-list", "data-testid": "bank-question-list" },
                     visible.map((q, idx) => {
                       const hit = hitMap.get(q.id);
                       const needsAttention = q.low_confidence_hash;
+                      const isExpanded = expandedIds.has(q.id);
+                      const cKey = chapterKey(q);
+                      const lKey = levelKey(q);
+                      const chapterColor = summary.colors.get(cKey);
+                      const chapterLabel = cKey === UNASSIGNED ? null : cKey;
+                      const levelLabel = lKey === UNASSIGNED ? null : formatLevelLabel(q.level);
+                      const stemText = q.stem.map((b) => b.text).join(" ");
+                      const panelId = `bank-q-panel-${idx}`;
+
                       return h(
                         "article",
                         {
                           key: q.id,
-                          className: `ve-q-row${needsAttention ? " is-warn" : ""}`,
+                          className: `ve-q-row${needsAttention ? " is-warn" : ""}${isExpanded ? " is-expanded" : ""}`,
+                          "data-question-id": q.id,
                         },
                         h(
-                          "div",
-                          { className: "ve-q-left" },
-                          h("div", { className: "ve-q-num" }, `Câu ${idx + 1}`),
-                          h("div", { className: "ve-q-topic" }, q.topic),
-                          q.chapter ? h("div", { className: "ve-q-topic", style: { fontSize: 11.5, opacity: 0.85 } }, q.chapter) : null,
-                          q.level ? h("div", { className: "ve-q-topic", style: { fontSize: 11.5, fontWeight: 600 } }, formatLevelLabel(q.level)) : null,
-                        ),
-                        h(
-                          "div",
-                          { className: "ve-q-mid" },
-                          h("p", { className: "ve-q-stem" }, q.stem.map((b) => b.text).join(" ")),
+                          "button",
+                          {
+                            type: "button",
+                            className: "ve-q-toggle",
+                            "aria-expanded": isExpanded,
+                            "aria-controls": panelId,
+                            onClick: () => toggleExpand(q.id),
+                          },
                           h(
-                            "ul",
-                            { className: "ve-q-options" },
-                            q.options.map((opt) => {
-                              const isCorrect = q.correct.includes(opt.id);
-                              return h(
-                                "li",
-                                {
-                                  key: opt.id,
-                                  className: `ve-q-opt${isCorrect ? " is-correct" : ""}`,
-                                },
-                                `${opt.id}. ${opt.content.map((b) => b.text).join(" ")}`,
-                              );
-                            }),
-                          ),
-                          (hit && query.trim()) || q.has_ole_equation
-                            ? h(
-                                "div",
-                                { className: "ve-q-flags" },
-                                q.has_ole_equation
-                                  ? h("span", { className: "ve-q-flag-ok" }, "có công thức")
-                                  : null,
-                                hit && query.trim()
-                                  ? h("span", { className: "ve-q-flag-ok mono" }, `Khớp ${hit.score.toFixed(2)}`)
-                                  : null,
-                              )
-                            : null,
-                        ),
-                        h(
-                          "div",
-                          { className: "ve-q-right" },
-                          needsAttention
-                            ? h("span", { className: "ve-q-status is-warn" }, "Cần xem lại")
-                            : q.keep_option_order
-                              ? h("span", { className: "ve-q-status" }, "Giữ thứ tự")
-                              : h("span", { className: "ve-q-status" }, q.has_media ? "Có hình" : "Sẵn sàng"),
-                          h(
-                            "div",
-                            { className: "ve-q-actions" },
+                            "span",
+                            { className: "ve-q-toggle-main" },
                             h(
-                              "button",
-                              {
-                                type: "button",
-                                className: "ve-link-btn",
-                                onClick: () => void props.onToggleKeepOrder(q.id),
-                              },
-                              renderIcon("edit", { size: 13 }),
-                              q.keep_option_order ? "Cho đảo" : "Khóa thứ tự",
+                              "span",
+                              { className: "ve-q-num-wrap" },
+                              summary.hasChapters && chapterColor
+                                ? h("span", {
+                                    className: "ve-q-chapter-dot",
+                                    style: { backgroundColor: chapterColor },
+                                    "aria-hidden": "true",
+                                  })
+                                : null,
+                              h("span", { className: "ve-q-num" }, `Câu ${idx + 1}`),
                             ),
+                            h("span", { className: "ve-q-stem-preview" }, stemText),
+                          ),
+                          h(
+                            "span",
+                            { className: "ve-q-toggle-meta" },
+                            chapterLabel
+                              ? h("span", { className: "ve-q-chip" }, chapterLabel)
+                              : null,
+                            levelLabel
+                              ? h("span", { className: "ve-q-chip is-level" }, levelLabel)
+                              : null,
+                            needsAttention
+                              ? h("span", { className: "ve-q-status is-warn" }, "Cần xem lại")
+                              : q.keep_option_order
+                                ? h("span", { className: "ve-q-status" }, "Giữ thứ tự")
+                                : null,
                             h(
-                              Popconfirm,
+                              "span",
+                              { className: "ve-q-chevron", "aria-hidden": "true" },
+                              isExpanded ? "▾" : "▸",
+                            ),
+                          ),
+                        ),
+                        isExpanded
+                          ? h(
+                              "div",
                               {
-                                title: "Xóa câu hỏi này?",
-                                description: "Câu hỏi sẽ bị xóa khỏi kho. Bấm Hủy nếu thầy cô chưa muốn xóa.",
-                                okText: "Xóa câu",
-                                cancelText: "Hủy",
-                                okButtonProps: { danger: true },
-                                onConfirm: () => void props.onDeleteQuestion(q.id),
+                                id: panelId,
+                                className: "ve-q-detail",
                               },
+                              h("p", { className: "ve-q-stem" }, stemText),
                               h(
-                                "button",
-                                {
-                                  type: "button",
-                                  className: "ve-link-btn is-danger",
-                                  "aria-label": `Xóa câu ${q.id}`,
-                                },
-                                "Xóa",
+                                "ul",
+                                { className: "ve-q-options" },
+                                q.options.map((opt) => {
+                                  const isCorrect = q.correct.includes(opt.id);
+                                  return h(
+                                    "li",
+                                    {
+                                      key: opt.id,
+                                      className: `ve-q-opt${isCorrect ? " is-correct" : ""}`,
+                                    },
+                                    h(
+                                      "span",
+                                      null,
+                                      `${opt.id}. ${opt.content.map((b) => b.text).join(" ")}`,
+                                    ),
+                                    isCorrect
+                                      ? h("span", { className: "ve-q-correct-tag" }, " (đáp án đúng)")
+                                      : null,
+                                  );
+                                }),
                               ),
-                            ),
-                          ),
-                        ),
+                              h(
+                                "div",
+                                { className: "ve-q-detail-foot" },
+                                h(
+                                  "div",
+                                  { className: "ve-q-flags" },
+                                  h("span", { className: "ve-q-topic" }, q.topic),
+                                  q.has_media
+                                    ? h("span", { className: "ve-q-flag-ok" }, "Có hình")
+                                    : null,
+                                  q.has_ole_equation
+                                    ? h("span", { className: "ve-q-flag-ok" }, "có công thức")
+                                    : null,
+                                  hit && query.trim()
+                                    ? h("span", { className: "ve-q-flag-ok mono" }, `Khớp ${hit.score.toFixed(2)}`)
+                                    : null,
+                                ),
+                                h(
+                                  "div",
+                                  { className: "ve-q-actions" },
+                                  h(
+                                    "button",
+                                    {
+                                      type: "button",
+                                      className: "ve-link-btn",
+                                      onClick: () => void props.onToggleKeepOrder(q.id),
+                                    },
+                                    renderIcon("edit", { size: 13 }),
+                                    q.keep_option_order ? "Cho đảo" : "Khóa thứ tự",
+                                  ),
+                                  h(
+                                    Popconfirm,
+                                    {
+                                      title: "Xóa câu hỏi này?",
+                                      description: "Câu hỏi sẽ bị xóa khỏi kho. Bấm Hủy nếu thầy cô chưa muốn xóa.",
+                                      okText: "Xóa câu",
+                                      cancelText: "Hủy",
+                                      okButtonProps: { danger: true },
+                                      onConfirm: () => void props.onDeleteQuestion(q.id),
+                                    },
+                                    h(
+                                      "button",
+                                      {
+                                        type: "button",
+                                        className: "ve-link-btn is-danger",
+                                        "aria-label": `Xóa câu ${q.id}`,
+                                      },
+                                      "Xóa",
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            )
+                          : null,
                       );
                     }),
                   ),

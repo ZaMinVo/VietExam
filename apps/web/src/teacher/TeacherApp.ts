@@ -6,6 +6,7 @@ import type { DuplicatePair, MixConfig, Question, QuestionId } from "@vietexam/c
 import {
   SAMPLE_CSV_NAME,
   SAMPLE_CSV_TEXT,
+  findDuplicates,
   importCsv,
   importDocxInWorker,
   readImportBytes,
@@ -57,6 +58,7 @@ import {
 import { mergeImported } from "./mergeImport";
 import { findOldTeacherSessions, TEACHER_RETENTION_DAYS } from "./retention";
 import { BankSwitcherBar } from "./bank/BankSwitcherBar";
+import { countPendingPairs, summarizeBank, UNASSIGNED } from "./bank/bankSummary";
 const BackupModal = lazy(() =>
   import("./bank/BackupModal").then((mod) => ({ default: mod.BackupModal })),
 );
@@ -111,6 +113,20 @@ export function TeacherApp() {
   const [media, setMedia] = useState<Record<string, Uint8Array>>({});
   const [warnings, setWarnings] = useState<StoredWarning[]>([]);
   const [duplicateDecisions, setDuplicateDecisions] = useState<DuplicateDecisionsMap>({});
+  const [bankTopicFilter, setBankTopicFilter] = useState("all");
+  const [bankChapterFilter, setBankChapterFilter] = useState("all");
+  const [bankLevelFilter, setBankLevelFilter] = useState("all");
+  const [bankQuery, setBankQuery] = useState("");
+  const [dupThreshold, setDupThreshold] = useState(3);
+  const [dupState, setDupState] = useState<{
+    bankId: string;
+    pairs: DuplicatePair[];
+    scanning: boolean;
+    scanned: boolean;
+    error: string | null;
+  }>({ bankId: "", pairs: [], scanning: false, scanned: false, error: null });
+  const dupTimerRef = useRef<number | null>(null);
+  const dupScannedSigRef = useRef<string>("");
   const [importMode, setImportMode] = useState<"merge" | "replace">("merge");
   const [mixResult, setMixResult] = useState<MixResult | null>(null);
   const [lastImport, setLastImport] = useState<LastImportMeta | null>(null);
@@ -275,8 +291,21 @@ export function TeacherApp() {
 
   const handleSelectBank = useCallback(
     (bankId: string) => {
+      if (dupTimerRef.current !== null) {
+        window.clearTimeout(dupTimerRef.current);
+        dupTimerRef.current = null;
+      }
+      dupScannedSigRef.current = "";
       activeBankIdRef.current = bankId;
       setActiveBankId(bankId);
+      setQuestions([]);
+      setWarnings([]);
+      setDuplicateDecisions({});
+      setBankTopicFilter("all");
+      setBankChapterFilter("all");
+      setBankLevelFilter("all");
+      setBankQuery("");
+      setDupState({ bankId, pairs: [], scanning: false, scanned: false, error: null });
       try {
         window.localStorage.setItem(ACTIVE_BANK_STORAGE_KEY, bankId);
       } catch {
@@ -285,8 +314,16 @@ export function TeacherApp() {
       setLoading(true);
       setGlobalError(null);
       void loadBankData(bankId)
-        .catch((err) => setGlobalError(toUserMessage(err, "chuyen-kho")))
-        .finally(() => setLoading(false));
+        .catch((err) => {
+          if (activeBankIdRef.current === bankId) {
+            setGlobalError(toUserMessage(err, "chuyen-kho"));
+          }
+        })
+        .finally(() => {
+          if (activeBankIdRef.current === bankId) {
+            setLoading(false);
+          }
+        });
     },
     [loadBankData],
   );
@@ -745,13 +782,104 @@ export function TeacherApp() {
     [activeBankId, duplicateDecisions],
   );
 
+  const runDuplicateScan = useCallback(
+    (threshold: number) => {
+      if (dupTimerRef.current !== null) {
+        window.clearTimeout(dupTimerRef.current);
+        dupTimerRef.current = null;
+      }
+      const scanBankId = activeBankIdRef.current;
+      const scanQuestions = questions;
+      if (scanQuestions.length < 2) {
+        setDupState({ bankId: scanBankId, pairs: [], scanning: false, scanned: true, error: null });
+        return;
+      }
+      setDupState((prev) => ({
+        bankId: scanBankId,
+        pairs: prev.bankId === scanBankId ? prev.pairs : [],
+        scanning: true,
+        scanned: prev.bankId === scanBankId ? prev.scanned : false,
+        error: null,
+      }));
+      // Nhường một nhịp cho trình duyệt vẽ danh sách câu trước khi dò O(n²).
+      dupTimerRef.current = window.setTimeout(() => {
+        dupTimerRef.current = null;
+        if (activeBankIdRef.current !== scanBankId) return;
+        try {
+          const found = findDuplicates(scanQuestions, { maxHamming: threshold });
+          if (activeBankIdRef.current !== scanBankId) return;
+          setDupState({ bankId: scanBankId, pairs: found, scanning: false, scanned: true, error: null });
+        } catch (err) {
+          if (activeBankIdRef.current !== scanBankId) return;
+          setDupState({
+            bankId: scanBankId,
+            pairs: [],
+            scanning: false,
+            scanned: false,
+            error: err instanceof Error ? err.message : "Không thể quét câu gần trùng.",
+          });
+        }
+      }, 0);
+    },
+    [questions],
+  );
+
+  const questionsSig = useMemo(
+    () => `${activeBankId}:${questions.map((q) => q.id).join(",")}`,
+    [activeBankId, questions],
+  );
+  const lastScannedIdsRef = useRef<Set<string>>(new Set());
+
+  // Tự dò câu gần trùng một lần sau khi danh sách Kho đề / Câu bị trùng đã hiện.
+  // Khi xóa câu hỏi (tập id mới là tập con của lần dò trước), tái dùng kết quả cũ qua countPendingPairs.
+  useEffect(() => {
+    if (loading) return;
+    if (activeTab !== "bank" && activeTab !== "duplicates") return;
+    const currentIds = new Set(questions.map((q) => q.id));
+    const isSubsetOfLast =
+      dupScannedSigRef.current.startsWith(`${activeBankId}:`) &&
+      questions.every((q) => lastScannedIdsRef.current.has(q.id));
+    if (isSubsetOfLast && (dupState.bankId === activeBankId && (dupState.scanned || dupState.scanning))) {
+      return;
+    }
+    dupScannedSigRef.current = questionsSig;
+    lastScannedIdsRef.current = currentIds;
+    runDuplicateScan(dupThreshold);
+  }, [activeBankId, activeTab, dupState.bankId, dupState.scanned, dupState.scanning, dupThreshold, loading, questions, questionsSig, runDuplicateScan]);
+
+  useEffect(() => {
+    return () => {
+      if (dupTimerRef.current !== null) {
+        window.clearTimeout(dupTimerRef.current);
+        dupTimerRef.current = null;
+      }
+    };
+  }, []);
+
+  const bankSummary = useMemo(() => summarizeBank(questions), [questions]);
+  const activeDupPairs = dupState.bankId === activeBankId ? dupState.pairs : [];
+  const activeDupScanned = dupState.bankId === activeBankId && dupState.scanned;
+  const activeDupScanning = dupState.bankId === activeBankId && dupState.scanning;
+  const activeDupError = dupState.bankId === activeBankId ? dupState.error : null;
+  const pendingDuplicateCount = useMemo(
+    () => (activeDupScanned ? countPendingPairs(activeDupPairs, duplicateDecisions, questions) : 0),
+    [activeDupPairs, activeDupScanned, duplicateDecisions, questions],
+  );
+
   const handleClearBank = useCallback(async () => {
     setGlobalError(null);
     try {
       await clearBank(activeBankId);
+      dupScannedSigRef.current = "";
+      lastScannedIdsRef.current = new Set();
       setQuestions([]);
       setWarnings([]);
       setDuplicateDecisions({});
+      setBankTopicFilter("all");
+      setBankChapterFilter("all");
+      setBankLevelFilter("all");
+      setBankQuery("");
+      setDupState({ bankId: activeBankId, pairs: [], scanning: false, scanned: false, error: null });
       setMixResult(null);
       setLastImport(null);
       setPaperImport(null);
@@ -1063,6 +1191,94 @@ export function TeacherApp() {
     onOpenBackup: () => setBackupOpen(true),
   });
 
+  const bankSidebarFilters =
+    activeTab === "bank" && !loading && questions.length > 0
+      ? h(
+          "div",
+          { className: "ve-side-filters", "data-testid": "bank-sidebar-filters" },
+          bankSummary.hasChapters
+            ? h(
+                "div",
+                { className: "ve-side-group", role: "group", "aria-label": "Chương trong kho" },
+                h("div", { className: "ve-side-heading" }, "Chương"),
+                h(
+                  "button",
+                  {
+                    type: "button",
+                    className: `ve-side-item${bankChapterFilter === "all" ? " is-active" : ""}`,
+                    "aria-pressed": bankChapterFilter === "all",
+                    onClick: () => setBankChapterFilter("all"),
+                  },
+                  h("span", { className: "ve-side-item-label" }, "Tất cả chương"),
+                  h("span", { className: "ve-side-item-count" }, String(bankSummary.total)),
+                ),
+                bankSummary.chapters.map((ch) => {
+                  const isActive = bankChapterFilter === ch.key;
+                  return h(
+                    "button",
+                    {
+                      key: ch.key,
+                      type: "button",
+                      className: `ve-side-item${isActive ? " is-active" : ""}`,
+                      "aria-pressed": isActive,
+                      "data-sidebar-chapter": ch.key,
+                      onClick: () => setBankChapterFilter(isActive ? "all" : ch.key),
+                    },
+                    h(
+                      "span",
+                      { className: "ve-side-item-label" },
+                      h("span", {
+                        className: "ve-side-dot",
+                        style: { backgroundColor: ch.color },
+                        "aria-hidden": "true",
+                      }),
+                      h("span", { className: "ve-side-item-text" }, ch.label),
+                    ),
+                    h("span", { className: "ve-side-item-count" }, String(ch.count)),
+                  );
+                }),
+              )
+            : h(
+                "div",
+                { className: "ve-side-group" },
+                h("div", { className: "ve-side-heading" }, "Chương"),
+                h("p", { className: "ve-side-empty" }, "Kho này chưa có câu nào được gán chương."),
+              ),
+          h(
+            "div",
+            { className: "ve-side-group", role: "group", "aria-label": "Mức độ trong kho" },
+            h("div", { className: "ve-side-heading" }, "Mức độ"),
+            h(
+              "button",
+              {
+                type: "button",
+                className: `ve-side-item${bankLevelFilter === "all" ? " is-active" : ""}`,
+                "aria-pressed": bankLevelFilter === "all",
+                onClick: () => setBankLevelFilter("all"),
+              },
+              h("span", { className: "ve-side-item-label" }, "Tất cả mức độ"),
+              h("span", { className: "ve-side-item-count" }, String(bankSummary.total)),
+            ),
+            bankSummary.levels.map((lv) => {
+              const isActive = bankLevelFilter === lv.key;
+              return h(
+                "button",
+                {
+                  key: lv.key,
+                  type: "button",
+                  className: `ve-side-item${isActive ? " is-active" : ""}${lv.key === UNASSIGNED ? " is-unassigned" : ""}`,
+                  "aria-pressed": isActive,
+                  "data-sidebar-level": lv.key,
+                  onClick: () => setBankLevelFilter(isActive ? "all" : lv.key),
+                },
+                h("span", { className: "ve-side-item-label" }, lv.label),
+                h("span", { className: "ve-side-item-count" }, String(lv.count)),
+              );
+            }),
+          ),
+        )
+      : null;
+
   return h(
     ConfigProvider,
     { locale: viVN, theme: vietExamTheme },
@@ -1137,12 +1353,16 @@ export function TeacherApp() {
           className: `ve-shell${isMobile ? " is-mobile" : isNarrowTablet ? " is-compact" : " is-desktop"}`,
         },
         !isMobile
-          ? h(AppSidebar, {
-              compact: isNarrowTablet,
-              bankBar: bankSwitcherNode,
-              activeBankName,
-              subNav: topNav,
-            })
+          ? h(
+              AppSidebar,
+              {
+                compact: isNarrowTablet,
+                bankBar: bankSwitcherNode,
+                activeBankName,
+                subNav: topNav,
+              },
+              bankSidebarFilters,
+            )
           : null,
         h(
           Layout.Content,
@@ -1215,7 +1435,20 @@ export function TeacherApp() {
         activeTab === "bank"
           ? h(BankView, {
               loading,
+              bankId: activeBankId,
               questions,
+              summary: bankSummary,
+              topicFilter: bankTopicFilter,
+              onTopicFilterChange: setBankTopicFilter,
+              chapterFilter: bankChapterFilter,
+              onChapterFilterChange: setBankChapterFilter,
+              levelFilter: bankLevelFilter,
+              onLevelFilterChange: setBankLevelFilter,
+              query: bankQuery,
+              onQueryChange: setBankQuery,
+              pendingDuplicateCount,
+              duplicatesScanning: activeDupScanning,
+              onGoToDuplicates: () => handleSelectTab("duplicates"),
               onToggleKeepOrder: handleToggleKeepOrder,
               onDeleteQuestion: handleDeleteQuestion,
               onClearBank: handleClearBank,
@@ -1227,6 +1460,17 @@ export function TeacherApp() {
           ? h(DuplicatesView, {
               questions,
               decisions: duplicateDecisions,
+              pairs: activeDupPairs,
+              scanning: activeDupScanning,
+              scanned: activeDupScanned,
+              scanError: activeDupError,
+              maxHamming: dupThreshold,
+              onThresholdChange: setDupThreshold,
+              onRescan: (threshold: number) => {
+                dupScannedSigRef.current = questionsSig;
+                lastScannedIdsRef.current = new Set(questions.map((q) => q.id));
+                runDuplicateScan(threshold);
+              },
               onDecisionChange: handleDecisionChange,
               onDeleteQuestion: handleDeleteQuestion,
               onGoToImport: () => handleSelectTab("import"),

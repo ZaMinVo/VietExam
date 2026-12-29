@@ -1,22 +1,25 @@
-import { createElement as h, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createElement as h, useMemo } from "react";
 import type { DuplicatePair, Question, QuestionId } from "@vietexam/core/schema";
-import { findDuplicates } from "../coreAdapter";
+import { pairKey } from "../bank/bankSummary";
 import { formatLocator, similarityLabel } from "../labels";
 import type { DuplicateDecisionsMap } from "../storage";
 
 export interface DuplicatesViewProps {
   questions: Question[];
   decisions: DuplicateDecisionsMap;
+  pairs: DuplicatePair[];
+  scanning: boolean;
+  scanned: boolean;
+  scanError: string | null;
+  maxHamming: number;
+  onThresholdChange: (next: number) => void;
+  onRescan: (threshold: number) => void;
   onDecisionChange: (key: string, decision: DuplicatePair["decision"]) => Promise<void>;
   onDeleteQuestion: (id: QuestionId) => Promise<void>;
   onGoToImport: () => void;
 }
 
 type PairDecision = DuplicatePair["decision"];
-
-function pairKey(pair: Pick<DuplicatePair, "a" | "b">): string {
-  return `${pair.a}::${pair.b}`;
-}
 
 function decisionLabel(decision: PairDecision): string {
   switch (decision) {
@@ -32,12 +35,7 @@ function decisionLabel(decision: PairDecision): string {
 }
 
 export function DuplicatesView(props: DuplicatesViewProps) {
-  const [maxHamming, setMaxHamming] = useState(3);
-  const [scanning, setScanning] = useState(false);
-  const [scanError, setScanError] = useState<string | null>(null);
-  const [pairs, setPairs] = useState<DuplicatePair[]>([]);
-  const [hasScanned, setHasScanned] = useState(false);
-  const timerRef = useRef<number | null>(null);
+  const { pairs, scanning, scanned: hasScanned, scanError, maxHamming } = props;
 
   const byId = useMemo(() => {
     const map = new Map<QuestionId, Question>();
@@ -45,49 +43,10 @@ export function DuplicatesView(props: DuplicatesViewProps) {
     return map;
   }, [props.questions]);
 
-  const runScan = useCallback(
-    (threshold: number) => {
-      if (timerRef.current !== null) {
-        window.clearTimeout(timerRef.current);
-        timerRef.current = null;
-      }
-      if (props.questions.length < 2) {
-        setPairs([]);
-        setHasScanned(true);
-        setScanning(false);
-        setScanError(null);
-        return;
-      }
-      setScanning(true);
-      setScanError(null);
-      // Nhường một nhịp cho trình duyệt vẽ trạng thái "Đang quét…" vì findDuplicates là O(n²).
-      timerRef.current = window.setTimeout(() => {
-        timerRef.current = null;
-        try {
-          const found = findDuplicates(props.questions, { maxHamming: threshold });
-          setPairs(found);
-          setHasScanned(true);
-        } catch (err) {
-          setScanError(err instanceof Error ? err.message : "Không thể quét câu gần trùng.");
-        } finally {
-          setScanning(false);
-        }
-      }, 0);
-    },
-    [props.questions],
+  const visiblePairs = useMemo(
+    () => pairs.filter((pair) => byId.has(pair.a) && byId.has(pair.b)),
+    [byId, pairs],
   );
-
-  // Tự quét một lần sau khi mở màn (nếu có câu hỏi trong kho).
-  useEffect(() => {
-    runScan(maxHamming);
-    return () => {
-      if (timerRef.current !== null) {
-        window.clearTimeout(timerRef.current);
-        timerRef.current = null;
-      }
-    };
-    // Chỉ chạy lại khi số câu hỏi thay đổi; khi người dùng đổi ngưỡng sẽ bấm "Quét lại".
-  }, [props.questions.length]);
 
   const handleDecision = async (pair: DuplicatePair, decision: PairDecision) => {
     const key = pairKey(pair);
@@ -203,7 +162,7 @@ export function DuplicatesView(props: DuplicatesViewProps) {
                   onChange: (e: Event) => {
                     const raw = Number((e.target as HTMLInputElement).value);
                     const next = Number.isFinite(raw) ? Math.max(0, Math.min(16, Math.floor(raw))) : 3;
-                    setMaxHamming(next);
+                    props.onThresholdChange(next);
                   },
                 }),
                 h(
@@ -212,7 +171,7 @@ export function DuplicatesView(props: DuplicatesViewProps) {
                     type: "button",
                     className: "btn btn-primary",
                     disabled: scanning,
-                    onClick: () => runScan(maxHamming),
+                    onClick: () => props.onRescan(maxHamming),
                   },
                   scanning ? "Đang quét…" : "Quét lại",
                 ),
@@ -223,14 +182,14 @@ export function DuplicatesView(props: DuplicatesViewProps) {
                 scanning
                   ? `Đang quét ${props.questions.length} câu hỏi…`
                   : hasScanned
-                    ? `Tìm thấy ${pairs.length} cặp nghi trùng.`
+                    ? `Tìm thấy ${visiblePairs.length} cặp nghi trùng.`
                     : "Chưa quét.",
               ),
             ),
             scanError ? h("div", { className: "banner banner-error", role: "alert" }, h("span", null, scanError)) : null,
             scanning
               ? h("p", { className: "page-desc", style: { padding: "16px 0" } }, "Đang so sánh các câu hỏi trong kho…")
-              : pairs.length === 0
+              : visiblePairs.length === 0
                 ? h(
                     "div",
                     { className: "empty-state" },
@@ -244,7 +203,7 @@ export function DuplicatesView(props: DuplicatesViewProps) {
                 : h(
                     "div",
                     { className: "question-list", "data-testid": "duplicate-list" },
-                    pairs.map((pair) => {
+                    visiblePairs.map((pair) => {
                       const key = pairKey(pair);
                       const decision = props.decisions[key] ?? pair.decision;
                       const qa = byId.get(pair.a);
