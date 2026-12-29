@@ -55,6 +55,7 @@ import {
   type LastImportMeta,
   type StoredExam,
   type StoredLiveSession,
+  type StoredPhoneScanSession,
   type StoredWarning,
 } from "./storage";
 import { mergeImported } from "./mergeImport";
@@ -552,11 +553,14 @@ export function TeacherApp() {
   const handleClassDataCleared = useCallback(async () => {
     // Tăng thế hệ ngay lập tức để mọi lượt đọc/lưu OMR bắt đầu trước đó bị hủy/bỏ kết quả.
     const clearEpoch = ++omrEpochRef.current;
-    // Dừng SSE và xóa khóa/token phiên trên máy trước (không chờ mạng).
-    // Nếu tab này chưa nạp phiên do tab kia tạo thì đọc từ IndexedDB trước khi xóa để vẫn gửi /close.
+    // Đọc phiên đã lưu TRƯỚC khi closeLocalOnly() xóa khóa trong IndexedDB,
+    // để dù tab này mở trước khi tab kia tạo phiên thì vẫn gửi /close cho phiên đó.
+    const savedSession = await loadActivePhoneScanSession().catch(() => null);
     const localSession = await phoneScan.closeLocalOnly();
-    const savedSession = localSession ? null : await loadActivePhoneScanSession().catch(() => null);
-    const sessionToClose = localSession ?? (savedSession?.status === "open" ? savedSession : null);
+    const sessionsToClose = new Map<string, StoredPhoneScanSession>();
+    if (localSession) sessionsToClose.set(localSession.sessionId, localSession);
+    if (savedSession?.status === "open") sessionsToClose.set(savedSession.sessionId, savedSession);
+    const closingSessionIds = Array.from(sessionsToClose.keys());
     const pendingWrites = Array.from(omrQueueRef.current.values());
     setConfirmClearOmrClass(false);
     setOmrClassNotice(null);
@@ -565,11 +569,11 @@ export function TeacherApp() {
       await Promise.allSettled(pendingWrites);
     }
     try {
-      await clearAllOmrClassData();
+      await clearAllOmrClassData({ closingSessionIds });
     } catch (err) {
-      // Khóa trên máy đã bị xóa nên vẫn đóng phiên trên relay ở nền (có thời hạn).
-      if (sessionToClose) {
-        phoneScan.closeRemoteInBackground(sessionToClose);
+      // Khóa trên máy đã bị xóa nên vẫn đóng các phiên trên relay ở nền (có thời hạn).
+      for (const target of sessionsToClose.values()) {
+        phoneScan.closeRemoteInBackground(target);
       }
       const bankId = activeBankIdRef.current;
       const [dbItems, dbRoster, omr, sessions] = await Promise.all([
@@ -603,17 +607,22 @@ export function TeacherApp() {
     setOmrClassCounts(omr);
     setPaperExamClearKey((k) => k + 1);
     setPaperExamRefreshKey((k) => k + 1);
-    // Đóng phiên trên relay ở nền (có thời hạn), lỗi mạng không chặn việc xóa.
-    if (sessionToClose) {
-      phoneScan.closeRemoteInBackground(sessionToClose);
+    // Đóng mọi phiên đang biết trên relay ở nền (có thời hạn), lỗi mạng không chặn việc xóa.
+    for (const target of sessionsToClose.values()) {
+      phoneScan.closeRemoteInBackground(target);
     }
   }, [phoneScan.closeLocalOnly, phoneScan.closeRemoteInBackground]);
 
   useEffect(() => {
-    return onClassDataCleared(() => {
+    return onClassDataCleared(({ closingSessionIds }) => {
+      const closingIds = new Set(closingSessionIds);
       omrEpochRef.current += 1;
-      // Đóng phiên nhận ảnh cục bộ ở tab này để dừng SSE và tránh ghi lại __omrActiveScanSession__ sau khi tab kia đã xóa.
-      void phoneScan.closeLocalOnly();
+      // Mọi tab đang giữ phiên tự bỏ phiên cục bộ, và nếu tab bấm xóa chưa đóng phiên đó thì tự gửi /close lên relay.
+      void phoneScan.closeLocalOnly().then((active) => {
+        if (active && !closingIds.has(active.sessionId)) {
+          phoneScan.closeRemoteInBackground(active);
+        }
+      });
       omrCacheRef.current.clear();
       setOmrItems([]);
       setOmrRosterText("");
@@ -628,7 +637,7 @@ export function TeacherApp() {
         })
         .catch(() => undefined);
     });
-  }, [phoneScan.closeLocalOnly]);
+  }, [phoneScan.closeLocalOnly, phoneScan.closeRemoteInBackground]);
 
   const handleLiveSessionsChange = useCallback((sessions: StoredLiveSession[]) => {
     setLiveSessionCount(sessions.length);

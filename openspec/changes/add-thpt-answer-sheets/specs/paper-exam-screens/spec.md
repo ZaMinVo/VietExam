@@ -64,8 +64,8 @@ Trạng thái màn phiếu MUST gắn theo kho và đề (`id:templateId`): đ�
 - **THEN** phiếu chờ và hộp hỏi cũ bị xóa; nếu đổi kho thì không báo "bị xóa"; nếu đề A bị xóa ở nơi khác thì báo tiếng Việt cả khi nháp sạch
 
 #### Scenario: Xóa dữ liệu lớp khi còn phiếu chờ
-- **WHEN** xóa dữ liệu lớp ở cùng thẻ hoặc thẻ khác trong lúc có phiếu chờ chấm
-- **THEN** phiếu chờ bị bỏ và không ghi lại được điểm; khôi phục kiểu gộp vẫn giữ phiếu chờ
+- **WHEN** xóa dữ liệu lớp ở cùng thẻ hoặc thẻ khác trong lúc có phiếu chờ chấm hoặc phiên nhận ảnh đang mở
+- **THEN** phiếu chờ bị bỏ và không ghi lại được điểm; mọi phiên nhận ảnh trên các thẻ đều được đóng trên máy chủ để điện thoại không gửi thêm ảnh; khôi phục kiểu gộp vẫn giữ phiếu chờ
 
 #### Scenario: Thẻ cũ xóa điểm hoặc xóa đề khi dữ liệu đã đổi
 - **WHEN** thẻ khác đã thay điểm cùng SBD hoặc nhập thêm bài rồi thẻ cũ bấm xóa điểm hoặc xóa đề

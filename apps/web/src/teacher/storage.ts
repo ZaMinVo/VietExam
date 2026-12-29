@@ -486,28 +486,39 @@ function samePaperExam(a: PaperExam, b: PaperExam): boolean {
   );
 }
 
-function notifyClassDataCleared(): void {
+function notifyClassDataCleared(closingSessionIds?: string[]): void {
   if (typeof BroadcastChannel === "undefined") return;
   try {
     const channel = new BroadcastChannel(CLASS_DATA_CLEAR_CHANNEL);
-    channel.postMessage({ type: "cleared", senderId: TAB_INSTANCE_ID });
+    channel.postMessage({
+      type: "cleared",
+      senderId: TAB_INSTANCE_ID,
+      closingSessionIds: closingSessionIds ?? [],
+    });
     channel.close();
   } catch {
     // Trình duyệt không hỗ trợ hoặc đã đóng kênh.
   }
 }
 
-export function onClassDataCleared(listener: () => void): () => void {
+export interface ClassDataClearedEvent {
+  closingSessionIds: string[];
+}
+
+export function onClassDataCleared(listener: (event: ClassDataClearedEvent) => void): () => void {
   if (typeof BroadcastChannel === "undefined") return () => undefined;
   let channel: BroadcastChannel | null = null;
   try {
     channel = new BroadcastChannel(CLASS_DATA_CLEAR_CHANNEL);
     channel.onmessage = (event) => {
       if (!event.data || typeof event.data !== "object") return;
-      const data = event.data as { type?: string; senderId?: string };
+      const data = event.data as { type?: string; senderId?: string; closingSessionIds?: unknown };
       // Bỏ qua tin do chính tab này gửi để handleClassDataCleared không tự tăng omrEpochRef và thoát sớm trước /close.
       if (data.type === "cleared" && data.senderId !== TAB_INSTANCE_ID) {
-        listener();
+        const closingSessionIds = Array.isArray(data.closingSessionIds)
+          ? data.closingSessionIds.filter((id): id is string => typeof id === "string" && id.length > 0)
+          : [];
+        listener({ closingSessionIds });
       }
     };
   } catch {
@@ -624,7 +635,7 @@ export async function countAllOmrClassData(): Promise<{ scanCount: number; roste
 }
 
 /** Xóa toàn bộ ảnh phiếu (omrScans), danh sách lớp (omrRoster), kết quả đề phiếu giấy và phiên nhận ảnh điện thoại ở mọi kho; không đụng câu hỏi, đề đã lưu hay đáp án. */
-export async function clearAllOmrClassData(): Promise<void> {
+export async function clearAllOmrClassData(options?: { closingSessionIds?: string[] }): Promise<void> {
   const db = await getDb();
   const tx = db.transaction("meta", "readwrite");
   try {
@@ -646,7 +657,7 @@ export async function clearAllOmrClassData(): Promise<void> {
     const nextEpoch = (typeof rawEpoch === "number" && Number.isFinite(rawEpoch) ? rawEpoch : 0) + 1;
     await tx.store.put({ key: CLASS_DATA_EPOCH_KEY, value: nextEpoch });
     await tx.done;
-    notifyClassDataCleared();
+    notifyClassDataCleared(options?.closingSessionIds);
   } catch (err) {
     tx.done.catch(() => {
       // Avoid unhandled AbortError when an aborted transaction rejects both the request and tx.done.
