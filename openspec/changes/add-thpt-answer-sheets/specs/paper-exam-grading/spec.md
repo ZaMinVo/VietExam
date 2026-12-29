@@ -1,18 +1,39 @@
 ## ADDED Requirements
 
-### Requirement: API chấm và lưu
-Hệ thống SHALL cung cấp các chữ ký công khai sau:
+### Requirement: Kiểu dữ liệu chấm điểm
 
-- `@vietexam/core/omr/grade`: `gradeExamSheet(templateId, key: ExamKey, sheet: ConfirmedExamSheet): ExamScore`; `normalizeShortAnswer(text: string): string | null`.
+Đầu vào và đầu ra của việc chấm SHALL có kiểu sau:
+
 - `ExamKey = {part1: ("A"|"B"|"C"|"D")[], part2: ("D"|"S")[][], part3: string[]}`.
 - `ConfirmedExamSheet = {studentCode, variantCode, part1: (label|null)[], part2: ("D"|"S"|null)[][], part3: (string|null)[], essayPoints100: number|null}`.
 - `ExamScore = {part1, part2, part3, essay, total}`, đều là số nguyên phần trăm điểm (1000 = 10 điểm).
-- `@vietexam/core/export/paper-csv`: `paperScoresCsv(rows: {studentCode, variantCode, score: ExamScore}[]): string`.
-- `apps/web/src/storage`: `savePaperExam(bankId, exam: PaperExam)`, `listPaperExams(bankId)`, `deletePaperExam(bankId, id)`; `PaperExam = {id, title, templateId, createdAt, keys: {variantCode, key: ExamKey}[], results: (ConfirmedExamSheet & {scannedAt})[]}`; lưu ở store meta, khoá `<bankId>/paperExams`, không tăng `DB_VERSION`.
+
+#### Scenario: Điểm là số nguyên
+
+- **WHEN** `gradeExamSheet` chấm một phiếu
+- **THEN** mọi trường của `ExamScore` là số nguyên
+
+### Requirement: API chấm điểm
+
+Hệ thống SHALL cung cấp các chữ ký chấm điểm sau:
+
+- `@vietexam/core/omr/grade`: `gradeExamSheet(templateId, key: ExamKey, sheet: ConfirmedExamSheet): ExamScore`; `normalizeShortAnswer(text: string): string | null`.
 
 #### Scenario: Gọi được
 - **WHEN** import `gradeExamSheet`, `normalizeShortAnswer`, `paperScoresCsv` từ các đường dẫn trên
 - **THEN** đều là hàm
+
+### Requirement: API xuất và lưu
+
+Hệ thống SHALL cung cấp các chữ ký xuất và lưu sau:
+
+- `@vietexam/core/export/paper-csv`: `paperScoresCsv(rows: {studentCode, variantCode, score: ExamScore}[]): string`.
+- `apps/web/src/storage`: `savePaperExam(bankId, exam: PaperExam)`, `listPaperExams(bankId)`, `deletePaperExam(bankId, id)`; `PaperExam = {id, title, templateId, createdAt, keys: {variantCode, key: ExamKey}[], results: (ConfirmedExamSheet & {scannedAt})[]}`; lưu ở store meta, khoá `<bankId>/paperExams`, không tăng `DB_VERSION`.
+
+#### Scenario: Lưu rồi đọc lại
+
+- **WHEN** gọi `savePaperExam` rồi `listPaperExams` cho cùng `bankId`
+- **THEN** nhận lại đúng bài kiểm tra đã lưu
 
 ### Requirement: Thang điểm
 Hệ thống SHALL tính bằng số nguyên theo bảng (phần trăm điểm): phần I 25 mỗi câu; phần II theo số ý đúng trong một câu 0/1/2/3/4 = 0/10/25/50/100; phần III 50 (mẫu 51, 54), 25 (mẫu 52), 100 (mẫu 57); tự luận 0–300 bước 25 (mẫu 54, 55). Mẫu 56 MUST quy về thang 10: tổng = làm tròn nửa lên (điểm thô × 1000 / 800).

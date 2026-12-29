@@ -1,12 +1,33 @@
 ## ADDED Requirements
 
-### Requirement: API đọc phiếu
-Thư viện lõi SHALL cung cấp các chữ ký công khai sau:
+### Requirement: API bố cục phiếu
+
+Thư viện lõi SHALL cung cấp các chữ ký bố cục sau:
 
 - `@vietexam/core/omr/layout`: `examSheetLayout(templateId: number): ExamSheetLayout`, `EXAM_TEMPLATE_IDS: readonly number[]`; `sheetLayout(questionCount)` giữ nguyên.
 - `ExamSheetLayout`: `{templateId, page, markers, checkMarks, codeCells, studentCode, variantCode, part1: {position, bubbles}[], part2: {position, rows}[], part3: {position, columns: {chars, points}[]}[], essay: {whole, frac} | null, bubbleRadius, bubbleStroke, texts, boxes}`.
-- `@vietexam/core/omr/read`: `readExamSheet(image: ImageLike): {ok: true, sheet: ScannedExamSheet} | {ok: false, error: {code, message}}`; `code` là mã lỗi của `readSheet` hoặc `WRONG_SHEET`.
+
+#### Scenario: Lấy được bố cục
+
+- **WHEN** gọi `examSheetLayout` với một mã trong `EXAM_TEMPLATE_IDS`
+- **THEN** nhận `ExamSheetLayout` đúng mã đó
+
+### Requirement: Kiểu dữ liệu đọc được
+
+Kết quả đọc SHALL có kiểu sau:
+
 - `ScannedExamSheet`: `{templateId, studentCode: CodeRead, variantCode: CodeRead, part1: AnswerRead[], part2: {position, statements: {value: "D"|"S"|null, uncertain, reason?}[]}[], part3: {position, value: string|null, uncertain, reason?}[], essay: {points100: number|null, uncertain, reason?} | null, blocked, corners}`.
+
+#### Scenario: Đủ trường
+
+- **WHEN** `readExamSheet` trả `ok: true`
+- **THEN** `sheet` có đủ các trường của `ScannedExamSheet`
+
+### Requirement: API đọc phiếu
+
+Thư viện lõi SHALL cung cấp các chữ ký đọc ảnh sau:
+
+- `@vietexam/core/omr/read`: `readExamSheet(image: ImageLike): {ok: true, sheet: ScannedExamSheet} | {ok: false, error: {code, message}}`; `code` là mã lỗi của `readSheet` hoặc `WRONG_SHEET`.
 
 #### Scenario: Gọi được
 - **WHEN** import `examSheetLayout`, `EXAM_TEMPLATE_IDS`, `readExamSheet` từ các đường dẫn trên
