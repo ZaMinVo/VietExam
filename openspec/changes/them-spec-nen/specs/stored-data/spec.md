@@ -6,7 +6,7 @@
 #### Scenario: Quy tắc chi tiết
 - **GIVEN** các quy tắc và định dạng sau
 
-Dữ liệu đã lưu trên máy người dùng và relay mà bản mới phải đọc được. Cách gọi: ứng dụng web (IndexedDB), tệp `.vietexam` (`createBackup({includeResults})`, `readBackup`, `restoreBackup(backup, "merge"|"replace")`), tệp SQLite của relay. Khi chạy trong bản desktop, IndexedDB thuộc origin `app://vietexam`.
+Dữ liệu đã lưu trên máy người dùng và relay mà bản mới phải đọc được. Cách gọi: ứng dụng web (IndexedDB), tệp `.vietexam`, tệp SQLite của relay. Đường import và chữ ký ở các scenario "Gọi ...". Khi chạy trong bản desktop, IndexedDB thuộc origin `app://vietexam`.
 
 | Store | Khoá | Chỉ mục |
 |---|---|---|
@@ -40,6 +40,17 @@ Dữ liệu đã lưu trên máy người dùng và relay mà bản mới phải
 #### Scenario: Tên quá dài
 - **WHEN** môn 41 ký tự
 - **THEN** lỗi "Môn, lớp và năm học phải có từ 1 đến 40 ký tự."
+
+#### Scenario: Gọi cơ sở dữ liệu giáo viên
+- **GIVEN** chữ ký công khai sau
+
+Các module web không có tên gói: import bằng đường dẫn tương đối. Chúng dùng `indexedDB` toàn cục nên phải chạy **trong trình duyệt** (Playwright, đóng gói bằng Vite như `apps/web/e2e/bank-storage.entry.ts`); repo không có IndexedDB giả cho Vitest.
+
+`apps/web/src/teacher/storage.ts` (mọi hàm đều async): `getDb()`, `DEFAULT_BANK_ID`, `listBanks()`, `createBank({subject, grade, school_year}): Bank`, `updateBank(bankId, changes)`, `deleteBank(bankId)`, `saveQuestions(questions, bankId?)`, `loadAllQuestions(bankId?)`, `saveExam(exam: StoredExam)`, `loadExams(bankId?)`, `saveLiveSession(session)`, `loadLiveSessions()`, `savePulledAttemptsAndCursor(sessionId, attempts, cursor)`, `loadAttemptsForSession(sessionId)`, `loadAllMedia()`, `mergeMedia(media)`.
+`bankId` bỏ trống là `default`. Nâng cấp v3 chạy khi gọi `getDb()` lần đầu trên DB phiên bản 3 (store v3: `questions` keyPath `id` + index `by-topic`; `warnings` `id`; `meta` `key`; `media`; `sessions` `session_id`; `attempts` `[session_id, attempt_id]` + index `by-session`).
+
+- **WHEN** người viết test gọi theo chữ ký này
+- **THEN** nhận đúng kiểu kết quả đã nêu
 
 ### Requirement: Nâng cấp từ v3
 Nâng cấp v3→v4 SHALL chuyển dữ liệu vào ngân hàng `default` mà không mất, hoặc giữ nguyên v3 khi lỗi.
@@ -75,13 +86,25 @@ Trường: `created_at, banks, questions, exams, media{tên: base64}, meta[{bank
 - **WHEN** dữ liệu vượt 200 MB trước hoặc sau nén
 - **THEN** `BackupError` "Dữ liệu vượt quá 200 MB, không sao lưu hoặc khôi phục được."
 
+#### Scenario: Gọi sao lưu và khôi phục
+- **GIVEN** chữ ký công khai sau
+
+Từ `apps/web/src/teacher/backup.ts`:
+- `BACKUP_FILE_EXTENSION = ".vietexam"`, `MAX_BACKUP_BYTES = 209715200`, `class BackupError extends Error` (`name` "BackupError").
+- `createBackup(options?: {includeResults?: boolean}): Promise<Blob>` — cần IndexedDB.
+- `readBackup(file: Blob): Promise<{backup: Backup, summary}>` — không cần IndexedDB, chạy được trong Node (dựng tệp bằng gzip JSON).
+- `restoreBackup(backup: Backup, mode: "merge"|"replace"): Promise<void>` — `backup` là `(await readBackup(file)).backup`; cần IndexedDB.
+
+- **WHEN** người viết test gọi theo chữ ký này
+- **THEN** nhận đúng kiểu kết quả đã nêu
+
 ### Requirement: Đọc và khôi phục
 Khôi phục SHALL kiểm cả tệp trước, ghi nguyên tử, và không bao giờ xoá phiên, bài đang có trên máy.
 
 #### Scenario: Quy tắc chi tiết
 - **GIVEN** các quy tắc và định dạng sau
 
-`readBackup` không ghi gì, trả `{createdAt, banks, questions, exams, sessions, attempts}`; `bank_id` phải có trong `banks`, tên media đúng mẫu, base64 giải được, `version` đúng 1; trường thừa được bỏ qua lỗi. `merge` chỉ thêm cái thiếu. `replace` xoá ngân hàng, câu, đề, media, cảnh báo và ba loại `meta`, bảo đảm có `default`. Phiên khôi phục có `teacher_token/key_string/join_link` rỗng, `status:"closed"`, `expires_at` = lúc khôi phục, `restored:true`.
+`readBackup` không ghi gì, trả `{backup, summary}` với `summary = {createdAt, banks, questions, exams, sessions, attempts}` (các số đếm); `bank_id` phải có trong `banks`, tên media đúng mẫu, base64 giải được, `version` đúng 1; trường thừa được bỏ qua lỗi. `merge` chỉ thêm cái thiếu. `replace` xoá ngân hàng, câu, đề, media, cảnh báo và ba loại `meta`, bảo đảm có `default`. Phiên khôi phục có `teacher_token/key_string/join_link` rỗng, `status:"closed"`, `expires_at` = lúc khôi phục, `restored:true`.
 
 - **WHEN** gọi hành vi này
 - **THEN** kết quả đúng theo các quy tắc trên
@@ -123,6 +146,41 @@ Trình duyệt học sinh và máy quét SHALL giữ bài trên máy cho tới k
 #### Scenario: Gửi thất bại
 - **WHEN** mất mạng khi nộp
 - **THEN** bản chờ gửi còn lại để gửi lại
+
+#### Scenario: Gọi dọn dữ liệu (retention)
+- **GIVEN** chữ ký công khai sau
+
+Hàm thuần, chạy được trong Node:
+
+| Từ `apps/web/src/student/retention.ts` | Kết quả |
+|---|---|
+| `STUDENT_RETENTION_DAYS`, `STUDENT_PENDING_GRACE_HOURS` | 7, 24 |
+| `shouldDeleteStudentAttempt(record, nowMs?): boolean` | đủ 7 ngày từ `updated_at` và không thuộc ngoại lệ |
+| `shouldPreserveOtherSession(record, nowMs?): boolean` | `pending_seq !== null`, `session_closed` false, cập nhật dưới 24 giờ |
+| `planExpiredStudentCleanup({attempts, examKeys: string[], revealKeys: string[], nowMs?, keepSessionId?})` | `{deleteAttemptIds, deleteExamKeys, deleteRevealKeys, deletedIds}`; khoá `exams`/`reveals` mồ côi bị xoá, trừ `keepSessionId` |
+
+| Từ `apps/web/src/teacher/retention.ts` | Kết quả |
+|---|---|
+| `TEACHER_RETENTION_DAYS` | 180 |
+| `findOldTeacherSessions(sessions, nowMs?)` | các phiên có `created_at` cách đây ≥ 180 ngày |
+| `isSessionUnexpired({expires_at}, nowMs?): boolean` | `expires_at > now`; không đọc được ngày → `true` |
+
+`nowMs` là epoch ms, mặc định `Date.now()`.
+
+- **WHEN** người viết test gọi theo chữ ký này
+- **THEN** nhận đúng kiểu kết quả đã nêu
+
+#### Scenario: Gọi kho học sinh và máy quét
+- **GIVEN** chữ ký công khai sau
+
+Cần IndexedDB (trình duyệt), mọi hàm async.
+- `apps/web/src/student/storage.ts`: `saveAttempt(record)`, `loadAttempt(sessionId)`, `saveCachedExam(sessionId, exam)`, `loadCachedExam(sessionId)`, `saveCachedReveal(sessionId, reveal)`, `loadCachedReveal(sessionId)`, `clearSessionData(sessionId)`, `clearExpiredStudentSessions(nowMs?, keepSessionId?): string[]`, `clearOtherSessions(keepSessionId, nowMs?)`, `clearAllStudentData()`.
+- `apps/web/src/scanner/storage.ts`: `saveQueueItem(item)`, `loadQueueForSession(sessionId)` (mới nhất trước theo `capturedAt`), `deleteQueueItem(attempt_id)`.
+
+Cần giao diện thật (GUI): tải lại trang khi đang làm, gửi thất bại khi mất mạng, khoá trong `sessionStorage`, gỡ `#k=`, xoá `ciphertext` sau khi gửi.
+
+- **WHEN** người viết test gọi theo chữ ký này
+- **THEN** nhận đúng kiểu kết quả đã nêu
 
 ### Requirement: Cơ sở dữ liệu relay
 Relay mới SHALL mở được tệp SQLite hiện tại, gồm cả tệp cũ chưa có cột `kind`.

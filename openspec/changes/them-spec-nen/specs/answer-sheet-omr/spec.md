@@ -6,7 +6,7 @@
 #### Scenario: Quy tắc chi tiết
 - **GIVEN** các quy tắc và định dạng sau
 
-Cách gọi: `sheetLayout(n)`, `readSheet({width,height,data})` (data là RGBA), `confirmedFromScan(sheet)`, `toAttemptEvents(sheets, answerKey, variants, {answered_at})`.
+Cách gọi: `sheetLayout(n)`, `readSheet({width,height,data})` (data là RGBA), `confirmedFromScan(sheet)`, `toAttemptEvents(sheets, answerKey, variants, {answered_at})`; đường import và kiểu ở scenario "Kiểu bố cục" và "Kiểu đọc và xác nhận".
 
 Toạ độ mm: 4 mốc góc 8 mm tại (12,12), (198,12), (198,285), (12,285); mốc kiểm phẳng 4 mm tại x = 12, 96, 198 × y = 80, 148, 216; ô mã 4 mm tại x = 20+6i, y = 42, 14 bit = `[1, số câu 6 bit MSB trước, đảo 6 bit đó, 1]`; số báo danh 6 cột x = 40+7c, y = 64+5.6d; mã đề 3 cột từ x = 130; câu trả lời 25 câu mỗi cột, x = 46+84·cột (+8 mỗi nhãn A–D), y = 130+5.9·hàng. Bán kính ô 2.2, nét 0.35. Chữ: "PHIẾU TRẢ LỜI TRẮC NGHIỆM", "SỐ BÁO DANH", "MÃ ĐỀ", "Tô kín một ô cho mỗi dòng bằng bút chì hoặc bút đậm. Tẩy sạch nếu đổi đáp án."
 
@@ -24,6 +24,25 @@ Toạ độ mm: 4 mốc góc 8 mm tại (12,12), (198,12), (198,285), (12,285); 
 #### Scenario: Ngoài biên
 - **WHEN** n = 0 hoặc 51
 - **THEN** `RangeError`
+
+#### Scenario: Kiểu bố cục
+- **GIVEN** chữ ký công khai sau
+
+`sheetLayout(questionCount: number): SheetLayout` từ `@vietexam/core/omr/layout`; đơn vị mm.
+
+| Trường | Kiểu |
+|---|---|
+| `page` | `{width: 210, height: 297}` |
+| `questionCount` | `number` |
+| `markers`, `checkMarks` | `{x, y, size}[]` (tâm và cạnh ô vuông); `markers` theo thứ tự trên-trái, trên-phải, dưới-phải, dưới-trái |
+| `codeCells` | `{x, y, size, filled: boolean}[]` |
+| `studentCode`, `variantCode` | `{x, y}[][]`: 6 cột và 3 cột, mỗi cột 10 ô, chỉ số = chữ số |
+| `answers` | `{position, bubbles: {label: "A"\|"B"\|"C"\|"D", x, y}[]}[]` |
+| `bubbleRadius`, `bubbleStroke` | `2.2`, `0.35` |
+| `texts` | `{x, y, text, size, align: "left"\|"center"\|"right"}[]` |
+
+- **WHEN** người viết test gọi theo chữ ký này
+- **THEN** nhận đúng kiểu kết quả đã nêu
 
 ### Requirement: Đọc ảnh phiếu
 `readSheet` SHALL trả `{ok:true, sheet}` hoặc `{ok:false, error:{code,message}}`, không ném lỗi vì ảnh xấu.
@@ -104,3 +123,15 @@ Cột mã không tô → `missing`. `blocked` khi số báo danh hoặc mã đ�
 #### Scenario: Còn ô không chắc
 - **WHEN** một câu `uncertain`
 - **THEN** `confirmedFromScan` trả `undefined`
+
+#### Scenario: Kiểu đọc và xác nhận
+- **GIVEN** chữ ký công khai sau
+
+- `readSheet(image: {width, height, data: Uint8ClampedArray|Uint8Array})` từ `@vietexam/core/omr/read`.
+- `confirmedFromScan(sheet: ScannedSheet): ConfirmedSheet | undefined` và `toAttemptEvents(sheets: ConfirmedSheet[], answerKey, variants: ExamVariant[], options?: {answered_at?: string}): {events: AttemptEvent[], warnings: ParseWarning[]}` từ `@vietexam/core/omr/events`.
+- `ScannedSheet = {questionCount, studentCode: CodeRead, variantCode: CodeRead, answers: {position, selected: "A".."D"|null, uncertain, reason?, fills: [n,n,n,n]}[], blocked: boolean, corners: {x,y}[]}`; `CodeRead = {value: string|null, uncertain, digits: {digit: number|null, uncertain, reason?}[]}`.
+- `ConfirmedSheet = {studentCode: string, variantCode: string, answers: ("A"|"B"|"C"|"D"|null)[]}`: chỉ ba trường, **không có** `questionCount`; `answers[0]` là câu 1, độ dài = số câu trên phiếu in.
+- `answered_at` mặc định `1970-01-01T00:00:00.000Z`. `AttemptEvent` xem spec `item-analysis`; `ParseWarning = {code, severity, locator, message}`.
+
+- **WHEN** người viết test gọi theo chữ ký này
+- **THEN** nhận đúng kiểu kết quả đã nêu

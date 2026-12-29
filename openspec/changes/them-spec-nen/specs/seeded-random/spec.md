@@ -22,7 +22,7 @@ Kết thúc, lần lượt:
 - `h4 = imul(h2 ^ (h4 >>> 19), 2716044179)`
 - `h1 ^= h2 ^ h3 ^ h4; h2 ^= h1; h3 ^= h1; h4 ^= h1`
 
-Trạng thái `(s0,s1,s2,s3) = (h1,h2,h3,h4)`. Trạng thái toàn số 0 SHALL bị từ chối bằng `RangeError`.
+Trạng thái `(s0,s1,s2,s3) = (h1,h2,h3,h4)`. Trạng thái toàn số 0 SHALL bị từ chối bằng `RangeError`. **Nhánh này không kiểm được**: `createRng` chỉ nhận chuỗi, không có API công khai để đặt trạng thái và chưa biết seed nào cho ra toàn 0; không cần viết test.
 
 - **WHEN** gọi hành vi này
 - **THEN** kết quả đúng theo các quy tắc trên

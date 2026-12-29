@@ -32,6 +32,29 @@ Cách gọi: tiến trình `apps/relay` (HTTP) hoặc `startRelay({database,port
 - **WHEN** `RELAY_MAX_STORED_BYTES=1GB`
 - **THEN** không khởi động
 
+#### Scenario: Gọi trong test
+- **GIVEN** chữ ký công khai sau
+
+Import từ `apps/relay/src/server.ts` (đường dẫn tương đối; Node ≥ 24):
+`startRelay(options): Promise<{port: number, sweep(): void, close(): Promise<void>}>`,
+`parseAllowedOrigins(value: string|undefined): string[]`, `parseStoredBytes(value: string|undefined): number|undefined`.
+
+| `options` | Mặc định | Ghi chú |
+|---|---|---|
+| `database: string` | bắt buộc | đường dẫn tệp SQLite |
+| `port` / `host` | `8787` / `127.0.0.1` | `port: 0` chọn cổng trống, đọc lại ở `relay.port` |
+| `publicWebUrl` | `http://localhost:4173` | |
+| `allowedOrigins: string[]` | không origin nào | |
+| `trustProxy: boolean` | `false` | |
+| `limits` | xem dưới | chỉ cần truyền khoá muốn đổi |
+| `now: () => number` | `Date.now` | epoch ms; dùng cho hạn phiên, giờ làm và cửa sổ tốc độ |
+
+`limits` và mặc định: `perIpPerMinute` 10000, `perSessionPerMinute` 6000, `perAttemptPerMinute` 120, `sessionsPerIpPerHour` 20, `attemptsPerSession` 200, `scanAttemptsTotal` 2000, `sessions` 500, `liveStreamsPerSession` 5, `storedBytes` 1073741824.
+`sweep()` xoá ngay phiên đã hết hạn theo `now`. Cửa sổ tốc độ bắt đầu ở lần gọi đầu và đặt lại sau 60 s (tạo phiên: 1 giờ).
+
+- **WHEN** người viết test gọi theo chữ ký này
+- **THEN** nhận đúng kiểu kết quả đã nêu
+
 ### Requirement: Dạng phản hồi và CORS
 Mọi phản hồi SHALL có `cache-control: no-store`, `x-content-type-options: nosniff`, `vary: origin`; lỗi là JSON `{"error": mã}`.
 
