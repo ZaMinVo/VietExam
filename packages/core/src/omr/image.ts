@@ -30,6 +30,58 @@ export function toGray(image: ImageLike): { gray: Gray; factor: number } {
   return { gray: { width, height, data }, factor };
 }
 
+/** Noise over contrast above which a photo is smoothed, by one and by two pixels. */
+const NOISY = 0.06;
+const VERY_NOISY = 0.12;
+
+/**
+ * Grain of a photo taken in poor light, as a share of the step from ink to paper. The median step
+ * between neighbours ignores edges, which are few.
+ */
+function grain({ width, height, data }: Gray): number {
+  const steps = new Uint32Array(256);
+  const levels = new Uint32Array(256);
+  let count = 0;
+  for (let y = 0; y < height; y += 3) {
+    for (let x = 0; x + 1 < width; x += 3) {
+      const at = y * width + x;
+      steps[Math.abs(data[at]! - data[at + 1]!)]!++;
+      levels[data[at]!]!++;
+      count++;
+    }
+  }
+  const quantile = (histogram: Uint32Array, share: number) => {
+    let seen = 0;
+    let value = 0;
+    while (value < 255 && (seen += histogram[value]!) < count * share) value++;
+    return value;
+  };
+  // Median |difference| of two noisy pixels is 0.954 of the noise of one.
+  return quantile(steps, 0.5) / 0.954 / Math.max(20, quantile(levels, 0.9) - quantile(levels, 0.02));
+}
+
+/** A box average over a grainy photo, so that grain is not taken for pencil. Clean photos pass as is. */
+export function denoise(gray: Gray): Gray {
+  const level = grain(gray);
+  const reach = level > VERY_NOISY ? 2 : level > NOISY ? 1 : 0;
+  if (reach === 0) return gray;
+  const { width, height } = gray;
+  let from = gray.data;
+  for (const [step, length, lines, stride] of [[1, width, height, width], [width, height, width, 1]] as const) {
+    const to = new Uint8Array(from.length);
+    for (let line = 0; line < lines; line++) {
+      const start = line * stride;
+      for (let i = 0; i < length; i++) {
+        let sum = 0;
+        for (let k = -reach; k <= reach; k++) sum += from[start + Math.min(length - 1, Math.max(0, i + k)) * step]!;
+        to[start + i * step] = Math.round(sum / (2 * reach + 1));
+      }
+    }
+    from = to;
+  }
+  return { width, height, data: from };
+}
+
 /** 1 where a pixel is clearly darker than its neighbourhood. */
 function darkMask({ width, height, data }: Gray): Uint8Array {
   const stride = width + 1;
