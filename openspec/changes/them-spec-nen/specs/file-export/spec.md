@@ -10,7 +10,16 @@ Mọi CSV xuất SHALL trung hoà công thức, luôn bọc ngoặc kép và k�
 #### Scenario: Quy tắc chi tiết
 - **GIVEN** các quy tắc và định dạng sau
 
-Cách gọi: `toCsv(rows)`, `encodeCsv(rows)`, `escapeCsvCell(v)`, `exportExam(variant, bank, format, {media})`, `exportReport(report, "csv", {table:"items"|"attempts"})`, `writeExamDocx(variantCode, items, media)`, `exportAnswerKey(answerKey)`.
+| Import | Chữ ký |
+|---|---|
+| `@vietexam/core/export/csv` | `escapeCsvCell(value: string): string` — trả ô **đã bọc ngoặc kép** (vd `=1+1` → `"'=1+1"`, gồm cả hai dấu `"`) |
+| `@vietexam/core/export/csv` | `toCsv(rows: string[][]): string`; `encodeCsv(rows: string[][]): Uint8Array` |
+| `@vietexam/core/export/exam` | `exportExam(variant: ExamVariant, bank: Question[], format: "docx"\|"csv", options?: {media?: Record<string,Uint8Array>}): Uint8Array` |
+| `@vietexam/core/export/report` | `exportReport(report: AnalysisReport, format: "csv", options: {table: "items"\|"attempts"}): Uint8Array` |
+| `@vietexam/core/export/docx` | `writeExamDocx(variantCode: string, items: ExamItem[], media: Record<string,Uint8Array>): Uint8Array` |
+| `@vietexam/core/export/docx` | `exportAnswerKey(answerKey: {exam_id: string, variants: Record<string,string[]>}): Uint8Array` |
+
+`ExamItem = {position: number, question: Question, options: RichBlock[][]}`: `options` là **nội dung** phương án đã xếp theo thứ tự in (không phải `option_order`). `writeExamDocx` ghi `items` theo thứ tự mảng, không tự sắp. `ExamVariant`, `Question`, `RichBlock` xem spec `exam-mixing`; `AnalysisReport` xem spec `item-analysis`.
 
 - **WHEN** gọi hành vi này
 - **THEN** kết quả đúng theo các quy tắc trên
@@ -45,7 +54,7 @@ CSV: tiêu đề `variant_code,position,question,A,B…` tới số phương án
 - **THEN** ném lỗi
 
 ### Requirement: Xuất báo cáo
-`exportReport` SHALL xuất bảng câu hoặc bảng lượt dạng CSV (BOM, CRLF), số đo 4 chữ số thập phân.
+`exportReport` SHALL xuất bảng câu hoặc bảng lượt dạng CSV (BOM, CRLF), số đo làm tròn tối đa 4 chữ số thập phân và bỏ số 0 cuối.
 
 #### Scenario: Quy tắc chi tiết
 - **GIVEN** các quy tắc và định dạng sau
@@ -54,14 +63,14 @@ Số đo null viết "không đủ dữ liệu" (`INSUFFICIENT_N`), "không phâ
 - items: `Câu, Số trả lời, Bỏ trống, Số đúng, Chọn X…, p, p thấp, p cao, r_pb, Tạm ổn định ("có"/rỗng), Cờ (nối "; "), Lý do (nối " ")`.
 - attempts: `student_code, Mã đề, Điểm (số câu đúng), Số câu trả lời, H^T, Tỉ lệ trả lời quá nhanh, Cần xem lại, Lý do`. Mọi lượt `NO_TIMING` thì thêm dòng "Ghi chú: không có dữ liệu thời gian (bài giấy), không xét trả lời quá nhanh." đệm ô rỗng.
 
-Định dạng khác `csv` → `RangeError`.
+Ô số (đếm và số đo) được bọc ngoặc kép và không trung hoà công thức, kể cả số âm; ô chữ đi qua `escapeCsvCell`. Định dạng khác `csv` → `RangeError`.
 
 - **WHEN** gọi hành vi này
 - **THEN** kết quả đúng theo các quy tắc trên
 
 #### Scenario: Bảng câu
 - **WHEN** `table:"items"` với đủ dữ liệu
-- **THEN** `p` dạng `0.6000`
+- **THEN** ô `p` là `"0.6"` khi giá trị là 0.6, và `"0.3866"` khi giá trị là 0.386580…
 
 #### Scenario: Lớp nhỏ
 - **WHEN** dưới 20 lượt
@@ -86,8 +95,9 @@ Số đo null viết "không đủ dữ liệu" (`INSUFFICIENT_N`), "không phâ
 - **THEN** kết quả đúng theo các quy tắc trên
 
 #### Scenario: Xuất rồi đọc lại
-- **WHEN** xuất đề mẫu
-- **THEN** văn bản có "Mã đề: 101", "Câu 1.", không có lời giải
+- **WHEN** xuất mã 101 của đề mẫu (vector trong spec `exam-mixing`) bằng `exportExam(variant, bank, "docx")`, rồi gọi `importDocx(bytes, "101.docx")` từ `@vietexam/core/import/docx`
+- **THEN** `word/document.xml` trong gói zip có "Mã đề: 101", "Câu 1. ", không có lời giải
+- **AND** vì tệp không chứa đáp án: `questions` là `[]`, `media` là `{}`, `warnings` gồm đúng 3 mục `code:"MISSING_ANSWER"`, `severity:"warning"`, `message` "Câu N: không xác định được đáp án đúng." với N = 1, 2, 3
 
 #### Scenario: Môn khác nhau
 - **WHEN** các câu khác chủ đề

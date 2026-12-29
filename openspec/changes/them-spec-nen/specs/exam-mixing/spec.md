@@ -41,6 +41,18 @@ Id ba câu: Q1 `e005fbb402fa33db-1`, Q2 `20092d7c072988a1-1`, Q3 `6e3ed928754657
 - **WHEN** chọn id không tồn tại, câu `true_false`, hoặc câu có hai đáp án đúng
 - **THEN** ném lỗi, không trả mã đề nào
 
+#### Scenario: Kiểu dữ liệu
+- **GIVEN** chữ ký công khai sau
+
+- `mixExam(bank: Question[], config): {variants: ExamVariant[], answerKey: {exam_id: string, variants: Record<string,string[]>}}` từ `@vietexam/core/mix`.
+- `drawByBlueprint(bank: Question[], cells: {chapter?, level?, count}[], seed: string)` từ `@vietexam/core/blueprint`.
+- `ExamVariant = {variant_code: string, seed: string, items: {position: number, question_id: string, option_order: string[]}[]}`; `seed` bằng `config.seed` (giống nhau ở mọi mã đề).
+- `Question` (`@vietexam/core/schema`, chỉ là kiểu) = `{id, type: "single"|"true_false"|"short", stem: RichBlock[], options: {id, content: RichBlock[]}[], correct: string[], keep_option_order: boolean, topic: string, tags: string[], source: {file, locator}, simhash: string, low_confidence_hash: boolean, has_media: boolean, has_ole_equation: boolean, explanation?: RichBlock[], bank_id?, chapter?, level?: "nhan_biet"|"thong_hieu"|"van_dung"}`.
+- `RichBlock = {kind: "text"|"ooxml", text: string, ooxml?: string, media?: string[]}`.
+
+- **WHEN** người viết test gọi theo chữ ký này
+- **THEN** nhận đúng kiểu kết quả đã nêu
+
 ### Requirement: Trộn tất định theo seed
 Mỗi mã đề SHALL dùng `rng = createRng(JSON.stringify([seed, code]))` với `code = String(101+v)`.
 

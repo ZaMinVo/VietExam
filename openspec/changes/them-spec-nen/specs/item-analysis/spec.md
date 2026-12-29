@@ -8,7 +8,7 @@ Mỗi mã trong khoá phải có trong `opts.variants`; vị trí đúng là `1.
 #### Scenario: Quy tắc chi tiết
 - **GIVEN** các quy tắc và định dạng sau
 
-Cách gọi: `analyze(events, answerKey, bank, opts)` và `toAttemptEvents` là đầu vào liên quan (spec `answer-sheet-omr`). `AttemptEvent = {attempt_id, session_id, student_code, variant_code, question_id, position, selected|null, time_spent_ms|null, answered_at}`; `selected` là **id phương án gốc**, không phải nhãn trên đề.
+Cách gọi: `analyze(events: AttemptEvent[], answerKey: {exam_id, variants: Record<string,string[]>}, bank: Question[], opts?): AnalysisReport`, import từ `@vietexam/core/analyze`. `opts = {variants?: ExamVariant[], minStudents?, htThreshold?, minItemsForHt?, rapidTimeRatio?, rapidShare?, lowPFactor?}`. `ExamVariant = {variant_code: string, seed: string, items: {position, question_id, option_order: string[]}[]}` (`seed` bắt buộc theo kiểu). `toAttemptEvents` (spec `answer-sheet-omr`) tạo đầu vào `events`. `AttemptEvent = {attempt_id, session_id, student_code, variant_code, question_id, position, selected|null, time_spent_ms|null, answered_at}`; `selected` là **id phương án gốc**, không phải nhãn trên đề.
 
 Ngưỡng mặc định (đổi được qua `opts`): `minStudents=20, htThreshold=0, minItemsForHt=15, rapidTimeRatio=0.1, rapidShare=0.3, lowPFactor=1.25`; Wilson dùng `z=1.959964`.
 
@@ -28,6 +28,21 @@ Ngưỡng mặc định (đổi được qua `opts`): `minStudents=20, htThresho
 #### Scenario: Khoá lệch
 - **WHEN** số nhãn khác số vị trí của mã đề
 - **THEN** `RangeError`
+
+#### Scenario: Dạng kết quả
+- **GIVEN** chữ ký công khai sau
+
+| Kiểu (`@vietexam/core/schema`) | Trường |
+|---|---|
+| `AnalysisReport` | `items: ItemReport[]`, `attempts: AttemptReport[]`, `warnings: AnalysisWarning[]` |
+| `ItemReport` | `question_id, n, blank_count, correct_count, option_counts: Record<id,number>, p, p_low, p_high, r_pb, stable: boolean, flags: {code, reason}[]` |
+| `AttemptReport` | `attempt_id, student_code, variant_code, score, answered, h_t, rapid_share, needs_review: boolean, reasons: {code, reason}[]` |
+| `AnalysisWarning` | `code, question_id?, attempt_id?, message` |
+
+`p, p_low, p_high, r_pb, h_t, rapid_share` là `{value: number\|null, reason_if_null?}`. `flags` và `reasons` dùng trường **`reason`** (câu tiếng Việt); chỉ `warnings` dùng `message`. `flags[].code`: `LOW_P | NEGATIVE_RPB | DISTRACTOR_OVER_KEY`; `reasons[].code`: `LOW_HT | RAPID_ANSWERS`.
+
+- **WHEN** người viết test gọi theo chữ ký này
+- **THEN** nhận đúng kiểu kết quả đã nêu
 
 ### Requirement: Làm sạch sự kiện
 `analyze` SHALL bỏ hoặc chuẩn hoá sự kiện sai và ghi cảnh báo, không dừng.
