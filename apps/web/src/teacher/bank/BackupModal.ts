@@ -211,7 +211,7 @@ export function BackupModal(props: BackupModalProps) {
               onChange: (e) => setRestoreMode(e.target.value as "merge" | "replace"),
               style: { display: "flex", flexDirection: "column", gap: 6, marginBottom: 12 },
             },
-            h(Radio, { value: "merge" }, "Gộp vào dữ liệu hiện có (mặc định, giữ nguyên dữ liệu cũ)"),
+            h(Radio, { value: "merge" }, "Gộp vào dữ liệu hiện có (mặc định, giữ đáp án và điểm trên máy)"),
             h(Radio, { value: "replace" }, "Thay thế toàn bộ kho, câu hỏi, ảnh và đề"),
           ),
           restoreMode === "replace"

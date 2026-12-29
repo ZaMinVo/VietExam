@@ -50,7 +50,7 @@ export interface BackupSummary {
 }
 
 export interface RestoreReport {
-  /** Titles, as on this machine, of paper exams left alone because the file has another key or template. */
+  /** Titles, as on this machine, of paper exams whose results in the file were left out: other key or template. */
   skippedPaperExams: string[];
 }
 
@@ -327,7 +327,7 @@ function mergePaperExams(local: PaperExam[], file: PaperExam[], replace: boolean
     const theirs = fromFile.get(mine.id);
     fromFile.delete(mine.id);
     if (!replace && theirs && !sameKeys(mine, theirs)) {
-      skipped.push(mine.title);
+      if (theirs.results.length > 0) skipped.push(mine.title);
       return [mine];
     }
     if (mine.results.length > 0) return [mine];

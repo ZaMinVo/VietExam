@@ -174,7 +174,11 @@ Hai bản của một đề SHALL được coi là trùng đáp án khi có cùn
 - **THEN** hai bản trùng đáp án
 
 ### Requirement: Báo đề không được nhập
-`restoreBackup` SHALL trả `{skippedPaperExams: string[]}`: tên trên máy của các đề có mẫu hoặc đáp án khác khi gộp, kể cả khi tệp không kèm kết quả. Chế độ thay thế trả mảng rỗng.
+`restoreBackup` SHALL trả `{skippedPaperExams: string[]}`: tên trên máy của các đề có kết quả trong tệp không được nhập khi gộp vì mẫu hoặc đáp án khác. Tệp không có kết quả của đề đó, hoặc chế độ thay thế, thì không báo.
+
+#### Scenario: Tệp không kèm kết quả
+- **WHEN** gộp một tệp có đáp án khác nhưng không có kết quả cho đề đó
+- **THEN** đề trên máy còn nguyên, `skippedPaperExams` rỗng
 
 #### Scenario: Thay thế không báo
 - **WHEN** khôi phục thay thế một tệp có đáp án khác với đề chưa có kết quả trên máy

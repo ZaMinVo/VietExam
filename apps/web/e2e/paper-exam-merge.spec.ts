@@ -80,6 +80,7 @@ const restore = async (page: Page, local: { id: string }[], file: { id: string }
 
 const template51 = {
   templateId: 51,
+  results: [{ ...result, part1: Array(12).fill("A"), part2: Array(4).fill(["D", "D", "D", "D"]), part3: Array(6).fill("1") }],
   keys: [
     {
       variantCode: "107",
@@ -92,14 +93,18 @@ for (const [name, changes] of [
   ["một đáp án khác", { keys: [key("107", "0,6"), key("108")] }],
   ["tệp thừa mã đề", { keys: [key("107"), key("108"), key("109")] }],
   ["tệp thiếu mã đề", { keys: [key("107")] }],
-  ["mẫu khác", { ...template51, results: [] }],
-  ["đáp án khác, tệp không kèm kết quả", { keys: [key("107", "0,6"), key("108")], results: [] }],
+  ["mẫu khác", template51],
 ] as const) {
   test(`Gộp giữ nguyên đề trên máy và báo tên: ${name}`, async ({ page }) => {
     const done = await restore(page, [exam()], [inFile(changes)]);
     expect(done).toEqual({ report: { skippedPaperExams: ["Trên máy"] }, exams: [exam()] });
   });
 }
+
+test("Gộp: đáp án khác nhưng tệp không kèm kết quả thì giữ nguyên, không báo vì không bỏ điểm nào", async ({ page }) => {
+  const done = await restore(page, [exam()], [inFile({ keys: [key("107", "0,6")], results: [] })]);
+  expect(done).toEqual({ report: { skippedPaperExams: [] }, exams: [exam()] });
+});
 
 test("Gộp: đề trên máy đã có kết quả, đáp án khác thì giữ nguyên và báo tên", async ({ page }) => {
   const mine = exam({ results: [{ ...result, studentCode: "000042" }] });
@@ -155,6 +160,9 @@ test("Màn khôi phục báo tên từng đề không nhập điểm khi Gộp",
 
 test("Gộp không bỏ qua đề nào thì không cảnh báo", async ({ page }) => {
   const dialog = await openPreview(page, await prepare(page, [exam()], [inFile()]));
+  // Đề trùng đáp án nhận cả tên trong tệp, nên không được hứa giữ nguyên mọi dữ liệu.
+  await expect(dialog.getByTestId("backup-preview")).not.toContainText("giữ nguyên dữ liệu cũ");
+  await expect(dialog.getByTestId("backup-preview")).toContainText("giữ đáp án và điểm trên máy");
   await dialog.getByRole("button", { name: "Khôi phục (Gộp)" }).click();
   await expect(dialog.getByText("Đã gộp dữ liệu từ bản sao lưu vào máy.")).toBeVisible();
   await expect(dialog.getByTestId("restore-skipped-papers")).toHaveCount(0);
