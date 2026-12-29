@@ -10,7 +10,8 @@ export default defineConfig({
       provider: "v8",
       // Liệt kê mã nguồn để file chưa có test nào vẫn được tính. Ngoài danh sách là file cấu hình,
       // script đóng gói, e2e và bench: không chạy trong sản phẩm.
-      include: ["{packages,apps}/*/src/**/*.{ts,tsx,js,mjs,cjs}", "apps/web/csp.ts", "apps/web/public/sw.js"],
+      // Riêng apps/web/public/sw.js có chạy nhưng bộ đo v8 báo 0 dòng nên chưa tính được.
+      include: ["{packages,apps}/*/src/**/*.{ts,tsx,js,mjs,cjs}", "apps/web/csp.ts"],
       // Khai báo kiểu không có mã chạy; file test không phải mã nguồn.
       exclude: ["**/*.d.ts", "**/*.test.{ts,tsx}"],
       reporter: ["text", "json-summary"],
