@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { openQuestion } from "./bank-view";
 
 const nav = (page: Page, name: RegExp) =>
   page.getByRole("navigation", { name: "Mục chính" }).getByRole("button", { name }).click();
@@ -48,6 +49,7 @@ test("1280: xóa câu lỗi lần hai thì câu lỗi vẫn hiện trong khung n
     };
   });
   for (let i = 0; i < 2; i++) {
+    await openQuestion(page.locator(".ve-q-row").last());
     await page.locator(".ve-q-row").last().getByRole("button", { name: /Xóa câu/ }).click();
     await page.locator(".ant-popover:visible").getByRole("button", { name: "Xóa câu" }).click();
     const alert = page.getByRole("alert");

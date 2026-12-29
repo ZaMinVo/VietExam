@@ -2122,13 +2122,8 @@ details[open] > .details-summary::before {
 }
 
 .ve-q-row {
-  display: grid;
-  grid-template-columns: 150px minmax(0, 1fr) 160px;
-  gap: 16px;
-  padding: 16px 20px;
   border-bottom: 1px solid #f0ebe3;
   border-left: 3px solid transparent;
-  align-items: flex-start;
 }
 
 .ve-q-row:last-child {
@@ -2140,39 +2135,144 @@ details[open] > .details-summary::before {
   background: #fffcf7;
 }
 
+.ve-q-row.is-expanded {
+  background: #fcfaf6;
+}
+
+.ve-q-toggle {
+  appearance: none;
+  width: 100%;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  padding: 12px 18px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font: inherit;
+  color: inherit;
+  min-height: 44px;
+}
+
+.ve-q-toggle:hover {
+  background: rgba(15, 76, 107, 0.04);
+}
+
+.ve-q-toggle:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.ve-q-toggle-main {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.ve-q-num-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.ve-q-chapter-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
 .ve-q-num {
   font-size: 13.5px;
   font-weight: 700;
   color: var(--text);
+  white-space: nowrap;
 }
 
 .ve-q-row.is-warn .ve-q-num {
   color: #92400e;
 }
 
+.ve-q-stem-preview {
+  font-size: 13.5px;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+
+.ve-q-row.is-expanded .ve-q-stem-preview {
+  display: none;
+}
+
+.ve-q-toggle-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.ve-q-chip {
+  font-size: 11.5px;
+  color: var(--text-muted);
+  background: #f0f4f7;
+  border-radius: 999px;
+  padding: 2px 8px;
+  max-width: 140px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ve-q-chip.is-level {
+  font-weight: 600;
+  color: var(--accent);
+}
+
+.ve-q-chevron {
+  font-size: 13px;
+  color: var(--text-muted);
+  width: 16px;
+  text-align: center;
+}
+
+.ve-q-detail {
+  padding: 0 18px 14px 32px;
+}
+
 .ve-q-topic {
   font-size: 12.5px;
   color: var(--text-muted);
-  margin-top: 2px;
 }
 
 .ve-q-stem {
-  margin: 0 0 6px;
+  margin: 0 0 8px;
   font-size: 14px;
   font-weight: 600;
   color: var(--text);
-  line-height: 1.45;
+  line-height: 1.5;
 }
 
 .ve-q-options {
   list-style: none;
   margin: 0;
   padding: 0;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 16px;
-  font-size: 13px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px 16px;
+  font-size: 13.5px;
   color: var(--text-muted);
+}
+
+.ve-q-opt {
+  line-height: 1.45;
+  overflow-wrap: anywhere;
 }
 
 .ve-q-opt.is-correct {
@@ -2180,8 +2280,27 @@ details[open] > .details-summary::before {
   font-weight: 700;
 }
 
+.ve-q-correct-tag {
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.ve-q-detail-foot {
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
 .ve-q-flags {
-  margin-top: 4px;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
 }
 
 .ve-q-flag-ok {
@@ -2190,18 +2309,10 @@ details[open] > .details-summary::before {
   font-weight: 600;
 }
 
-.ve-q-right {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 6px;
-  text-align: right;
-}
-
 .ve-q-status {
-  font-size: 12.5px;
+  font-size: 12px;
   color: var(--text-muted);
-  font-weight: 500;
+  font-weight: 600;
   white-space: nowrap;
 }
 
@@ -2211,9 +2322,174 @@ details[open] > .details-summary::before {
 }
 
 .ve-q-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+}
+
+/* Dải màu theo chương và ô báo câu gần trùng (khung atlat đợt 2) */
+.ve-chapter-strip {
+  display: flex;
+  width: 100%;
+  min-height: 36px;
+  border-radius: 10px;
+  overflow: hidden;
+  margin-bottom: 10px;
+  gap: 2px;
+  background: var(--surface);
+  box-shadow: 0 1px 4px rgba(15, 76, 107, 0.08);
+}
+
+.ve-chapter-seg {
+  appearance: none;
+  border: 0;
+  padding: 6px 8px;
+  color: #ffffff;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  min-width: 18px;
+  min-height: 36px;
   display: flex;
   align-items: center;
-  gap: 10px;
+  justify-content: center;
+  overflow: hidden;
+  transition: opacity 0.15s ease;
+}
+
+.ve-chapter-seg.is-dimmed {
+  opacity: 0.45;
+}
+
+.ve-chapter-seg.is-active {
+  outline: 2px solid #0b2230;
+  outline-offset: -2px;
+}
+
+.ve-chapter-seg:focus-visible {
+  outline: 3px solid #0b2230;
+  outline-offset: -3px;
+  z-index: 1;
+}
+
+.ve-chapter-seg-label {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ve-dup-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 10px 14px;
+  margin-bottom: 10px;
+  border-radius: 10px;
+  border: 1px solid #e7c98f;
+  background: #fff9ec;
+  color: #7c4a03;
+  font-size: 13.5px;
+}
+
+.ve-dup-banner-text {
+  font-weight: 600;
+}
+
+/* Bộ lọc chương / mức độ ở cột trái */
+.ve-side-filters {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.ve-side-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ve-side-heading {
+  font-size: 11.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+  padding: 0 6px 4px;
+}
+
+.ve-side-empty {
+  margin: 0;
+  padding: 2px 6px;
+  font-size: 12.5px;
+  color: var(--text-muted);
+}
+
+.ve-side-item {
+  appearance: none;
+  width: 100%;
+  border: 0;
+  background: transparent;
+  border-radius: 8px;
+  padding: 6px 8px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font: inherit;
+  font-size: 13px;
+  color: var(--text);
+  cursor: pointer;
+  text-align: left;
+  min-height: 36px;
+}
+
+.ve-side-item:hover {
+  background: rgba(15, 76, 107, 0.07);
+}
+
+.ve-side-item.is-active {
+  background: #e6f0f5;
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.ve-side-item:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.ve-side-item-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.ve-side-item-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ve-side-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+.ve-side-item-count {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+
+.ve-side-item.is-active .ve-side-item-count {
+  color: var(--accent);
 }
 
 .ve-link-btn {
@@ -2475,9 +2751,8 @@ details[open] > .details-summary::before {
     padding: 18px calc(20px + env(safe-area-inset-right, 0px)) calc(40px + env(safe-area-inset-bottom, 0px)) calc(20px + env(safe-area-inset-left, 0px));
   }
 
-  .ve-q-row {
-    grid-template-columns: 112px minmax(0, 1fr) 168px;
-    gap: 12px;
+  .ve-q-toggle {
+    padding: 12px 14px;
   }
 }
 
@@ -2536,17 +2811,63 @@ details[open] > .details-summary::before {
     min-width: 8px;
   }
 
-  .ve-q-row {
-    grid-template-columns: 1fr;
-    gap: 6px;
-    padding: 14px 14px;
+  .ve-chapter-seg-label {
+    display: none;
   }
 
-  .ve-q-right {
-    flex-direction: row;
-    align-items: center;
-    justify-content: space-between;
-    text-align: left;
+  .ve-chapter-seg {
+    min-height: 44px;
+  }
+
+  .ve-side-item {
+    min-height: 44px;
+  }
+
+  .ve-q-toggle {
+    flex-wrap: wrap;
+    padding: 12px 14px;
+    gap: 6px;
+  }
+
+  .ve-q-toggle-meta {
+    width: 100%;
+    flex-wrap: wrap;
+    justify-content: flex-start;
+  }
+
+  .ve-q-detail {
+    padding: 0 14px 14px;
+  }
+
+  .ve-q-options {
+    grid-template-columns: 1fr;
+  }
+
+  .ve-bank-controls {
+    width: 100%;
+  }
+
+  .ve-search-input {
+    width: 140px;
+  }
+
+  .ve-select-inline {
+    max-width: 100%;
+    min-height: 44px;
+  }
+
+  .ve-link-btn {
+    min-height: 44px;
+    padding: 8px 10px;
+  }
+
+  .ve-q-actions {
+    gap: 8px;
+  }
+
+  .ve-q-actions .ve-link-btn {
+    min-width: 44px;
+    justify-content: center;
   }
 }
 

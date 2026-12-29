@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { bankCount } from "./bank-view";
 
 const SCREENSHOT_DIR = process.env.VIETEXAM_SCREENSHOT_DIR ?? "";
 
@@ -47,7 +48,7 @@ test.describe("Luồng giáo viên VietExam (offline-first)", () => {
     // 3. Xem kho câu hỏi, tìm kiếm phân biệt dấu và xác nhận IndexedDB giữ dữ liệu
     await page.getByRole("button", { name: /^Kho câu hỏi/ }).click();
     await expect(page.getByRole("heading", { name: "Kho câu hỏi" })).toBeVisible();
-    await expect(page.getByText("10 câu", { exact: true })).toBeVisible();
+    await expect(bankCount(page, "10 câu")).toBeVisible();
 
     const searchInput = page.getByLabel("Tìm câu hỏi");
     await searchInput.fill("sóng");
@@ -55,7 +56,7 @@ test.describe("Luồng giáo viên VietExam (offline-first)", () => {
     await searchInput.fill("song");
     await expect(page.getByText("Không tìm thấy câu hỏi phù hợp")).toBeVisible();
     await page.getByRole("button", { name: "Xóa lọc" }).click();
-    await expect(page.getByText("10 câu", { exact: true })).toBeVisible();
+    await expect(bankCount(page, "10 câu")).toBeVisible();
 
     if (SCREENSHOT_DIR) {
       await page.screenshot({ path: `${SCREENSHOT_DIR}/03-bank-desktop.png`, fullPage: true });
@@ -93,7 +94,7 @@ test.describe("Luồng giáo viên VietExam (offline-first)", () => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.getByRole("button", { name: "Mở menu điều hướng" }).click();
     await page.getByRole("button", { name: /^Kho câu hỏi/ }).click();
-    await expect(page.getByText("10 câu", { exact: true })).toBeVisible();
+    await expect(bankCount(page, "10 câu")).toBeVisible();
     if (SCREENSHOT_DIR) {
       await page.screenshot({ path: `${SCREENSHOT_DIR}/05-bank-mobile.png`, fullPage: true });
     }
@@ -112,7 +113,7 @@ test.describe("Luồng giáo viên VietExam (offline-first)", () => {
     await expect(page.getByRole("heading", { name: "Tải đề lên" })).toBeVisible();
     await page.getByRole("button", { name: "Mở menu điều hướng" }).click();
     await page.getByRole("button", { name: /^Kho câu hỏi/ }).click();
-    await expect(page.getByText("10 câu", { exact: true })).toBeVisible();
+    await expect(bankCount(page, "10 câu")).toBeVisible();
 
     await page.getByRole("navigation", { name: "Mục chính" }).getByRole("button", { name: /^Tạo đề/ }).click();
     await page.getByRole("button", { name: "Trộn đề thử" }).click();

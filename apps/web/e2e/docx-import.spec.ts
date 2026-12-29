@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { strToU8, zipSync } from "fflate";
+import { bankCount, openQuestion } from "./bank-view";
 
 // Tệp .docx tự tạo trong bộ nhớ để kiểm thử luồng nhập qua Web Worker; không chép đề có bản quyền.
 function createSampleDocx(): Buffer {
@@ -59,6 +60,10 @@ test("nhập tệp .docx qua Web Worker → hiện số câu, cảnh báo OLE_OB
   await expect(oleRow).toContainText("Đoạn 3");
 
   await page.getByRole("button", { name: /^Kho câu hỏi/ }).click();
-  await expect(page.getByText("2 câu", { exact: true })).toBeVisible();
-  await expect(page.getByText("có công thức", { exact: true })).toBeVisible();
+  await expect(bankCount(page, "2 câu")).toBeVisible();
+  const rows = page.locator(".ve-q-row");
+  await expect(rows).toHaveCount(2);
+  const formulaTag = page.getByText("có công thức", { exact: true });
+  for (let i = 0; i < 2 && !(await formulaTag.isVisible()); i++) await openQuestion(rows.nth(i));
+  await expect(formulaTag).toBeVisible();
 });
