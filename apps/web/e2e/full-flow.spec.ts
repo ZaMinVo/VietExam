@@ -2,6 +2,7 @@
 import { readFile } from "node:fs/promises";
 import { expect, test, type Page } from "@playwright/test";
 import { strToU8, zipSync } from "fflate";
+import { bankCount } from "./bank-view";
 
 interface Sample {
   stem: string;
@@ -91,7 +92,7 @@ for (const [format, makeFile] of [["CSV", csvFile], [".docx", docxFile]] as cons
     await expect(pair).toHaveCount(0);
 
     await nav(page, /^Kho câu hỏi/);
-    await expect(page.getByText("3 câu", { exact: true })).toBeVisible();
+    await expect(bankCount(page, "3 câu")).toBeVisible();
     await page.getByLabel("Tìm câu hỏi").fill("dời đô");
     await expect(page.getByText("(đang hiện 1 câu)")).toBeVisible();
     await expect(page.getByText(KEPT[2]!.stem)).toBeVisible();
@@ -199,5 +200,5 @@ test("sửa 5 lỗi luồng giáo viên: giữ cả hai bền, giữ kết quả
   await page.locator("#file-upload").setInputFiles(extraCsv);
   await expect(page.getByText(/Đã gộp 1 câu mới từ extra\.csv/)).toBeVisible();
   await nav(page, /^Kho câu hỏi/);
-  await expect(page.getByText("5 câu", { exact: true })).toBeVisible();
+  await expect(bankCount(page, "5 câu")).toBeVisible();
 });

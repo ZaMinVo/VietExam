@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { openQuestion } from "./bank-view";
 
 test.describe("đợt 1: lỗi tiếng Việt đúng chỗ, ít thông báo, chọn số mã đề", () => {
   test("màn bình thường chưa nhập gì: 0 banner, đúng 1 nút chính ở mỗi bước", async ({ page }) => {
@@ -130,6 +131,7 @@ test.describe("đợt 1: lỗi tiếng Việt đúng chỗ, ít thông báo, ch�
     await page.getByRole("navigation", { name: "Mục chính" }).getByRole("button", { name: /^Kho đề/ }).click();
     await expect(page.locator(".ve-q-row")).toHaveCount(10);
 
+    await openQuestion(page.locator(".ve-q-row").first());
     await page.locator(".ve-q-row").first().getByRole("button", { name: /Xóa câu/ }).click();
     const pop = page.locator(".ant-popover");
     await expect(pop).toBeVisible();

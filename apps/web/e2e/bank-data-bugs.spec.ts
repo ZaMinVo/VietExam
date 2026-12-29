@@ -1,5 +1,6 @@
 // Ba lỗi dữ liệu chặn release: xóa một kho, nhập lại CSV ở chế độ gộp, sửa tay sau khi rút ma trận.
 import { expect, test, type Page } from "@playwright/test";
+import { openQuestion } from "./bank-view";
 
 const nav = (page: Page, name: RegExp) =>
   page.getByRole("navigation").getByRole("button", { name }).first().click();
@@ -98,6 +99,8 @@ test("nhập lại ở chế độ gộp giữ cờ giữ thứ tự, chương v
   const tagged = csv("goc.csv", ["question,A,B,answer,chapter,level", "Một cộng một?,1,2,B,Số học,Nhận biết"]);
   await importFile(page, tagged, /Đã nhập 1 câu/);
   await openBankTab(page);
+  const row = page.locator(".ve-q-row");
+  await openQuestion(row);
   await page.getByRole("button", { name: "Khóa thứ tự" }).click();
   const keep = page.getByRole("button", { name: "Cho đảo" });
   await expect(keep).toBeVisible();
@@ -105,9 +108,11 @@ test("nhập lại ở chế độ gộp giữ cờ giữ thứ tự, chương v
   // Lần hai: tệp không còn cột chapter/level.
   await importFile(page, csv("lai.csv", ["question,A,B,answer", "Một cộng một?,1,2,B"]), /Đã gộp 0 câu mới/);
   await openBankTab(page);
+  await openQuestion(row);
   await expect(keep).toBeVisible();
   await page.reload();
   await openBankTab(page);
+  await openQuestion(row);
   await expect(keep).toBeVisible();
   await expect(page.getByLabel("Lọc theo chương").locator("option", { hasText: "Số học" })).toHaveCount(1);
 });

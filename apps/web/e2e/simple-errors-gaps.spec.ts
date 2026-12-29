@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { openQuestion } from "./bank-view";
 
 const nav = (page: Page, name: RegExp) =>
   page.getByRole("navigation", { name: "Mục chính" }).getByRole("button", { name }).click();
@@ -76,6 +77,7 @@ test("Xóa câu cuối danh sách bị lỗi: câu báo lỗi nằm trong khung 
       throw new DOMException("gia lap", "UnknownError");
     };
   });
+  await openQuestion(page.locator(".ve-q-row").last());
   await page.locator(".ve-q-row").last().getByRole("button", { name: /Xóa câu/ }).click();
   await page.locator(".ant-popover").getByRole("button", { name: "Xóa câu" }).click();
   const alert = page.getByRole("alert");
