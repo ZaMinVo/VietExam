@@ -26,3 +26,17 @@ npm run lint
 - GitHub Actions phải ghim theo commit SHA đầy đủ, quyền tối thiểu.
 - Không làm yếu kiểm tra bắt buộc để cho qua.
 - Secrets và dữ liệu học sinh: xem `SECURITY.md`.
+
+## Đặc tả trước khi viết mã (OpenSpec)
+
+Cài công cụ bằng `npm ci --ignore-scripts`. Tắt telemetry bằng `OPENSPEC_TELEMETRY=0`. Đặc tả hiện hành ở `openspec/specs/`, thay đổi đang làm ở `openspec/changes/`.
+
+1. Đổi hành vi thì tạo một change. Tên bắt đầu bằng động từ (ví dụ `add-...`, `fix-...`), nhánh đặt cùng tên.
+2. ZaMin duyệt đặc tả trước khi viết mã.
+3. Rigel viết test theo Scenario. Người viết mã không sửa các test đó.
+4. Chạy `OPENSPEC_TELEMETRY=0 npm run spec:validate` trước khi mở PR.
+5. Sau khi merge thì archive change.
+
+- Lỗi nhỏ không đổi đặc tả: đặt `skip_specs: true` trong `.openspec.yaml` của change.
+- Miễn trừ: đợt đổi giao diện đang làm không cần change, **trừ** phần đổi dữ liệu, chấm điểm hoặc xuất tệp.
+- Không viết đặc tả bù cho toàn bộ app; chỉ viết khi có change chạm tới.
