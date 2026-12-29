@@ -471,6 +471,10 @@ export async function savePaperExam(bankId: string, exam: PaperExam): Promise<vo
 
 const CLASS_DATA_EPOCH_KEY = "__omrClassDataEpoch__";
 const CLASS_DATA_CLEAR_CHANNEL = "vietexam-class-data-clear";
+const TAB_INSTANCE_ID =
+  typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+    ? crypto.randomUUID()
+    : `tab-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 
 function samePaperExam(a: PaperExam, b: PaperExam): boolean {
   return (
@@ -486,7 +490,7 @@ function notifyClassDataCleared(): void {
   if (typeof BroadcastChannel === "undefined") return;
   try {
     const channel = new BroadcastChannel(CLASS_DATA_CLEAR_CHANNEL);
-    channel.postMessage({ type: "cleared" });
+    channel.postMessage({ type: "cleared", senderId: TAB_INSTANCE_ID });
     channel.close();
   } catch {
     // Trình duyệt không hỗ trợ hoặc đã đóng kênh.
@@ -499,7 +503,10 @@ export function onClassDataCleared(listener: () => void): () => void {
   try {
     channel = new BroadcastChannel(CLASS_DATA_CLEAR_CHANNEL);
     channel.onmessage = (event) => {
-      if (event.data && typeof event.data === "object" && (event.data as { type?: string }).type === "cleared") {
+      if (!event.data || typeof event.data !== "object") return;
+      const data = event.data as { type?: string; senderId?: string };
+      // Bỏ qua tin do chính tab này gửi để handleClassDataCleared không tự tăng omrEpochRef và thoát sớm trước /close.
+      if (data.type === "cleared" && data.senderId !== TAB_INSTANCE_ID) {
         listener();
       }
     };

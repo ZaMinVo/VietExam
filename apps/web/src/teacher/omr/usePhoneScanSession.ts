@@ -593,6 +593,7 @@ export function usePhoneScanSession(opts: UsePhoneScanSessionOptions): PhoneScan
       setError(null);
       setNotice(null);
       setCreating(true);
+      const startEpoch = getOmrEpoch();
       try {
         const keyString = generateKey();
         const key = await importKey(keyString);
@@ -625,6 +626,13 @@ export function usePhoneScanSession(opts: UsePhoneScanSessionOptions): PhoneScan
           receivedCount: 0,
           rejectedCount: 0,
         };
+        // Nếu dữ liệu lớp bị xóa trong lúc đang tạo phiên thì đóng phiên trên relay và không lưu khóa lên máy.
+        if (getOmrEpoch() !== startEpoch) {
+          void closeLiveSession(next.relayBase, next.sessionId, next.teacherToken, { timeoutMs: 4_000 }).catch(
+            () => undefined,
+          );
+          return;
+        }
         cursorRef.current = "";
         seenSeqRef.current = new Map();
         setCounts({ joined: 0, submitted: 0 });
@@ -635,12 +643,14 @@ export function usePhoneScanSession(opts: UsePhoneScanSessionOptions): PhoneScan
         await persistSession(next);
         setNotice("Đã tạo phiên nhận ảnh. Mở mã QR bằng điện thoại để chụp phiếu.");
       } catch (err) {
-        setError(toUserMessage(err, "mo-phien"));
+        if (getOmrEpoch() === startEpoch) {
+          setError(toUserMessage(err, "mo-phien"));
+        }
       } finally {
         setCreating(false);
       }
     },
-    [relayUrl, persistSession],
+    [relayUrl, persistSession, getOmrEpoch],
   );
 
   const closeLocalOnly = useCallback(async (): Promise<StoredPhoneScanSession | null> => {

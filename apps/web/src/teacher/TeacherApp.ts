@@ -25,6 +25,7 @@ import {
   loadDuplicateDecisions,
   clearAllOmrClassData,
   countAllOmrClassData,
+  loadActivePhoneScanSession,
   onClassDataCleared,
   loadExams,
   loadLastImportMeta,
@@ -552,7 +553,10 @@ export function TeacherApp() {
     // Tăng thế hệ ngay lập tức để mọi lượt đọc/lưu OMR bắt đầu trước đó bị hủy/bỏ kết quả.
     const clearEpoch = ++omrEpochRef.current;
     // Dừng SSE và xóa khóa/token phiên trên máy trước (không chờ mạng).
-    const sessionToClose = await phoneScan.closeLocalOnly();
+    // Nếu tab này chưa nạp phiên do tab kia tạo thì đọc từ IndexedDB trước khi xóa để vẫn gửi /close.
+    const localSession = await phoneScan.closeLocalOnly();
+    const savedSession = localSession ? null : await loadActivePhoneScanSession().catch(() => null);
+    const sessionToClose = localSession ?? (savedSession?.status === "open" ? savedSession : null);
     const pendingWrites = Array.from(omrQueueRef.current.values());
     setConfirmClearOmrClass(false);
     setOmrClassNotice(null);
@@ -608,6 +612,8 @@ export function TeacherApp() {
   useEffect(() => {
     return onClassDataCleared(() => {
       omrEpochRef.current += 1;
+      // Đóng phiên nhận ảnh cục bộ ở tab này để dừng SSE và tránh ghi lại __omrActiveScanSession__ sau khi tab kia đã xóa.
+      void phoneScan.closeLocalOnly();
       omrCacheRef.current.clear();
       setOmrItems([]);
       setOmrRosterText("");
@@ -622,7 +628,7 @@ export function TeacherApp() {
         })
         .catch(() => undefined);
     });
-  }, []);
+  }, [phoneScan.closeLocalOnly]);
 
   const handleLiveSessionsChange = useCallback((sessions: StoredLiveSession[]) => {
     setLiveSessionCount(sessions.length);
