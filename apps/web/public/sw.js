@@ -1,5 +1,6 @@
 /* global self, caches, fetch, URL, Request, Response, AbortController, setTimeout, clearTimeout */
 // __BUILD_ID__ được vite.config.ts thay bằng mã băm của bản build.
+// Bộ icon thương hiệu v2 (mẫu d — phiếu trả lời, 2026-12-29).
 const CACHE_PREFIX = "vietexam-teacher-shell-";
 const CACHE_NAME = `${CACHE_PREFIX}__BUILD_ID__`;
 const PRECACHE_URLS = [
