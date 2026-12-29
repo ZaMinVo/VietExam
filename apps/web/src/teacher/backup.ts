@@ -52,7 +52,7 @@ export interface BackupSummary {
 export interface RestoreReport {
   /** Titles, as on this machine, of paper exams whose results in the file were left out: other key or template. */
   skippedPaperExams: string[];
-  /** Same key and template, but this machine already has results. Only present when merging left some out. */
+  /** Same key and template, but this machine already has results. Only present when some were left out. */
   skippedPaperResults?: SkippedPaperResults[];
 }
 
@@ -338,8 +338,9 @@ function countMissingResults(mine: PaperExam, theirs: PaperExam): number {
 
 /**
  * Paper exams of one bank after a restore. Results on this machine are never lost, and merging never
- * changes a key: results graded with another key are left out and the exam is reported in `skipped`.
- * Results are not combined either: when both sides have some, those only in the file are counted in `skipped`.
+ * changes a key. In both modes, results in the file that are left out are reported in `skipped`: graded
+ * with another key, the exam is named; same key, those not on this machine are counted, as results are
+ * not combined.
  * A version 1 file cannot hold paper exams, so it says nothing about them and none is removed.
  */
 function mergePaperExams(local: PaperExam[], file: PaperExam[], replace: boolean, skipped: Required<RestoreReport>): PaperExam[] {
@@ -347,12 +348,13 @@ function mergePaperExams(local: PaperExam[], file: PaperExam[], replace: boolean
   const kept = local.flatMap((mine) => {
     const theirs = fromFile.get(mine.id);
     fromFile.delete(mine.id);
-    if (!replace && theirs && !sameKeys(mine, theirs)) {
+    // Replace takes the file's exam over one without results, so nothing of the file is left out then.
+    if (theirs && (!replace || mine.results.length > 0) && !sameKeys(mine, theirs)) {
       if (theirs.results.length > 0) skipped.skippedPaperExams.push(mine.title);
       return [mine];
     }
     if (mine.results.length > 0) {
-      const count = !replace && theirs ? countMissingResults(mine, theirs) : 0;
+      const count = theirs ? countMissingResults(mine, theirs) : 0;
       if (count > 0) skipped.skippedPaperResults.push({ title: mine.title, count });
       return [mine];
     }

@@ -174,7 +174,7 @@ Hai bản của một đề SHALL được coi là trùng đáp án khi có cùn
 - **THEN** hai bản trùng đáp án
 
 ### Requirement: Báo đề không được nhập
-`restoreBackup` SHALL trả `{skippedPaperExams: string[]}`: tên trên máy của các đề có kết quả trong tệp không được nhập khi gộp vì mẫu hoặc đáp án khác. Tệp không có kết quả của đề đó, hoặc chế độ thay thế, thì không báo.
+`restoreBackup` SHALL trả `{skippedPaperExams: string[]}`: tên trên máy của các đề có kết quả trong tệp không được nhập vì mẫu hoặc đáp án khác, khi gộp, hoặc khi thay thế mà đề trên máy đã có kết quả. Tệp không có kết quả của đề đó, hoặc thay thế đề chưa có kết quả trên máy, thì không báo.
 
 #### Scenario: Tệp không kèm kết quả
 - **WHEN** gộp một tệp có đáp án khác nhưng không có kết quả cho đề đó
@@ -184,15 +184,23 @@ Hai bản của một đề SHALL được coi là trùng đáp án khi có cùn
 - **WHEN** khôi phục thay thế một tệp có đáp án khác với đề chưa có kết quả trên máy
 - **THEN** đề lấy bản trong tệp, `skippedPaperExams` rỗng
 
+#### Scenario: Thay thế đề đã có bài chấm, đáp án khác
+- **WHEN** khôi phục thay thế một tệp có kết quả, đáp án khác với đề đã có kết quả trên máy
+- **THEN** đề trên máy còn nguyên, `skippedPaperExams` có tên đề
+
 ### Requirement: Báo số bài không được nhập
-Khi gộp mà đề trùng mẫu, trùng đáp án và trên máy đã có kết quả, kết quả trong tệp MUST không được trộn vào. `restoreBackup` SHALL trả thêm `skippedPaperResults: {title, count}[]`: tên trên máy của đề và số kết quả trong tệp không có bản giống hệt trên máy. Giống hệt là bằng nhau ở mọi trường, kể cả `scannedAt`. Không có bài nào như vậy, hoặc chế độ thay thế, thì không có trường này.
+Ở cả hai chế độ, khi đề trùng mẫu, trùng đáp án và trên máy đã có kết quả, kết quả trong tệp MUST không được trộn vào. `restoreBackup` SHALL trả thêm `skippedPaperResults: {title, count}[]`: tên trên máy của đề và số kết quả trong tệp không có bản giống hệt trên máy. Giống hệt là bằng nhau ở mọi trường, kể cả `scannedAt`. Không có bài nào như vậy thì không có trường này.
 
 #### Scenario: Tệp có bài khác
 - **WHEN** đề trên máy có một kết quả, bản trong tệp trùng đáp án và có kết quả đó cùng hai kết quả khác
 - **THEN** đề trên máy còn nguyên, `skippedPaperResults` có tên đề với `count` là 2, `skippedPaperExams` rỗng
 
+#### Scenario: Thay thế, tệp có bài khác
+- **WHEN** khôi phục thay thế một tệp trùng đáp án, có hai kết quả khác, lên đề đã có kết quả
+- **THEN** đề trên máy còn nguyên, `skippedPaperResults` có tên đề với `count` là 2
+
 #### Scenario: Mọi bài giống hệt
-- **WHEN** mọi kết quả của đề trong tệp đều giống hệt kết quả trên máy
+- **WHEN** gộp hoặc thay thế mà mọi kết quả của đề trong tệp (trùng đáp án) đều giống hệt kết quả trên máy
 - **THEN** báo cáo không có `skippedPaperResults`
 
 ### Requirement: Khôi phục giữ kết quả trên máy

@@ -1,5 +1,5 @@
-// Khôi phục kiểu Gộp: đáp án và mẫu của đề phiếu giấy trên máy không bao giờ bị tệp thay;
-// đề bị bỏ qua được báo tên cho giáo viên.
+// Khôi phục: kiểu Gộp không bao giờ thay đáp án và mẫu của đề phiếu giấy trên máy; cả hai kiểu
+// giữ bài chấm trên máy. Điểm trong tệp không được nhập thì báo cho giáo viên.
 import { fileURLToPath } from "node:url";
 import { expect, test, type Page } from "@playwright/test";
 import { build } from "vite";
@@ -160,6 +160,27 @@ test("Gộp: máy đã có bài chấm mà tệp không kèm kết quả thì kh
   expect(done).toEqual({ report: { skippedPaperExams: [] }, exams: [mine] });
 });
 
+test("Thay thế: máy đã có bài chấm thì giữ nguyên và báo đúng số bài khác trong tệp", async ({ page }) => {
+  const mine = exam({ results: [onMachine] });
+  const done = await restore(page, [mine], [inFile({ results: [onMachine, regraded, result] })], "replace");
+  expect(done).toEqual({
+    report: { skippedPaperExams: [], skippedPaperResults: [{ title: "Trên máy", count: 2 }] },
+    exams: [mine],
+  });
+});
+
+test("Thay thế: máy đã có bài chấm, đáp án khác thì giữ nguyên và báo tên như Gộp", async ({ page }) => {
+  const mine = exam({ results: [onMachine] });
+  const done = await restore(page, [mine], [inFile({ keys: [key("107", "0,6")] })], "replace");
+  expect(done).toEqual({ report: { skippedPaperExams: ["Trên máy"] }, exams: [mine] });
+});
+
+test("Thay thế: bài trong tệp giống hệt bài trên máy thì không báo", async ({ page }) => {
+  const mine = exam({ results: [onMachine, result] });
+  const done = await restore(page, [mine], [inFile({ results: [result, onMachine] })], "replace");
+  expect(done).toEqual({ report: { skippedPaperExams: [] }, exams: [mine] });
+});
+
 async function openPreview(page: Page, bytes: number[]) {
   await page.goto("/");
   await page.getByRole("button", { name: "Sao lưu / Khôi phục" }).click();
@@ -230,6 +251,24 @@ test("Màn khôi phục không báo khi mọi bài trong tệp giống hệt bà
   await expect(dialog.getByText("Đã gộp dữ liệu từ bản sao lưu vào máy.")).toBeVisible();
   await expect(dialog.getByTestId("restore-skipped-results")).toHaveCount(0);
   await expect(dialog.getByTestId("restore-skipped-papers")).toHaveCount(0);
+});
+
+test("Màn khôi phục báo tên đề và số bài không được nhập khi Thay thế", async ({ page }) => {
+  const bytes = await prepare(
+    page,
+    [exam({ title: "Toán giữa kỳ", results: [onMachine] }), exam({ id: "p2", title: "Lý cuối kỳ", results: [onMachine] })],
+    [inFile({ results: [onMachine, regraded, result] }), inFile({ id: "p2", keys: [key("107", "0,6")] })],
+  );
+  const dialog = await openPreview(page, bytes);
+  await dialog.getByText("Thay thế toàn bộ kho, câu hỏi, ảnh và đề").click();
+  await dialog.getByRole("button", { name: "Khôi phục (Thay thế)" }).click();
+  await page.getByRole("button", { name: "Thay thế ngay" }).click();
+  const results = dialog.getByTestId("restore-skipped-results");
+  await expect(results).toContainText("Không nhập 2 bài chấm từ tệp");
+  await expect(results.getByRole("listitem")).toHaveText(["Toán giữa kỳ: 2 bài"]);
+  const papers = dialog.getByTestId("restore-skipped-papers");
+  await expect(papers).toContainText("Không nhập điểm từ tệp cho 1 đề phiếu giấy");
+  await expect(papers.getByRole("listitem")).toHaveText(["Lý cuối kỳ"]);
 });
 
 for (const [version, file, message] of [
