@@ -175,6 +175,7 @@ export function BackupModal(props: BackupModalProps) {
             h("li", null, `Số kho môn: ${pendingBackup.summary.banks}`),
             h("li", null, `Số câu hỏi: ${pendingBackup.summary.questions}`),
             h("li", null, `Số đề đã tạo: ${pendingBackup.summary.exams}`),
+            h("li", null, `Số đề phiếu giấy: ${pendingBackup.summary.paperExams}`),
             h("li", null, `Phiên thi kèm theo: ${pendingBackup.summary.sessions} (${pendingBackup.summary.attempts} bài)`),
           ),
           h(

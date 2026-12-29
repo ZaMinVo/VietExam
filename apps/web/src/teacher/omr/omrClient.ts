@@ -1,8 +1,14 @@
+import type { ExamReadResult } from "@vietexam/core/omr/read";
 import type { ImageLike, ReadResult } from "@vietexam/core/omr/types";
 import type { OmrWorkerRequest, OmrWorkerResponse } from "./omrWorker";
 
 export interface ScanWorkerOutput {
   result: ReadResult;
+  elapsedMs: number;
+}
+
+export interface ExamScanWorkerOutput {
+  result: ExamReadResult;
   elapsedMs: number;
 }
 
@@ -18,11 +24,11 @@ export function normalizeStudentCode(raw: string): string {
   return trimmed.replace(/^0+/, "") || "0";
 }
 
-/**
- * Chạy `readSheet` trong Web Worker riêng để không khóa giao diện.
- */
-export function readSheetInWorker(image: ImageLike): Promise<ScanWorkerOutput> {
-  return new Promise<ScanWorkerOutput>((resolve, reject) => {
+function runWorker<T extends ReadResult | ExamReadResult>(
+  image: ImageLike,
+  mode: "classic" | "exam",
+): Promise<{ result: T; elapsedMs: number }> {
+  return new Promise((resolve, reject) => {
     const id = nextRequestId++;
     const worker = new Worker(new URL("./omrWorker.ts", import.meta.url), { type: "module" });
 
@@ -34,7 +40,7 @@ export function readSheetInWorker(image: ImageLike): Promise<ScanWorkerOutput> {
       const data = event.data;
       if (data.id !== id) return;
       cleanup();
-      resolve({ result: data.result, elapsedMs: data.elapsedMs });
+      resolve({ result: data.result as T, elapsedMs: data.elapsedMs });
     });
 
     worker.addEventListener("error", (event: ErrorEvent) => {
@@ -54,9 +60,24 @@ export function readSheetInWorker(image: ImageLike): Promise<ScanWorkerOutput> {
       width: image.width,
       height: image.height,
       buffer: copy.buffer,
+      mode,
     };
     worker.postMessage(request, [copy.buffer]);
   });
+}
+
+/**
+ * Chạy `readSheet` trong Web Worker riêng để không khóa giao diện.
+ */
+export function readSheetInWorker(image: ImageLike): Promise<ScanWorkerOutput> {
+  return runWorker<ReadResult>(image, "classic");
+}
+
+/**
+ * Chạy `readExamSheet` (mẫu 51–57) trong Web Worker riêng để không khóa giao diện.
+ */
+export function readExamSheetInWorker(image: ImageLike): Promise<ExamScanWorkerOutput> {
+  return runWorker<ExamReadResult>(image, "exam");
 }
 
 const MAX_READ_DIMENSION = 1800;

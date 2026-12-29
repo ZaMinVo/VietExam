@@ -769,7 +769,7 @@ export function LiveView(props: LiveViewProps) {
               h(
                 "p",
                 { style: { margin: "4px 0" } },
-                `Sẽ xóa ${summaryParts} trên máy (gồm mọi kho và bảng bài giấy trong Báo cáo; đồng thời gửi yêu cầu xóa phiên chưa hết hạn trên máy chủ). Kho câu hỏi và đề đã lưu sẽ được giữ nguyên.`,
+                `Sẽ xóa ${summaryParts} (gồm cả điểm thi giấy) trên máy ở mọi kho và bảng bài giấy trong Báo cáo; đồng thời gửi yêu cầu xóa phiên chưa hết hạn trên máy chủ. Kho câu hỏi, đề và đáp án đã lưu sẽ được giữ nguyên.`,
               ),
               h(
                 "p",

@@ -15,9 +15,9 @@
 - [x] 2.4 Lưu và sao lưu version 2.
 
 ## 3. Giao diện
-- [ ] 3.1 In theo mẫu.
-- [ ] 3.2 Nhập đáp án.
-- [ ] 3.3 Quét, xem lại, bảng điểm.
+- [x] 3.1 In theo mẫu.
+- [x] 3.2 Nhập đáp án.
+- [x] 3.3 Quét, xem lại, bảng điểm.
 
 ## 4. Kiểm chứng
 - [ ] 4.1 E2E và đo độ chính xác.

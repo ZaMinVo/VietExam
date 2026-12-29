@@ -171,6 +171,7 @@ export function TeacherApp() {
     scanCount: 0,
     rosterBankCount: 0,
   });
+  const [paperExamRefreshKey, setPaperExamRefreshKey] = useState(0);
   const [confirmClearOmrClass, setConfirmClearOmrClass] = useState(false);
   const [omrClassNotice, setOmrClassNotice] = useState<string | null>(null);
   const [omrClassError, setOmrClassError] = useState<string | null>(null);
@@ -269,6 +270,7 @@ export function TeacherApp() {
         setLiveSessionCount(loadedSessions.length);
         setOldSessionCount(findOldTeacherSessions(loadedSessions).length);
         setOmrClassCounts(loadedOmrCounts);
+    setPaperExamRefreshKey((k) => k + 1);
 
         const resolvedBankId = visibleBanks.some((b) => b.id === activeBankId)
           ? activeBankId
@@ -376,6 +378,7 @@ export function TeacherApp() {
     setLiveSessionCount(loadedSessions.length);
     setOldSessionCount(findOldTeacherSessions(loadedSessions).length);
     setOmrClassCounts(loadedOmrCounts);
+    setPaperExamRefreshKey((k) => k + 1);
     const nextId = visibleBanks.some((b) => b.id === activeBankId) ? activeBankId : DEFAULT_BANK_ID;
     setActiveBankId(nextId);
     await loadBankData(nextId);
@@ -592,6 +595,7 @@ export function TeacherApp() {
     setLiveSessionCount(sessions.length);
     setOldSessionCount(findOldTeacherSessions(sessions).length);
     setOmrClassCounts(omr);
+    setPaperExamRefreshKey((k) => k + 1);
     // Đóng phiên trên relay ở nền (có thời hạn), lỗi mạng không chặn việc xóa.
     if (sessionToClose) {
       phoneScan.closeRemoteInBackground(sessionToClose);
@@ -1576,6 +1580,12 @@ export function TeacherApp() {
                   handleSelectTab("report");
                 },
                 onGoToImport: () => handleSelectTab("import"),
+                paperExamRefreshKey,
+                onPaperDataChanged: () => {
+                  void countAllOmrClassData()
+                    .then((counts) => setOmrClassCounts(counts))
+                    .catch(() => undefined);
+                },
               }),
             )
           : null,
@@ -1653,7 +1663,7 @@ export function TeacherApp() {
                   h(
                     "p",
                     { className: "page-desc", style: { margin: "2px 0 0" } },
-                    `Đang lưu ${omrClassCounts.scanCount} ảnh phiếu và ${omrClassCounts.rosterBankCount} danh sách lớp (mọi kho). Không đụng kho câu hỏi hay đề đã lưu.`,
+                    `Đang lưu ${omrClassCounts.scanCount} ảnh phiếu và điểm thi giấy, ${omrClassCounts.rosterBankCount} danh sách lớp (mọi kho). Không đụng kho câu hỏi, đề và đáp án đã lưu.`,
                   ),
                 ),
                 !confirmClearOmrClass
@@ -1682,7 +1692,7 @@ export function TeacherApp() {
                     h(
                       "p",
                       { style: { margin: "4px 0" } },
-                      `Sẽ xóa ${omrClassCounts.scanCount} ảnh phiếu, ${omrClassCounts.rosterBankCount} danh sách lớp ở mọi kho và bảng bài giấy trong Báo cáo. Kho câu hỏi và đề đã lưu sẽ được giữ nguyên.`,
+                      `Sẽ xóa ${omrClassCounts.scanCount} ảnh phiếu và điểm thi giấy, ${omrClassCounts.rosterBankCount} danh sách lớp ở mọi kho và bảng bài giấy trong Báo cáo. Kho câu hỏi, đề và đáp án đã lưu sẽ được giữ nguyên.`,
                     ),
                     liveSessionCount > 0
                       ? h(
@@ -1702,7 +1712,7 @@ export function TeacherApp() {
                           onClick: () => {
                           void handleClassDataCleared()
                             .then(() => {
-                              setOmrClassNotice("Đã xóa ảnh phiếu, danh sách lớp ở mọi kho và bảng bài giấy.");
+                              setOmrClassNotice("Đã xóa ảnh phiếu, điểm thi giấy, danh sách lớp ở mọi kho và bảng bài giấy.");
                             })
                             .catch(() => {
                               // Lỗi đã được hiển thị qua banner class-data-error và đồng bộ lại từ IndexedDB.
