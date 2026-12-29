@@ -13,6 +13,7 @@
   "scripts": {
     "typecheck": "tsc -p tsconfig.json && tsc -p packages/core/tsconfig.json && tsc -p apps/web/tsconfig.json && tsc -p apps/web/tsconfig.e2e.json && tsc -p apps/desktop/tsconfig.json && tsc -p apps/mobile/tsconfig.json",
     "test": "vitest run",
+    "bench:external": "vitest run -c bench/external/vitest.config.ts",
     "lint": "eslint . --max-warnings 0",
     "build:desktop": "npm --workspace=apps/desktop run pack:mac",
     "test:desktop": "npm --workspace=apps/desktop run test:e2e",

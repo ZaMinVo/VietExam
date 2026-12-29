@@ -2,7 +2,7 @@
 // picture leaves any doubt, say so; a teacher can settle a flag but never sees a silent mistake.
 
 import { solveHomography } from "./homography";
-import { findSquares, toGray, type Blob, type Gray } from "./image";
+import { denoise, findSquares, toGray, type Blob, type Gray } from "./image";
 import { ANSWER_LABELS, MAX_SHEET_QUESTIONS, layoutCodeBits, sheetLayout } from "./layout";
 import type {
   AnswerRead,
@@ -20,10 +20,10 @@ import type {
 const MIN_SIDE = 300;
 const MAX_PIXELS = 50_000_000;
 /** Fill darkness, 0 paper to 1 the black of the markers. Between the two a teacher decides. */
-const EMPTY_BELOW = 0.09;
-const FULL_FROM = 0.45;
+export const EMPTY_BELOW = 0.09;
+export const FULL_FROM = 0.45;
 /** Share of a bubble's inside that must be dark: a cross or half fill is not a full mark. */
-const FULL_COVERAGE = 0.8;
+export const FULL_COVERAGE = 0.8;
 
 /** Ink too light or too small to count as a mark: this dark, on this many samples inside a bubble. */
 const INK_FROM = 0.16;
@@ -41,7 +41,10 @@ const SPILLED = 14;
 /** An outline this much heavier than its neighbours' is what is left of a mark washed out by glare. */
 const HEAVY_OUTLINE = 1.2;
 /** An inside this much darker than its neighbours' holds a thin line, even one no single sample shows. */
-const INSIDE_INK = 0.03;
+export const INSIDE_INK = 0.03;
+
+/** Largest marker over smallest: perspective makes the far ones smaller. */
+const MAX_MARKER_SPREAD = 4;
 
 /** A bend that moves a check mark further than this cannot be followed safely. */
 const MAX_BEND_MM = 6.5;
@@ -203,7 +206,8 @@ function candidateQuads(blobs: readonly Blob[]): Blob[][] {
         for (let d = c + 1; d < n; d++) {
           const four = [blobs[a]!, blobs[b]!, blobs[c]!, blobs[d]!];
           // Blobs come largest first, so a is the biggest and d the smallest.
-          if (four[0]!.area > four[3]!.area * 2.5) continue;
+          // A phone tilted 35° already shows the near markers 2.6 times the size of the far ones.
+          if (four[0]!.area > four[3]!.area * MAX_MARKER_SPREAD) continue;
           const cx = four.reduce((s, p) => s + p.x, 0) / 4;
           const cy = four.reduce((s, p) => s + p.y, 0) / 4;
           four.sort((p, q) => Math.atan2(p.y - cy, p.x - cx) - Math.atan2(q.y - cy, q.x - cx));
@@ -461,7 +465,7 @@ export function readSheet(image: ImageLike): ReadResult {
   if (!sized) return fail("BAD_IMAGE");
 
   const { gray, factor } = toGray(image);
-  const frame = locate(gray);
+  const frame = locate(denoise(gray));
   if (!frame) return fail("MARKERS_NOT_FOUND");
   if (frame === "bent") return fail("SHEET_NOT_FLAT");
   if (frame === "several") return fail("MULTIPLE_SHEETS");
