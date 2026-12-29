@@ -15,10 +15,12 @@
     "test": "vitest run",
     "lint": "eslint . --max-warnings 0",
     "build:desktop": "npm --workspace=apps/desktop run pack:mac",
-    "test:desktop": "npm --workspace=apps/desktop run test:e2e"
+    "test:desktop": "npm --workspace=apps/desktop run test:e2e",
+    "spec:validate": "openspec validate --all --strict"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
+    "@fission-ai/openspec": "2.4.2",
     "eslint": "10.17.0",
     "typescript": "6.0.3",
     "typescript-eslint": "8.76.0",
