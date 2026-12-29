@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="VietExam giúp giáo viên quản lý kho đề, trộn mã đề, tổ chức thi qua QR và chấm phiếu bằng camera.">
+<title>VietExam — Từ kho đề đến bảng điểm</title>
+<link rel="icon" href="assets/d-phieu-tra-loi-bieu-tuong.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+<script src="intro.js" defer></script>
+</head>
+<body>
+<dialog class="intro" aria-label="Giới thiệu VietExam">
+  <div class="intro-center">
+    <div class="scene brand on">
+    <svg class="intro-mark" viewBox="0 0 64 64" aria-hidden="true"><rect class="m-tile" width="64" height="64" rx="14" fill="#0f4c6b"/><g class="m-sheet"><rect x="13" y="10" width="38" height="45" rx="5" fill="#fff"/><g fill="none" stroke="#0f4c6b" stroke-width="2"><circle cx="22" cy="21" r="3.2"/><circle class="m-fill" cx="22" cy="33" r="3.2"/><circle cx="22" cy="45" r="3.2"/></g><g fill="none" stroke="#0f4c6b" stroke-width="3.6" stroke-linecap="round"><path class="m-line l1" pathLength="1" d="M30 21h9"/><path class="m-line l2" pathLength="1" d="M30 33h13"/><path class="m-line l3" pathLength="1" d="M30 45h11"/></g></g><circle class="m-dot" cx="50" cy="13" r="7" fill="#f3d36b" stroke="#0f4c6b" stroke-width="3"/></svg>
+    <p class="intro-name">VietExam</p>
+    <p class="intro-tag">Từ kho đề đến bảng điểm</p>
+  </div>
+    <div class="scene feat"><div class="art a-bank" aria-hidden="true"><i></i><i></i><i></i><i></i></div><p class="feat-title">Kho đề theo môn</p><p>Câu gần trùng được báo trước khi trộn</p></div>
+    <div class="scene feat"><div class="art a-mix" aria-hidden="true"><b>A</b><b>B</b><b>C</b><b>D</b></div><p class="feat-title">Trộn mã đề</p><p>Phương án đổi chỗ, đáp án đi theo</p></div>
+    <div class="scene feat"><div class="art a-qr" aria-hidden="true"><i class="on"></i><i class="on"></i><i class="on"></i><i class=""></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class=""></i><i class="on"></i><i class=""></i><i class="on"></i><i class=""></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class=""></i><i class="on"></i><i class="on"></i><i class="on"></i><i class=""></i><i class=""></i><i class=""></i><i class="on"></i><i class=""></i><i class=""></i><i class=""></i><i class="on"></i><i class="on"></i><i class=""></i><i class="on"></i><i class=""></i><i class="on"></i><i class="on"></i><i class="on"></i><i class=""></i><i class="on"></i><i class=""></i><i class=""></i><i class="on"></i><i class=""></i><i class="on"></i><i class="on"></i><i class="on"></i><i class=""></i><i class="on"></i><i class=""></i><i class="on"></i><s></s></div><p class="feat-title">Thi qua mã QR</p><p>Học sinh làm bài ngay trên trình duyệt</p></div>
+    <div class="scene feat"><div class="art a-score" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div><p class="feat-title">Chấm phiếu bằng camera</p><p>Có bảng điểm và những câu cần xem lại</p></div>
+  </div>
+  <div class="intro-progress" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+  <button class="intro-skip" type="button" autofocus>Bỏ qua</button>
+</dialog>
+<header class="top" id="dau-trang">
+  <div class="wrap bar">
+    <a href="#dau-trang" aria-label="VietExam, đầu trang"><img class="logo" src="assets/d-phieu-tra-loi-ngang.svg" alt="VietExam" width="142" height="40"></a>
+    <nav aria-label="Điều hướng chính"><a href="#tron-de">Trộn đề</a><a href="#tinh-nang">Tính năng</a><a href="#quy-trinh">Quy trình</a></nav>
+    <a class="button outline" href="#demo">Xem demo</a>
+  </div>
+</header>
+<main>
+<section class="hero">
+  <div class="wrap hero-text">
+    <p class="kicker">Công cụ khảo thí cho giáo viên</p>
+    <h1>Từ kho đề đến <em>bảng điểm.</em></h1>
+    <p class="lead">Trộn mã đề, thi qua mã QR và chấm phiếu bằng camera. Cả kỳ kiểm tra nằm trong một quy trình.</p>
+    <div class="actions"><a class="button primary" href="#tron-de">Thử trộn một câu</a><a class="button ghost" href="#tinh-nang">Xem tính năng</a></div>
+  </div>
+  <div class="wrap shot">
+    <div class="window">
+      <div class="window-bar"><i></i><i></i><i></i><span>VietExam · Kho đề</span><small>Giao diện mẫu</small></div>
+      <img src="assets/atlat-2-kho-de.png" alt="Màn hình Kho đề của VietExam: danh sách câu hỏi theo chương và mức độ" width="1280" height="951">
+    </div>
+  </div>
+</section>
+<section class="mix wrap" id="tron-de">
+  <div class="reveal">
+    <h2>Một câu hỏi, nhiều mã đề.</h2>
+    <p class="sub">Bấm một mã đề: phương án đổi chỗ, đáp án đúng đi theo.</p>
+    <div class="codes" role="group" aria-label="Chọn mã đề"><button type="button" data-code="101" aria-pressed="true">Mã 101</button><button type="button" data-code="102" aria-pressed="false">Mã 102</button><button type="button" data-code="103" aria-pressed="false">Mã 103</button></div>
+    <p class="key" aria-live="polite">Đáp án mã <b id="key-code">101</b>: <strong id="key-letter">B</strong></p>
+  </div>
+  <div class="paper reveal">
+    <p class="q">Nghiệm của phương trình 2x − 6 = 0 là?</p>
+    <ol class="opts"><li data-id="a"><b>A</b>x = 2</li><li data-id="b" class="right"><b>B</b>x = 3</li><li data-id="c"><b>C</b>x = 4</li><li data-id="d"><b>D</b>x = 6</li></ol>
+  </div>
+</section>
+<section class="features" id="tinh-nang">
+  <div class="wrap">
+    <h2 class="reveal">Đỡ việc lúc ra đề, rõ việc sau khi thi.</h2>
+    <div class="cards"><article class="card reveal wide"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="13" height="13" rx="2"/><rect x="8" y="8" width="13" height="13" rx="2"/></svg><h3>Câu gần trùng được báo trước khi trộn</h3><p>VietExam rà kho đề và chỉ ra những cặp câu gần giống nhau, để chúng không cùng lọt vào một đề.</p></article><article class="card reveal "><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h7l2 2h9v11H3z"/></svg><h3>Kho đề theo môn</h3><p>Lưu ngay trên máy thầy cô, tìm lại theo chương và mức độ.</p></article><article class="card reveal "><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2h-2zM18 18h2v2h-2zM18 14h2M14 20h1"/></svg><h3>Thi qua mã QR</h3><p>Học sinh quét mã, làm bài trên trình duyệt. Không cài app, không tạo tài khoản.</p></article><article class="card reveal "><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg><h3>Chấm phiếu bằng camera</h3><p>Chụp phiếu đã tô, đối chiếu đáp án theo mã đề.</p></article><article class="card reveal "><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V4M4 20h16M8 16v-4M12 16V8M16 16v-6"/></svg><h3>Biết câu nào cần xem lại</h3><p>Sau kiểm tra, báo cáo cho thấy câu nhiều học sinh sai và câu nghi có lỗi, kèm lý do để thầy cô tự quyết định.</p></article></div>
+  </div>
+</section>
+<section class="flow wrap" id="quy-trinh">
+  <h2 class="reveal">Bốn bước cho một lần kiểm tra.</h2>
+  <ol><li class="reveal"><span>1</span><h3>Chuẩn bị đề</h3><p>Nhập tệp Word hoặc chọn câu từ kho đề.</p></li><li class="reveal"><span>2</span><h3>Trộn mã đề</h3><p>Tạo nhiều mã, đáp án đi theo từng mã.</p></li><li class="reveal"><span>3</span><h3>Tổ chức kiểm tra</h3><p>Thi qua mã QR, hoặc in phiếu cho thi giấy.</p></li><li class="reveal"><span>4</span><h3>Chấm và xem lại</h3><p>Có bảng điểm và danh sách câu cần rà soát.</p></li></ol>
+</section>
+<section class="demo wrap" id="demo">
+  <h2 class="reveal">Xem VietExam hoạt động</h2>
+  <video class="reveal" controls playsinline preload="none" poster="assets/poster.jpg" src="assets/demo.mp4" width="1280" height="800" aria-label="Video demo VietExam: nhập đề, trộn mã đề, thi qua QR, xem báo cáo và in phiếu thi giấy"></video>
+</section>
+</main>
+<footer>
+  <div class="wrap bar">
+    <img class="logo" src="assets/d-phieu-tra-loi-ngang.svg" alt="VietExam" width="142" height="40">
+    <div class="foot-links"><a href="https://github.com/ZaMinVo/VietExam">GitHub</a><a href="#dau-trang">Về đầu trang</a></div>
+  </div>
+</footer>
+</body>
+</html>
