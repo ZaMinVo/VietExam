@@ -469,6 +469,58 @@ export async function savePaperExam(bankId: string, exam: PaperExam): Promise<vo
   );
 }
 
+const CLASS_DATA_EPOCH_KEY = "__omrClassDataEpoch__";
+const CLASS_DATA_CLEAR_CHANNEL = "vietexam-class-data-clear";
+
+function samePaperExam(a: PaperExam, b: PaperExam): boolean {
+  return (
+    a.id === b.id &&
+    a.title === b.title &&
+    a.templateId === b.templateId &&
+    a.createdAt === b.createdAt &&
+    JSON.stringify([a.keys, a.results]) === JSON.stringify([b.keys, b.results])
+  );
+}
+
+function notifyClassDataCleared(): void {
+  if (typeof BroadcastChannel === "undefined") return;
+  try {
+    const channel = new BroadcastChannel(CLASS_DATA_CLEAR_CHANNEL);
+    channel.postMessage({ type: "cleared" });
+    channel.close();
+  } catch {
+    // Trình duyệt không hỗ trợ hoặc đã đóng kênh.
+  }
+}
+
+export function onClassDataCleared(listener: () => void): () => void {
+  if (typeof BroadcastChannel === "undefined") return () => undefined;
+  let channel: BroadcastChannel | null = null;
+  try {
+    channel = new BroadcastChannel(CLASS_DATA_CLEAR_CHANNEL);
+    channel.onmessage = (event) => {
+      if (event.data && typeof event.data === "object" && (event.data as { type?: string }).type === "cleared") {
+        listener();
+      }
+    };
+  } catch {
+    return () => undefined;
+  }
+  return () => {
+    try {
+      channel?.close();
+    } catch {
+      // ignore
+    }
+  };
+}
+
+export async function loadClassDataEpoch(): Promise<number> {
+  const db = await getDb();
+  const value = (await db.get("meta", CLASS_DATA_EPOCH_KEY))?.value;
+  return typeof value === "number" && Number.isFinite(value) ? value : 0;
+}
+
 /**
  * Reads the latest paper exam in one transaction and applies `change`.
  * Return `{ abort: true }` to keep stored data unchanged and inspect `latest`.
@@ -477,7 +529,11 @@ export async function updatePaperExam(
   bankId: string,
   id: string,
   change: (latest: PaperExam | null) => PaperExam | { abort: true },
-): Promise<{ status: "updated"; exam: PaperExam } | { status: "aborted"; latest: PaperExam | null }> {
+  options?: { expectedClassDataEpoch?: number },
+): Promise<
+  | { status: "updated"; exam: PaperExam }
+  | { status: "aborted"; latest: PaperExam | null; reason?: "class_data_cleared" }
+> {
   const db = await getDb();
   const tx = db.transaction(["banks", "meta"], "readwrite");
   if (!(await tx.objectStore("banks").getKey(bankId))) {
@@ -489,6 +545,14 @@ export async function updatePaperExam(
   const value = (await meta.get(key))?.value;
   const exams = Array.isArray(value) ? (value as PaperExam[]) : [];
   const latest = exams.find((e) => e.id === id) ?? null;
+  if (options?.expectedClassDataEpoch !== undefined) {
+    const rawEpoch = (await meta.get(CLASS_DATA_EPOCH_KEY))?.value;
+    const currentEpoch = typeof rawEpoch === "number" && Number.isFinite(rawEpoch) ? rawEpoch : 0;
+    if (currentEpoch !== options.expectedClassDataEpoch) {
+      await tx.done;
+      return { status: "aborted", latest, reason: "class_data_cleared" };
+    }
+  }
   const next = change(latest);
   if ("abort" in next) {
     await tx.done;
@@ -508,6 +572,31 @@ export async function updatePaperExam(
 
 export async function deletePaperExam(bankId: string, id: string): Promise<void> {
   await changePaperExams(bankId, (exams) => exams.filter((e) => e.id !== id));
+}
+
+export async function deletePaperExamIfUnchanged(
+  bankId: string,
+  id: string,
+  expectedExam: PaperExam,
+): Promise<{ status: "deleted" } | { status: "aborted"; latest: PaperExam | null }> {
+  const db = await getDb();
+  const tx = db.transaction(["banks", "meta"], "readwrite");
+  if (!(await tx.objectStore("banks").getKey(bankId))) {
+    await tx.done;
+    throw new Error("Không tìm thấy kho câu hỏi.");
+  }
+  const meta = tx.objectStore("meta");
+  const key = paperExamsKey(bankId);
+  const value = (await meta.get(key))?.value;
+  const exams = Array.isArray(value) ? (value as PaperExam[]) : [];
+  const latest = exams.find((e) => e.id === id) ?? null;
+  if (!latest || !samePaperExam(latest, expectedExam)) {
+    await tx.done;
+    return { status: "aborted", latest };
+  }
+  await meta.put({ key, value: exams.filter((e) => e.id !== id) });
+  await tx.done;
+  return { status: "deleted" };
 }
 
 export async function countAllOmrClassData(): Promise<{ scanCount: number; rosterBankCount: number }> {
@@ -546,7 +635,11 @@ export async function clearAllOmrClassData(): Promise<void> {
         await tx.store.put({ key: keyStr, value: value.map((exam) => ({ ...exam, results: [] })) });
       }
     }
+    const rawEpoch = (await tx.store.get(CLASS_DATA_EPOCH_KEY))?.value;
+    const nextEpoch = (typeof rawEpoch === "number" && Number.isFinite(rawEpoch) ? rawEpoch : 0) + 1;
+    await tx.store.put({ key: CLASS_DATA_EPOCH_KEY, value: nextEpoch });
     await tx.done;
+    notifyClassDataCleared();
   } catch (err) {
     tx.done.catch(() => {
       // Avoid unhandled AbortError when an aborted transaction rejects both the request and tx.done.

@@ -85,6 +85,7 @@ export interface ScanViewProps {
   onApplyPaperImport: (paperImport: PaperImport) => void;
   onGoToImport: () => void;
   paperExamRefreshKey?: number;
+  paperExamClearKey?: number;
   onPaperDataChanged?: () => void;
 }
 
@@ -1237,6 +1238,7 @@ export function ScanView(props: ScanViewProps) {
       ? h(PaperExamSection, {
           bankId: props.bankId,
           refreshKey: props.paperExamRefreshKey,
+          clearKey: props.paperExamClearKey,
           onOpenPrintTemplate: (templateId: number) => {
             setPrintTemplateId(templateId);
             setPrintOpen(true);

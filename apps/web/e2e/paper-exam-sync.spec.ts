@@ -779,3 +779,148 @@ test("Khôi phục kiểu Gộp cùng đề vẫn giữ nguyên danh sách phi�
   await expect(page.getByTestId("paper-exam-section")).toContainText("000002");
   await expect(page.getByTestId("paper-scan-review-btn-stay.png")).toBeVisible();
 });
+
+test("Xóa dữ liệu lớp cùng thẻ khi còn phiếu chờ: phiếu chờ bị bỏ và không ghi lại điểm", async ({ page }) => {
+  await seedExams(page, [makeExam({ id: "p1", title: "Lớp A", keys: [makeKey("107", "0,5")], results: [makeResult("000002")] })]);
+  await openPaper(page);
+  const png = await renderFilledSheetPng(page, makeSheetData("000005", "107", "0,5"));
+  await uploadSheet(page, png, "clear-same.png");
+
+  // Xóa dữ liệu lớp ngay trên cùng thẻ (thẻ Chấm phiếu)
+  const card = page.getByTestId("class-data-card");
+  await card.getByRole("button", { name: "Xóa dữ liệu lớp" }).click();
+  await card.getByTestId("clear-class-dialog").getByRole("button", { name: "Xác nhận xóa dữ liệu lớp" }).click();
+  await expect(page.getByTestId("paper-exam-section")).toContainText("3. Bảng điểm (0 bài)");
+  await expect(page.getByTestId("paper-scan-review-btn-clear-same.png")).toHaveCount(0);
+
+  const stored = await readStoredExams(page);
+  expect(stored[0]?.results).toHaveLength(0);
+});
+
+test("Xóa dữ liệu lớp ở thẻ khác khi thẻ này còn phiếu chờ: phiếu chờ bị bỏ và không ghi lại điểm", async ({
+  context,
+}) => {
+  const tabA = await context.newPage();
+  const tabB = await context.newPage();
+  await seedExams(tabA, [makeExam({ id: "p1", title: "Lớp A", keys: [makeKey("107", "0,5")], results: [makeResult("000002")] })]);
+  await openPaper(tabA);
+  const png = await renderFilledSheetPng(tabA, makeSheetData("000005", "107", "0,5"));
+  await uploadSheet(tabA, png, "clear-other.png");
+
+  await openPaper(tabB);
+  const cardB = tabB.getByTestId("class-data-card");
+  await cardB.getByRole("button", { name: "Xóa dữ liệu lớp" }).click();
+  await cardB.getByTestId("clear-class-dialog").getByRole("button", { name: "Xác nhận xóa dữ liệu lớp" }).click();
+  await expect(tabB.getByTestId("paper-exam-section")).toContainText("3. Bảng điểm (0 bài)");
+
+  // Quay lại thẻ A: phiếu chờ phải bị bỏ (không còn nút xem lại để ghi lại điểm)
+  await expect(tabA.getByTestId("paper-scan-review-btn-clear-other.png")).toHaveCount(0);
+  const stored = await readStoredExams(tabA);
+  expect(stored[0]?.results).toHaveLength(0);
+  await tabA.close();
+  await tabB.close();
+});
+
+test("Hai thẻ: thẻ khác đã thay điểm cùng SBD thì thẻ cũ bấm Xóa không làm mất bài mới, báo và nạp lại", async ({
+  context,
+}) => {
+  const tabA = await context.newPage();
+  const tabB = await context.newPage();
+  await seedExams(tabA, [makeExam({ id: "p1", title: "Lớp A", keys: [makeKey("107", "0,5")], results: [makeResult("000005")] })]);
+  await openPaper(tabA);
+  await expect(tabA.getByTestId("paper-exam-section")).toContainText("000005");
+
+  // Thẻ B thay kết quả của SBD 000005
+  await openPaper(tabB);
+  const png = await renderFilledSheetPng(tabB, makeSheetData("000005", "107", "0,5"));
+  await uploadSheet(tabB, png, "replace-b.png");
+  await tabB.getByTestId("paper-scan-review-btn-replace-b.png").click();
+  await tabB.getByTestId("paper-review-confirm-btn").click();
+  await tabB.getByTestId("paper-duplicate-replace-btn").click();
+  await expect(tabB.getByTestId("paper-exam-notice")).toContainText("Đã chấm SBD 000005");
+
+  const afterB = await readStoredExams(tabA);
+  const scannedAtB = (afterB[0]?.results.find((r) => r.studentCode === "000005") as { scannedAt?: string } | undefined)
+    ?.scannedAt;
+  expect(scannedAtB).toBeTruthy();
+
+  // Thẻ A bấm Xóa điểm SBD 000005 (dữ liệu cũ) -> bị chặn, không xóa bài mới của thẻ B
+  const rowA = tabA.getByTestId("paper-exam-section").locator("tr", { hasText: "000005" });
+  await rowA.getByRole("button", { name: "Xóa" }).click();
+  await tabA.locator(".ant-popover").getByRole("button", { name: "Xóa" }).click();
+
+  await expect(tabA.getByTestId("paper-exam-notice")).toContainText("thay đổi ở nơi khác");
+  const afterBlocked = await readStoredExams(tabA);
+  expect(
+    (afterBlocked[0]?.results.find((r) => r.studentCode === "000005") as { scannedAt?: string } | undefined)?.scannedAt,
+  ).toBe(scannedAtB);
+
+  // Bấm Xóa lại lần sau (đã nạp bản mới) thì xóa được
+  const rowA2 = tabA.getByTestId("paper-exam-section").locator("tr", { hasText: "000005" });
+  await rowA2.getByRole("button", { name: "Xóa" }).click();
+  await tabA.locator(".ant-popover").getByRole("button", { name: "Xóa" }).click();
+  await expect(tabA.getByTestId("paper-exam-notice")).toContainText("Đã xóa điểm của SBD 000005");
+  expect((await readStoredExams(tabA))[0]?.results).toHaveLength(0);
+
+  await tabA.close();
+  await tabB.close();
+});
+
+test("Hai thẻ: thẻ khác đã nhập thêm bài thì thẻ cũ bấm Xóa đề không làm mất đề, báo và nạp lại", async ({
+  context,
+}) => {
+  const tabA = await context.newPage();
+  const tabB = await context.newPage();
+  await seedExams(tabA, [makeExam({ id: "p1", title: "Lớp A", keys: [makeKey("107", "0,5")] })]);
+  await openPaper(tabA);
+  await expect(tabA.getByTestId("paper-exam-section")).toContainText("3. Bảng điểm (0 bài)");
+
+  // Thẻ B chấm thêm một bài vào đề p1
+  await openPaper(tabB);
+  const png = await renderFilledSheetPng(tabB, makeSheetData("000009", "107", "0,5"));
+  await uploadSheet(tabB, png, "new-b.png");
+  await tabB.getByTestId("paper-scan-review-btn-new-b.png").click();
+  await tabB.getByTestId("paper-review-confirm-btn").click();
+  await expect(tabB.getByTestId("paper-exam-notice")).toContainText("Đã chấm SBD 000009");
+
+  // Thẻ A bấm Xóa đề (khi vẫn thấy 0 bài) -> bị chặn, báo và nạp lại thành 1 bài
+  await tabA.getByTestId("paper-exam-section").getByRole("button", { name: "Xóa đề" }).click();
+  await tabA.locator(".ant-popover").getByRole("button", { name: "Xóa" }).click();
+
+  await expect(tabA.getByTestId("paper-exam-notice")).toContainText("thay đổi ở nơi khác");
+  await expect(tabA.getByTestId("paper-exam-section")).toContainText("3. Bảng điểm (1 bài)");
+  expect((await readStoredExams(tabA))[0]?.results.some((r) => r.studentCode === "000009")).toBe(true);
+
+  // Xóa đề lại lần sau (đã nạp bản mới) thì xóa được
+  await tabA.getByTestId("paper-exam-section").getByRole("button", { name: "Xóa đề" }).click();
+  await tabA.locator(".ant-popover").getByRole("button", { name: "Xóa" }).click();
+  await expect(tabA.getByTestId("paper-exam-notice")).toContainText('Đã xóa đề phiếu giấy "Lớp A"');
+  expect(await readStoredExams(tabA)).toHaveLength(0);
+
+  await tabA.close();
+  await tabB.close();
+});
+
+test("Xóa mã đề đã có bài chấm: cảnh báo kèm số bài, hủy không đổi gì", async ({ page }) => {
+  await seedExams(page, [
+    makeExam({
+      id: "p1",
+      title: "Lớp A",
+      keys: [makeKey("107", "0,5")],
+      results: [makeResult("000001"), makeResult("000002")],
+    }),
+  ]);
+  await openPaper(page);
+
+  await page.getByTestId("paper-exam-section").getByRole("button", { name: "Xóa mã đề" }).click();
+  const pop = page.locator(".ant-popover");
+  await expect(pop).toBeVisible();
+  await expect(pop).toContainText("2 bài");
+
+  // Bấm Hủy: mã đề và 2 bài chấm không đổi
+  await pop.getByRole("button", { name: "Hủy" }).click();
+  await expect(page.getByTestId("paper-variant-tab-107")).toBeVisible();
+  const stored = await readStoredExams(page);
+  expect(stored[0]?.keys).toHaveLength(1);
+  expect(stored[0]?.results).toHaveLength(2);
+});

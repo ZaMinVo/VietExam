@@ -2,7 +2,7 @@ import { createElement as h, useCallback, useEffect, useMemo, useRef, useState }
 import { Alert, Button, Card, Empty, Input, Modal, Popconfirm, Select, Space, Tag } from "antd";
 import { EXAM_TEMPLATES } from "@vietexam/core/omr/layout";
 import type { PaperExam } from "../paperExam";
-import { deletePaperExam, listPaperExams, savePaperExam } from "../storage";
+import { deletePaperExamIfUnchanged, listPaperExams, savePaperExam } from "../storage";
 import { PaperExamWorkspace, type PaperExamNotice } from "./PaperExamWorkspace";
 import { describeExamTemplate, getExamTemplate } from "./paperExamValidation";
 
@@ -10,6 +10,8 @@ export interface PaperExamSectionProps {
   bankId: string;
   /** Tăng khi khôi phục sao lưu hoặc xóa dữ liệu lớp để nạp lại danh sách. */
   refreshKey?: number;
+  /** Tăng chỉ khi xóa dữ liệu lớp để remount và bỏ phiếu chờ; Gộp không đổi giá trị này. */
+  clearKey?: number;
   onOpenPrintTemplate: (templateId: number) => void;
   onDataChanged?: () => void;
 }
@@ -26,7 +28,7 @@ export function PaperExamSection(props: PaperExamSectionProps) {
 }
 
 function PaperExamBank(props: PaperExamSectionProps) {
-  const { bankId, refreshKey, onOpenPrintTemplate, onDataChanged } = props;
+  const { bankId, refreshKey, clearKey, onOpenPrintTemplate, onDataChanged } = props;
   const [exams, setExams] = useState<PaperExam[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedExamId, setSelectedExamId] = useState<string>("");
@@ -152,8 +154,19 @@ function PaperExamBank(props: PaperExamSectionProps) {
     if (!selectedExam) return;
     const deleting = selectedExam;
     try {
-      await deletePaperExam(bankId, deleting.id);
+      const result = await deletePaperExamIfUnchanged(bankId, deleting.id, deleting);
       if (!mountedRef.current) return;
+      if (result.status === "aborted") {
+        await loadList();
+        if (!mountedRef.current) return;
+        setNotice({
+          type: "warning",
+          text: result.latest
+            ? "Đề phiếu giấy đã bị thay đổi ở nơi khác. Đã tải lại dữ liệu mới nhất, vui lòng kiểm tra trước khi xóa."
+            : "Đề phiếu giấy đã bị xóa ở nơi khác. Đã tải lại danh sách.",
+        });
+        return;
+      }
       setExams((prev) => {
         const next = prev.filter((e) => e.id !== deleting.id);
         const nextId = next[0]?.id ?? "";
@@ -293,7 +306,7 @@ function PaperExamBank(props: PaperExamSectionProps) {
     // Không gian làm việc theo từng đề và mẫu; không gỡ khi đang loading để giữ phiếu chờ khi Gộp.
     selectedExam && selectedTemplate
       ? h(PaperExamWorkspace, {
-          key: `${selectedExam.id}:${selectedExam.templateId}`,
+          key: `${selectedExam.id}:${selectedExam.templateId}:${clearKey ?? 0}`,
           bankId,
           exam: selectedExam,
           onExamUpdated: handleExamUpdated,

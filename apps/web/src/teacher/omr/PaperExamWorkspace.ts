@@ -4,7 +4,7 @@ import { paperScoresCsv } from "@vietexam/core/export/paper-csv";
 import { gradeExamSheet, type ConfirmedExamSheet, type ExamKey, type ExamScore } from "@vietexam/core/omr/grade";
 import type { AnswerLabel, ReadErrorCode, ScannedExamSheet, TrueFalse } from "@vietexam/core/omr/types";
 import type { PaperExam } from "../paperExam";
-import { updatePaperExam } from "../storage";
+import { loadClassDataEpoch, updatePaperExam } from "../storage";
 import { decodeFileToSheetImage, readExamSheetInWorker } from "./omrClient";
 import { PaperExamReviewModal } from "./PaperExamReviewModal";
 import {
@@ -40,6 +40,7 @@ interface PendingPaperScan {
   errorCode: ReadErrorCode | "TEMPLATE_MISMATCH" | "MISSING_KEY" | null;
   errorMessage: string | null;
   needsReview: boolean;
+  clearEpoch: number;
 }
 
 interface PendingDuplicateReplace {
@@ -369,6 +370,7 @@ export function PaperExamWorkspace(props: PaperExamWorkspaceProps) {
 
     const capturedTemplateId = exam.templateId;
     const capturedKeys = exam.keys;
+    const clearEpoch = await loadClassDataEpoch().catch(() => 0);
 
     try {
       const added: PendingPaperScan[] = [];
@@ -389,6 +391,7 @@ export function PaperExamWorkspace(props: PaperExamWorkspaceProps) {
               errorCode: result.error.code,
               errorMessage: result.error.message,
               needsReview: false,
+              clearEpoch,
             });
             continue;
           }
@@ -403,6 +406,7 @@ export function PaperExamWorkspace(props: PaperExamWorkspaceProps) {
               errorCode: "TEMPLATE_MISMATCH",
               errorMessage: `Sai mẫu phiếu: đề đang dùng mẫu ${capturedTemplateId} nhưng ảnh là mẫu ${sheet.templateId}. Không chấm phiếu này.`,
               needsReview: false,
+              clearEpoch,
             });
             continue;
           }
@@ -417,6 +421,7 @@ export function PaperExamWorkspace(props: PaperExamWorkspaceProps) {
               errorCode: "MISSING_KEY",
               errorMessage: `Mã đề ${sheet.variantCode.value} chưa có đáp án trong đề này. Hãy thêm đáp án hoặc chọn lại mã đề khi xem lại.`,
               needsReview: true,
+              clearEpoch,
             });
             continue;
           }
@@ -429,6 +434,7 @@ export function PaperExamWorkspace(props: PaperExamWorkspaceProps) {
             errorCode: null,
             errorMessage: null,
             needsReview: sheetNeedsReview(sheet),
+            clearEpoch,
           });
         } catch (err) {
           if (!mountedRef.current) return;
@@ -441,6 +447,7 @@ export function PaperExamWorkspace(props: PaperExamWorkspaceProps) {
             errorCode: "BAD_IMAGE",
             errorMessage: err instanceof Error ? err.message : "Không đọc được tệp ảnh.",
             needsReview: false,
+            clearEpoch,
           });
         }
       }
@@ -468,24 +475,45 @@ export function PaperExamWorkspace(props: PaperExamWorkspaceProps) {
     const examId = exam.id;
     const expectedTemplateId = exam.templateId;
     const expectedKey = findVariantKey(exam, confirmed.variantCode);
+    const pendingScan = scans.find((s) => s.id === scanId);
     const record: ConfirmedExamSheet & { scannedAt: string } = {
       ...confirmed,
       scannedAt: new Date().toISOString(),
     };
     try {
-      const result = await updatePaperExam(bankId, examId, (latest) => {
-        if (!latest || latest.templateId !== expectedTemplateId) return { abort: true };
-        if (!sameVariantKey(findVariantKey(latest, confirmed.variantCode), expectedKey)) return { abort: true };
-        const currentExisting = latest.results.find((r) => r.studentCode === confirmed.studentCode);
-        if (currentExisting && !sameExamResult(currentExisting, expectedOldResult)) {
-          return { abort: true };
-        }
-        const nextResults = currentExisting
-          ? latest.results.map((r) => (r.studentCode === confirmed.studentCode ? record : r))
-          : [...latest.results, record];
-        return { ...latest, results: nextResults };
-      });
+      const result = await updatePaperExam(
+        bankId,
+        examId,
+        (latest) => {
+          if (!latest || latest.templateId !== expectedTemplateId) return { abort: true };
+          if (!sameVariantKey(findVariantKey(latest, confirmed.variantCode), expectedKey)) return { abort: true };
+          const currentExisting = latest.results.find((r) => r.studentCode === confirmed.studentCode);
+          if (currentExisting && !sameExamResult(currentExisting, expectedOldResult)) {
+            return { abort: true };
+          }
+          const nextResults = currentExisting
+            ? latest.results.map((r) => (r.studentCode === confirmed.studentCode ? record : r))
+            : [...latest.results, record];
+          return { ...latest, results: nextResults };
+        },
+        pendingScan ? { expectedClassDataEpoch: pendingScan.clearEpoch } : undefined,
+      );
       if (result.status === "aborted") {
+        if (result.reason === "class_data_cleared") {
+          if (mountedRef.current) {
+            setScans([]);
+            setReviewScanId(null);
+            setPendingDuplicate(null);
+          }
+          if (result.latest) {
+            onExamUpdated(result.latest);
+          }
+          onNotify(examId, {
+            type: "warning",
+            text: "Dữ liệu lớp đã được xóa ở nơi khác. Phiếu chờ đã bị bỏ và không ghi lại điểm.",
+          });
+          return;
+        }
         const latest = result.latest;
         const keyStillMatches =
           latest !== null &&
@@ -557,9 +585,12 @@ export function PaperExamWorkspace(props: PaperExamWorkspaceProps) {
 
   const handleDeleteResult = async (studentCode: string) => {
     const examId = exam.id;
+    const expectedResult = exam.results.find((r) => r.studentCode === studentCode);
     try {
       const result = await updatePaperExam(bankId, examId, (latest) => {
         if (!latest) return { abort: true };
+        const currentResult = latest.results.find((r) => r.studentCode === studentCode);
+        if (!sameExamResult(currentResult, expectedResult)) return { abort: true };
         return { ...latest, results: latest.results.filter((r) => r.studentCode !== studentCode) };
       });
       if (result.status === "aborted") {
@@ -706,17 +737,24 @@ export function PaperExamWorkspace(props: PaperExamWorkspaceProps) {
                   Space,
                   { wrap: true },
                   exam.keys.some((k) => k.variantCode === activeVariantCode)
-                    ? h(
-                        Popconfirm,
-                        {
-                          title: `Xóa mã đề ${activeVariantCode}?`,
-                          okText: "Xóa",
-                          cancelText: "Hủy",
-                          okButtonProps: { danger: true },
-                          onConfirm: () => void handleDeleteVariant(activeVariantCode),
-                        },
-                        h(Button, { size: "small", danger: true }, "Xóa mã đề"),
-                      )
+                    ? (() => {
+                        const affectedCount = exam.results.filter((r) => r.variantCode === activeVariantCode).length;
+                        return h(
+                          Popconfirm,
+                          {
+                            title: `Xóa mã đề ${activeVariantCode}?`,
+                            description:
+                              affectedCount > 0
+                                ? `Có ${affectedCount} bài đã chấm theo mã đề ${activeVariantCode}. Nếu xóa mã đề này, điểm của các bài đó sẽ hiển thị là 0.`
+                                : undefined,
+                            okText: "Xóa",
+                            cancelText: "Hủy",
+                            okButtonProps: { danger: true },
+                            onConfirm: () => void handleDeleteVariant(activeVariantCode),
+                          },
+                          h(Button, { size: "small", danger: true }, "Xóa mã đề"),
+                        );
+                      })()
                     : null,
                   h(
                     Button,

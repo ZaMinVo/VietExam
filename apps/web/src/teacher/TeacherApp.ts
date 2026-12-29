@@ -25,6 +25,7 @@ import {
   loadDuplicateDecisions,
   clearAllOmrClassData,
   countAllOmrClassData,
+  onClassDataCleared,
   loadExams,
   loadLastImportMeta,
   loadLiveSessions,
@@ -172,6 +173,7 @@ export function TeacherApp() {
     rosterBankCount: 0,
   });
   const [paperExamRefreshKey, setPaperExamRefreshKey] = useState(0);
+  const [paperExamClearKey, setPaperExamClearKey] = useState(0);
   const [confirmClearOmrClass, setConfirmClearOmrClass] = useState(false);
   const [omrClassNotice, setOmrClassNotice] = useState<string | null>(null);
   const [omrClassError, setOmrClassError] = useState<string | null>(null);
@@ -595,12 +597,32 @@ export function TeacherApp() {
     setLiveSessionCount(sessions.length);
     setOldSessionCount(findOldTeacherSessions(sessions).length);
     setOmrClassCounts(omr);
+    setPaperExamClearKey((k) => k + 1);
     setPaperExamRefreshKey((k) => k + 1);
     // Đóng phiên trên relay ở nền (có thời hạn), lỗi mạng không chặn việc xóa.
     if (sessionToClose) {
       phoneScan.closeRemoteInBackground(sessionToClose);
     }
   }, [phoneScan.closeLocalOnly, phoneScan.closeRemoteInBackground]);
+
+  useEffect(() => {
+    return onClassDataCleared(() => {
+      omrEpochRef.current += 1;
+      omrCacheRef.current.clear();
+      setOmrItems([]);
+      setOmrRosterText("");
+      setPaperImport(null);
+      setPaperExamClearKey((k) => k + 1);
+      setPaperExamRefreshKey((k) => k + 1);
+      void Promise.all([loadLiveSessions(), countAllOmrClassData()])
+        .then(([sessions, omr]) => {
+          setLiveSessionCount(sessions.length);
+          setOldSessionCount(findOldTeacherSessions(sessions).length);
+          setOmrClassCounts(omr);
+        })
+        .catch(() => undefined);
+    });
+  }, []);
 
   const handleLiveSessionsChange = useCallback((sessions: StoredLiveSession[]) => {
     setLiveSessionCount(sessions.length);
@@ -1581,6 +1603,7 @@ export function TeacherApp() {
                 },
                 onGoToImport: () => handleSelectTab("import"),
                 paperExamRefreshKey,
+                paperExamClearKey,
                 onPaperDataChanged: () => {
                   void countAllOmrClassData()
                     .then((counts) => setOmrClassCounts(counts))

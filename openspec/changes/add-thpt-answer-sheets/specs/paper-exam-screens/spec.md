@@ -8,7 +8,7 @@ Màn in SHALL cho chọn phiếu 1–50 câu như hiện nay hoặc một trong 
 - **THEN** bản in là phiếu mẫu 51, có ô viết tay trên số báo danh và mã đề
 
 ### Requirement: Nhập đáp án tay
-Giáo viên SHALL nhập đáp án ba phần cho từng mã đề 3 số; thiếu ô hoặc đáp án ngắn không hợp lệ thì MUST không lưu và chỉ rõ ô.
+Giáo viên SHALL nhập đáp án ba phần cho từng mã đề 3 số; thiếu ô hoặc đáp án ngắn không hợp lệ thì MUST không lưu và chỉ rõ ô. Khi xóa mã đề đã có bài chấm, hộp xác nhận MUST cảnh báo rõ số bài bị ảnh hưởng; hủy thì không đổi dữ liệu.
 
 #### Scenario: Thiếu một ý
 - **WHEN** bỏ trống ý c của câu 2 phần II rồi lưu
@@ -17,6 +17,10 @@ Giáo viên SHALL nhập đáp án ba phần cho từng mã đề 3 số; thiế
 #### Scenario: Trùng mã đề
 - **WHEN** thêm mã đề đã có
 - **THEN** không thêm, báo trùng
+
+#### Scenario: Xóa mã đề đã có bài chấm
+- **WHEN** bấm xóa một mã đề đã có 2 bài chấm
+- **THEN** hộp xác nhận cảnh báo có 2 bài bị ảnh hưởng; bấm Hủy thì mã đề và điểm giữ nguyên
 
 ### Requirement: Quét và xem lại
 Ô nghi ngờ MUST được giáo viên xác nhận trước khi chấm; phiếu khác mẫu của đề hoặc mã đề chưa có đáp án MUST bị chặn kèm lý do. Với mẫu có ô tự luận, giáo viên SHALL sửa hoặc nhập được điểm trên màn xem lại.
@@ -49,11 +53,19 @@ Sau khi gộp, màn khôi phục MUST liệt kê tên các đề phiếu giấy 
 - **THEN** hộp xác nhận nói đề phiếu giấy chưa có kết quả và không có trong tệp sẽ bị xoá
 
 ### Requirement: Đồng bộ khi khôi phục và mở nhiều thẻ
-Trạng thái màn phiếu MUST gắn theo kho và đề (`id:templateId`): đổi kho, đổi đề hoặc đổi mẫu sẽ xóa phiếu chờ, nháp và hộp hỏi cũ; kết quả quét đang chạy của đề cũ MUST không hiện ở đề mới. Đề đang mở bị xóa ở nơi khác MUST được báo cả khi nháp sạch. Nháp sạch cập nhật theo kho; nháp dở giữ nếu gốc không đổi, ngược lại báo và tải lại. Lưu/xóa mã đề và kiểm trùng SBD MUST đối chiếu bản mới nhất trong giao dịch.
+Trạng thái màn phiếu MUST gắn theo kho và đề (`id:templateId`): đổi kho, đổi đề, đổi mẫu hoặc xóa dữ liệu lớp sẽ xóa phiếu chờ cũ và không ghi lại điểm; Gộp vẫn giữ phiếu chờ. Đề đang mở bị xóa ở nơi khác MUST được báo cả khi nháp sạch. Nháp sạch cập nhật theo kho; nháp dở giữ nếu gốc không đổi, ngược lại báo và tải lại. Lưu/xóa mã đề, xóa điểm, xóa đề và kiểm trùng SBD MUST đối chiếu bản mới nhất trong giao dịch.
 
 #### Scenario: Đổi kho, thay thế bỏ đề hoặc xóa đề ở thẻ khác
 - **WHEN** đang có phiếu chờ, xem lại hoặc hộp trùng SBD ở đề A rồi đổi kho, thay thế bỏ đề A hoặc đề A bị xóa ở nơi khác
 - **THEN** phiếu chờ và hộp hỏi cũ bị xóa; nếu đổi kho thì không báo "bị xóa"; nếu đề A bị xóa ở nơi khác thì báo tiếng Việt cả khi nháp sạch
+
+#### Scenario: Xóa dữ liệu lớp khi còn phiếu chờ
+- **WHEN** xóa dữ liệu lớp ở cùng thẻ hoặc thẻ khác trong lúc có phiếu chờ chấm
+- **THEN** phiếu chờ bị bỏ và không ghi lại được điểm; khôi phục kiểu gộp vẫn giữ phiếu chờ
+
+#### Scenario: Thẻ cũ xóa điểm hoặc xóa đề khi dữ liệu đã đổi
+- **WHEN** thẻ khác đã thay điểm cùng SBD hoặc nhập thêm bài rồi thẻ cũ bấm xóa điểm hoặc xóa đề
+- **THEN** không xóa dữ liệu mới, báo tiếng Việt và tải lại dữ liệu mới nhất; bấm xóa lại lần sau thì xóa được
 
 #### Scenario: Xóa mã đề cuối hoặc gộp cùng đề
 - **WHEN** xóa mã đề cuối cùng của đề hoặc khôi phục kiểu gộp cùng đề
