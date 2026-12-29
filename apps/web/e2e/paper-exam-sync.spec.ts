@@ -2,6 +2,128 @@
 import { fileURLToPath } from "node:url";
 import { expect, test, type Page } from "@playwright/test";
 import { build } from "vite";
+import { examSheetLayout } from "../../../packages/core/src/omr/layout";
+import type { AnswerLabel, Point, TrueFalse } from "../../../packages/core/src/omr/types";
+
+interface FilledSheetData {
+  templateId: number;
+  studentCode: string;
+  variantCode: string;
+  part1: (AnswerLabel | null)[];
+  part2: (TrueFalse | null)[][];
+  part3: (string | null)[];
+  essayPoints100?: number | null;
+}
+
+const ANSWER_INDEX: Record<AnswerLabel, number> = { A: 0, B: 1, C: 2, D: 3 };
+const FRAC_INDEX: Record<number, number> = { 0: 0, 25: 1, 50: 2, 75: 3 };
+
+function filledPointsForSheet(data: FilledSheetData): { points: Point[]; radius: number } {
+  const layout = examSheetLayout(data.templateId);
+  const points: Point[] = [];
+
+  for (let c = 0; c < data.studentCode.length; c++) {
+    const d = Number(data.studentCode[c]);
+    points.push(layout.studentCode[c]![d]!);
+  }
+  for (let c = 0; c < data.variantCode.length; c++) {
+    const d = Number(data.variantCode[c]);
+    points.push(layout.variantCode[c]![d]!);
+  }
+  data.part1.forEach((ans, i) => {
+    if (ans !== null) points.push(layout.part1[i]!.bubbles[ANSWER_INDEX[ans]]!);
+  });
+  data.part2.forEach((row, i) => {
+    row.forEach((val, k) => {
+      if (val !== null) points.push(layout.part2[i]!.rows[k]![val === "D" ? 0 : 1]!);
+    });
+  });
+  data.part3.forEach((raw, i) => {
+    if (!raw) return;
+    const cols = layout.part3[i]!.columns;
+    const chars = [...raw];
+    let placed: number[] | null = null;
+    for (let start = 4 - chars.length; start >= 0; start--) {
+      const idxs: number[] = [];
+      let ok = true;
+      for (let j = 0; j < chars.length; j++) {
+        const k = cols[start + j]!.chars.indexOf(chars[j]!);
+        if (k < 0) {
+          ok = false;
+          break;
+        }
+        idxs.push(k);
+      }
+      if (ok) {
+        placed = idxs;
+        for (let j = 0; j < chars.length; j++) {
+          points.push(cols[start + j]!.points[placed[j]!]!);
+        }
+        break;
+      }
+    }
+    if (!placed) throw new Error(`Cannot place short answer "${raw}" in part 3 q${i + 1}`);
+  });
+  if (layout.essay && data.essayPoints100 !== null && data.essayPoints100 !== undefined) {
+    const whole = Math.floor(data.essayPoints100 / 100);
+    const frac = data.essayPoints100 % 100;
+    points.push(layout.essay.whole[whole]!);
+    points.push(layout.essay.frac[FRAC_INDEX[frac]!]!);
+  }
+  return { points, radius: layout.bubbleRadius };
+}
+
+async function renderFilledSheetPng(page: Page, data: FilledSheetData): Promise<Buffer> {
+  await page.getByTestId("omr-open-print-btn").click();
+  const dialog = page.getByRole("dialog", { name: "In phiếu trả lời A4" });
+  await expect(dialog).toBeVisible();
+  await dialog.locator("#ve-omr-template-select").click();
+  await page.locator(".ant-select-item-option").filter({ hasText: `Mẫu ${data.templateId} (` }).click();
+  const preview = dialog.getByTestId("omr-sheet-preview");
+  await expect(preview).toHaveAttribute("data-template-id", String(data.templateId));
+  const blankSvg = await preview.innerHTML();
+  await dialog.locator(".ant-modal-footer").getByRole("button", { name: "Đóng" }).click();
+  await expect(dialog).toBeHidden();
+
+  const { points, radius } = filledPointsForSheet(data);
+  const marks = points
+    .map((p) => `<circle cx="${p.x}" cy="${p.y}" r="${(radius * 0.92).toFixed(2)}" fill="#000000"/>`)
+    .join("\n");
+  const filledSvg = blankSvg.replace("</svg>", `${marks}\n</svg>`);
+
+  const base64 = await page.evaluate(async (svg) => {
+    const width = 1512;
+    const height = 2016;
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext("2d")!;
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, width, height);
+    const blob = new Blob([svg], { type: "image/svg+xml;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    try {
+      const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+        const el = new Image();
+        el.onload = () => resolve(el);
+        el.onerror = () => reject(new Error("SVG load failed"));
+        el.src = url;
+      });
+      const scale = Math.min((width * 0.9) / img.naturalWidth, (height * 0.9) / img.naturalHeight);
+      const dw = img.naturalWidth * scale;
+      const dh = img.naturalHeight * scale;
+      ctx.drawImage(img, (width - dw) / 2, (height - dh) / 2, dw, dh);
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+    const dataUrl = canvas.toDataURL("image/png");
+    const bin = atob(dataUrl.slice(dataUrl.indexOf(",") + 1));
+    const bytes = new Array<number>(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return bytes;
+  }, filledSvg);
+  return Buffer.from(new Uint8Array(base64));
+}
 
 interface Ve {
   savePaperExam(bankId: string, exam: unknown): Promise<void>;
@@ -16,7 +138,7 @@ interface StoredExam {
   title: string;
   templateId: number;
   keys: { variantCode: string; key: { part1: string[]; part2: string[][]; part3: string[] } }[];
-  results: { studentCode: string; variantCode: string }[];
+  results: { studentCode: string; variantCode: string; part3?: string[] }[];
 }
 
 let bundle = "";
@@ -250,4 +372,158 @@ test("Hai thẻ: thẻ A xóa mã đề không dùng sau khi thẻ B Gộp nhậ
   expect(exams[0]!.results.map((r) => r.studentCode)).toEqual(["000002"]);
   await expect(page.getByTestId("paper-exam-section")).toContainText("000002");
   await tab2.close();
+});
+
+const seedExams = async (page: Page, exams: unknown[]) => {
+  await blank(page);
+  await page.evaluate(async (list) => {
+    for (const e of list) await ve.savePaperExam("default", e);
+  }, exams);
+};
+
+const scanAndConfirm = async (page: Page, png: Buffer, name: string) => {
+  await page.getByTestId("paper-scan-file-input").setInputFiles({ name, mimeType: "image/png", buffer: png });
+  await page.getByTestId(`paper-scan-review-btn-${name}`).click();
+  await page.getByTestId("paper-review-confirm-btn").click();
+};
+
+const makeSheetData = (studentCode: string, variantCode: string, first = "0,5"): FilledSheetData => ({
+  templateId: 57,
+  studentCode,
+  variantCode,
+  part1: [],
+  part2: [],
+  part3: p3(first),
+});
+
+test("Hai thẻ: thẻ B sửa đáp án, thẻ A xóa một điểm rồi lưu đáp án cũ thì không ghi đè bản mới", async ({ page }) => {
+  await seedExams(page, [makeExam({ results: [makeResult("000001"), makeResult("000003")] })]);
+  await openPaper(page);
+
+  const tab2 = await page.context().newPage();
+  await openPaper(tab2);
+  await tab2.getByTestId("key-p3-1").fill("0,6");
+  await tab2.getByTestId("paper-key-save-btn").click();
+  await expect(tab2.getByTestId("paper-exam-notice")).toContainText("Đã lưu");
+
+  const row = page.locator("tr", { hasText: "000001" });
+  await row.getByRole("button", { name: "Xóa" }).click();
+  await page.locator(".ant-popconfirm").getByRole("button", { name: "Xóa" }).click();
+  await expect(page.getByTestId("paper-exam-notice")).toContainText("Đã xóa điểm của SBD 000001");
+
+  await expect(page.getByTestId("key-p3-1")).toHaveValue("0,6");
+  await page.getByTestId("paper-key-save-btn").click();
+  await expect(page.getByTestId("paper-exam-notice")).toContainText(/Đã lưu|thay đổi ở nơi khác/);
+  const exams = await readStoredExams(page);
+  expect(exams[0]!.keys[0]!.key.part3[0]).toBe("0,6");
+  await tab2.close();
+});
+
+test("Hai thẻ: thẻ B sửa mã 107, thẻ A chấm phiếu mã 108 rồi lưu mã 107 cũ thì không ghi đè", async ({ page }) => {
+  await seedExams(page, [makeExam({ keys: [makeKey("107"), makeKey("108")] })]);
+  await openPaper(page);
+  const png = await renderFilledSheetPng(page, makeSheetData("000005", "108"));
+
+  const tab2 = await page.context().newPage();
+  await openPaper(tab2);
+  await tab2.getByTestId("paper-variant-tab-107").click();
+  await tab2.getByTestId("key-p3-1").fill("0,6");
+  await tab2.getByTestId("paper-key-save-btn").click();
+  await expect(tab2.getByTestId("paper-exam-notice")).toContainText("Đã lưu");
+
+  await scanAndConfirm(page, png, "a-108.png");
+  await expect(page.getByTestId("paper-exam-notice")).toContainText("Đã chấm SBD 000005");
+  await expect(page.getByTestId("key-p3-1")).toHaveValue("0,6");
+
+  await page.getByTestId("paper-key-save-btn").click();
+  await expect(page.getByTestId("paper-exam-notice")).toContainText(/Đã lưu|thay đổi ở nơi khác/);
+  const exams = await readStoredExams(page);
+  expect(exams[0]!.keys.find((k) => k.variantCode === "107")!.key.part3[0]).toBe("0,6");
+  await tab2.close();
+});
+
+test("Hai thẻ: thẻ B chấm SBD 000005, thẻ A chấm cùng SBD thì phải hỏi trước khi thay điểm", async ({ page }) => {
+  await seedExams(page, [makeExam()]);
+  await openPaper(page);
+  const pngB = await renderFilledSheetPng(page, makeSheetData("000005", "107", "0,5"));
+  const pngA = await renderFilledSheetPng(page, makeSheetData("000005", "107", "0,7"));
+
+  const tab2 = await page.context().newPage();
+  await openPaper(tab2);
+  await scanAndConfirm(tab2, pngB, "b-000005.png");
+  await expect(tab2.getByTestId("paper-exam-notice")).toContainText("Đã chấm SBD 000005");
+
+  await scanAndConfirm(page, pngA, "a-000005.png");
+  await expect(page.getByTestId("paper-duplicate-replace-btn")).toBeVisible();
+  expect((await readStoredExams(page))[0]!.results[0]!.part3?.[0]).toBe("0,5");
+
+  await page.getByTestId("paper-duplicate-replace-btn").click();
+  await expect(page.getByTestId("paper-exam-notice")).toContainText("Đã chấm SBD 000005");
+  expect((await readStoredExams(page))[0]!.results[0]!.part3?.[0]).toBe("0,7");
+  await tab2.close();
+});
+
+test("Hai thẻ: điểm cũ đổi trong lúc hộp hỏi thay SBD đang mở thì phải hỏi lại", async ({ page }) => {
+  await seedExams(page, [makeExam({ results: [makeResult("000005")] })]);
+  await openPaper(page);
+  const pngA = await renderFilledSheetPng(page, makeSheetData("000005", "107", "0,7"));
+  const pngB = await renderFilledSheetPng(page, makeSheetData("000005", "107", "0,6"));
+
+  await scanAndConfirm(page, pngA, "a-dup.png");
+  await expect(page.getByTestId("paper-duplicate-replace-btn")).toBeVisible();
+
+  const tab2 = await page.context().newPage();
+  await openPaper(tab2);
+  await scanAndConfirm(tab2, pngB, "b-dup.png");
+  await expect(page.getByTestId("paper-duplicate-replace-btn")).toBeVisible();
+  await tab2.getByTestId("paper-duplicate-replace-btn").click();
+  await expect(tab2.getByTestId("paper-exam-notice")).toContainText("Đã chấm SBD 000005");
+
+  await page.getByTestId("paper-duplicate-replace-btn").click();
+  await expect(page.getByTestId("paper-duplicate-replace-btn")).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "SBD đã có kết quả" })).toContainText("thay đổi ở nơi khác");
+  expect((await readStoredExams(page))[0]!.results[0]!.part3?.[0]).toBe("0,6");
+
+  await page.getByTestId("paper-duplicate-replace-btn").click();
+  await expect(page.getByTestId("paper-exam-notice")).toContainText("Đã chấm SBD 000005");
+  expect((await readStoredExams(page))[0]!.results[0]!.part3?.[0]).toBe("0,7");
+  await tab2.close();
+});
+
+test("Gõ dở đáp án rồi Gộp khi đáp án gốc không đổi thì giữ nguyên phần đang gõ", async ({ page }) => {
+  const bytes = await setupBackup(page, [makeExam()], [makeExam({ results: [makeResult("000002")] })]);
+  await openPaper(page);
+  await page.getByTestId("key-p3-1").fill("0,9");
+
+  await restoreUi(page, bytes, false);
+  await expect(page.getByTestId("paper-exam-section")).toContainText("000002");
+  await expect(page.getByTestId("key-p3-1")).toHaveValue("0,9");
+});
+
+test("Soạn dở mã đề mới chưa lưu rồi Gộp khi đáp án gốc không đổi thì giữ nguyên mã đề mới", async ({ page }) => {
+  const bytes = await setupBackup(page, [makeExam()], [makeExam({ results: [makeResult("000002")] })]);
+  await openPaper(page);
+  await page.getByTestId("paper-variant-input").fill("109");
+  await page.getByTestId("paper-variant-add-btn").click();
+  await page.getByTestId("key-p3-1").fill("0,9");
+
+  await restoreUi(page, bytes, false);
+  await expect(page.getByTestId("paper-exam-section")).toContainText("000002");
+  await expect(page.getByTestId("paper-variant-tab-109")).toBeVisible();
+  await expect(page.getByTestId("key-p3-1")).toHaveValue("0,9");
+});
+
+test("Gõ dở đáp án rồi Thay thế khi đáp án gốc đã đổi thì báo cảnh báo và tải lại bản mới", async ({ page }) => {
+  const bytes = await setupBackup(
+    page,
+    [makeExam()],
+    [makeExam({ keys: [makeKey("107", "0,6")], results: [makeResult("000002")] })],
+  );
+  await openPaper(page);
+  await page.getByTestId("key-p3-1").fill("0,9");
+
+  await restoreUi(page, bytes, true);
+  await expect(page.getByTestId("paper-exam-section")).toContainText("000002");
+  await expect(page.getByTestId("paper-exam-notice")).toContainText("thay đổi ở nơi khác");
+  await expect(page.getByTestId("key-p3-1")).toHaveValue("0,6");
 });

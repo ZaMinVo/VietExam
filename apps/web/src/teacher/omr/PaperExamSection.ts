@@ -44,6 +44,42 @@ interface PendingDuplicateReplace {
   oldResult: ConfirmedExamSheet & { scannedAt: string };
   oldScore: ExamScore;
   newScore: ExamScore;
+  changedWhileOpen?: boolean;
+}
+
+interface DraftBase {
+  examId: string;
+  templateId: number;
+  variantCode: string;
+  key: ExamKey | undefined;
+  initialDraft: ExamKeyDraft;
+}
+
+function sameKeyDraft(a: ExamKeyDraft | null, b: ExamKeyDraft | null): boolean {
+  if (!a && !b) return true;
+  if (!a || !b) return false;
+  return JSON.stringify([a.part1, a.part2, a.part3]) === JSON.stringify([b.part1, b.part2, b.part3]);
+}
+
+function sameExamResult(
+  a: (ConfirmedExamSheet & { scannedAt: string }) | undefined,
+  b: (ConfirmedExamSheet & { scannedAt: string }) | undefined,
+): boolean {
+  if (!a && !b) return true;
+  if (!a || !b) return false;
+  return (
+    a.variantCode === b.variantCode &&
+    a.essayPoints100 === b.essayPoints100 &&
+    a.scannedAt === b.scannedAt &&
+    JSON.stringify([a.part1, a.part2, a.part3]) === JSON.stringify([b.part1, b.part2, b.part3])
+  );
+}
+
+function isDraftBaseDirty(base: DraftBase | null, draft: ExamKeyDraft | null): boolean {
+  if (!base || !draft) return false;
+  // Mã đề mới chưa lưu luôn xem là đang soạn dở để không bị mất khi khôi phục kiểu Gộp.
+  if (base.key === undefined) return true;
+  return !sameKeyDraft(draft, base.initialDraft);
 }
 
 const ANSWER_OPTIONS: AnswerLabel[] = ["A", "B", "C", "D"];
@@ -124,26 +160,88 @@ export function PaperExamSection(props: PaperExamSectionProps) {
   selectedExamIdRef.current = selectedExamId;
   const activeVariantCodeRef = useRef(activeVariantCode);
   activeVariantCodeRef.current = activeVariantCode;
+  const draftKeyRef = useRef<ExamKeyDraft | null>(null);
+  draftKeyRef.current = draftKey;
+  const draftBaseRef = useRef<DraftBase | null>(null);
 
-  const syncDraftFromExam = useCallback((exam: PaperExam | null, preferredVariantCode?: string) => {
+  const syncDraftFromExam = useCallback((exam: PaperExam | null, preferredVariantCode?: string, clearPending = true) => {
     setKeyErrors([]);
     setVariantError(null);
-    setPendingDuplicate(null);
+    if (clearPending) setPendingDuplicate(null);
     if (!exam) {
       setActiveVariantCode("");
       setDraftKey(null);
+      draftBaseRef.current = null;
       return;
     }
     const preferred = preferredVariantCode ? exam.keys.find((k) => k.variantCode === preferredVariantCode) : undefined;
     const chosen = preferred ?? exam.keys[0];
     if (chosen) {
+      const nextDraft = keyToDraft(chosen.key);
       setActiveVariantCode(chosen.variantCode);
-      setDraftKey(keyToDraft(chosen.key));
+      setDraftKey(nextDraft);
+      draftBaseRef.current = {
+        examId: exam.id,
+        templateId: exam.templateId,
+        variantCode: chosen.variantCode,
+        key: chosen.key,
+        initialDraft: nextDraft,
+      };
     } else {
       setActiveVariantCode("");
       setDraftKey(null);
+      draftBaseRef.current = null;
     }
   }, []);
+
+  /**
+   * Quy tắc chung cho mọi đường nạp lại (khôi phục, xóa điểm, xác nhận phiếu, lưu):
+   * - Nháp sạch: đồng bộ theo kho (cả ô đang hiển thị và bản gốc).
+   * - Nháp dở: nếu đáp án gốc không đổi thì giữ nháp; nếu đã đổi thì báo giáo viên và tải lại.
+   * Trả về `true` nếu phát hiện xung đột trên nháp dở và đã hiện cảnh báo.
+   */
+  const applyReloadedExam = useCallback(
+    (exam: PaperExam | null, options?: { clearPending?: boolean; notifyOnDirtyConflict?: boolean }): boolean => {
+      const base = draftBaseRef.current;
+      const currentDraft = draftKeyRef.current;
+      const dirty = isDraftBaseDirty(base, currentDraft);
+
+      if (!exam) {
+        syncDraftFromExam(null, undefined, options?.clearPending ?? true);
+        if (dirty && options?.notifyOnDirtyConflict !== false) {
+          setNotice({
+            type: "warning",
+            text: "Đề phiếu giấy đang sửa đã bị xóa ở nơi khác. Đã tải lại danh sách.",
+          });
+          return true;
+        }
+        return false;
+      }
+
+      if (!base || base.examId !== exam.id || !dirty) {
+        syncDraftFromExam(exam, activeVariantCodeRef.current, options?.clearPending ?? false);
+        return false;
+      }
+
+      const latestBaseKey = findVariantKey(exam, base.variantCode);
+      const baseUnchanged = exam.templateId === base.templateId && sameVariantKey(latestBaseKey, base.key);
+      if (baseUnchanged) {
+        if (options?.clearPending) setPendingDuplicate(null);
+        return false;
+      }
+
+      syncDraftFromExam(exam, base.variantCode, options?.clearPending ?? true);
+      if (options?.notifyOnDirtyConflict !== false) {
+        setNotice({
+          type: "warning",
+          text: "Đáp án hoặc đề đã bị thay đổi ở nơi khác. Đã tải lại dữ liệu mới nhất, vui lòng kiểm tra trước khi lưu.",
+        });
+        return true;
+      }
+      return false;
+    },
+    [syncDraftFromExam],
+  );
 
   const loadList = useCallback(async (options?: { syncDraft?: boolean }) => {
     setLoading(true);
@@ -151,11 +249,20 @@ export function PaperExamSection(props: PaperExamSectionProps) {
       const list = await listPaperExams(props.bankId);
       setExams(list);
       const prevId = selectedExamIdRef.current;
-      const nextId = prevId && list.some((e) => e.id === prevId) ? prevId : (list[0]?.id ?? "");
+      const prevMissing = Boolean(prevId && !list.some((e) => e.id === prevId));
+      const nextId = prevId && !prevMissing ? prevId : (list[0]?.id ?? "");
       setSelectedExamId(nextId);
       if (options?.syncDraft) {
         const nextExam = list.find((e) => e.id === nextId) ?? null;
-        syncDraftFromExam(nextExam, activeVariantCodeRef.current);
+        if (prevMissing && isDraftBaseDirty(draftBaseRef.current, draftKeyRef.current)) {
+          syncDraftFromExam(nextExam, undefined, true);
+          setNotice({
+            type: "warning",
+            text: "Đề phiếu giấy đang sửa đã bị xóa ở nơi khác. Đã tải lại danh sách.",
+          });
+        } else {
+          applyReloadedExam(nextExam, { clearPending: true, notifyOnDirtyConflict: true });
+        }
       }
     } catch (err) {
       setNotice({
@@ -165,7 +272,7 @@ export function PaperExamSection(props: PaperExamSectionProps) {
     } finally {
       setLoading(false);
     }
-  }, [props.bankId, syncDraftFromExam]);
+  }, [applyReloadedExam, props.bankId, syncDraftFromExam]);
 
   useEffect(() => {
     void loadList({ syncDraft: true });
@@ -179,24 +286,11 @@ export function PaperExamSection(props: PaperExamSectionProps) {
 
   // Khi đổi đề, reset danh sách chờ quét và chọn mã đề đầu tiên
   useEffect(() => {
+    if (draftBaseRef.current?.examId === (selectedExam?.id ?? "")) return;
     setScans([]);
     setReviewScanId(null);
-    setKeyErrors([]);
-    setVariantError(null);
-    if (!selectedExam) {
-      setActiveVariantCode("");
-      setDraftKey(null);
-      return;
-    }
-    const first = selectedExam.keys[0];
-    if (first) {
-      setActiveVariantCode(first.variantCode);
-      setDraftKey(keyToDraft(first.key));
-    } else {
-      setActiveVariantCode("");
-      setDraftKey(null);
-    }
-  }, [selectedExam?.id]);
+    syncDraftFromExam(selectedExam, undefined, true);
+  }, [selectedExam, selectedExam?.id, syncDraftFromExam]);
 
   // Đồng bộ bản nháp đáp án khi chuyển mã đề trong cùng đề
   const handleSelectVariant = (code: string) => {
@@ -204,7 +298,15 @@ export function PaperExamSection(props: PaperExamSectionProps) {
     setKeyErrors([]);
     if (!selectedExam) return;
     const found = selectedExam.keys.find((k) => k.variantCode === code);
-    setDraftKey(found ? keyToDraft(found.key) : createEmptyKeyDraft(selectedExam.templateId));
+    const nextDraft = found ? keyToDraft(found.key) : createEmptyKeyDraft(selectedExam.templateId);
+    setDraftKey(nextDraft);
+    draftBaseRef.current = {
+      examId: selectedExam.id,
+      templateId: selectedExam.templateId,
+      variantCode: code,
+      key: found?.key,
+      initialDraft: nextDraft,
+    };
   };
 
   const handleCreateExam = async () => {
@@ -264,8 +366,16 @@ export function PaperExamSection(props: PaperExamSectionProps) {
       setVariantError(`Mã đề ${code} đã có trong đề này.`);
       return;
     }
+    const nextDraft = createEmptyKeyDraft(selectedExam.templateId);
     setActiveVariantCode(code);
-    setDraftKey(createEmptyKeyDraft(selectedExam.templateId));
+    setDraftKey(nextDraft);
+    draftBaseRef.current = {
+      examId: selectedExam.id,
+      templateId: selectedExam.templateId,
+      variantCode: code,
+      key: undefined,
+      initialDraft: nextDraft,
+    };
     setNewVariantCode("");
     setNotice({
       type: "info",
@@ -293,8 +403,10 @@ export function PaperExamSection(props: PaperExamSectionProps) {
       return;
     }
     const examId = selectedExam.id;
-    const expectedTemplateId = selectedExam.templateId;
-    const expectedKey = findVariantKey(selectedExam, activeVariantCode);
+    const base = draftBaseRef.current;
+    const useBase = Boolean(base && base.examId === examId && base.variantCode === activeVariantCode);
+    const expectedTemplateId = useBase ? base!.templateId : selectedExam.templateId;
+    const expectedKey = useBase ? base!.key : findVariantKey(selectedExam, activeVariantCode);
     setSavingKey(true);
     try {
       const result = await updatePaperExam(props.bankId, examId, (latest) => {
@@ -310,6 +422,7 @@ export function PaperExamSection(props: PaperExamSectionProps) {
         return;
       }
       setExams((prev) => prev.map((e) => (e.id === result.exam.id ? result.exam : e)));
+      syncDraftFromExam(result.exam, activeVariantCode, false);
       setNotice({ type: "success", text: `Đã lưu đáp án mã đề ${activeVariantCode}.` });
       props.onDataChanged?.();
     } catch (err) {
@@ -322,8 +435,10 @@ export function PaperExamSection(props: PaperExamSectionProps) {
   const handleDeleteVariant = async (code: string) => {
     if (!selectedExam) return;
     const examId = selectedExam.id;
-    const expectedTemplateId = selectedExam.templateId;
-    const expectedKey = findVariantKey(selectedExam, code);
+    const base = draftBaseRef.current;
+    const useBase = Boolean(base && base.examId === examId && base.variantCode === code);
+    const expectedTemplateId = useBase ? base!.templateId : selectedExam.templateId;
+    const expectedKey = useBase ? base!.key : findVariantKey(selectedExam, code);
     try {
       const result = await updatePaperExam(props.bankId, examId, (latest) => {
         if (!latest || latest.templateId !== expectedTemplateId) return { abort: true };
@@ -335,12 +450,15 @@ export function PaperExamSection(props: PaperExamSectionProps) {
         return;
       }
       setExams((prev) => prev.map((e) => (e.id === result.exam.id ? result.exam : e)));
+      let conflictWarned = false;
       if (activeVariantCode === code) {
-        const first = result.exam.keys[0];
-        setActiveVariantCode(first?.variantCode ?? "");
-        setDraftKey(first ? keyToDraft(first.key) : null);
+        syncDraftFromExam(result.exam, undefined, false);
+      } else {
+        conflictWarned = applyReloadedExam(result.exam, { clearPending: false, notifyOnDirtyConflict: true });
       }
-      setNotice({ type: "success", text: `Đã xóa đáp án mã đề ${code}.` });
+      if (!conflictWarned) {
+        setNotice({ type: "success", text: `Đã xóa đáp án mã đề ${code}.` });
+      }
       props.onDataChanged?.();
     } catch (err) {
       setNotice({ type: "error", text: err instanceof Error ? err.message : "Không xóa được mã đề." });
@@ -431,7 +549,11 @@ export function PaperExamSection(props: PaperExamSectionProps) {
     }
   };
 
-  const commitConfirmedResult = async (scanId: string, confirmed: ConfirmedExamSheet) => {
+  const commitConfirmedResult = async (
+    scanId: string,
+    confirmed: ConfirmedExamSheet,
+    expectedOldResult?: ConfirmedExamSheet & { scannedAt: string },
+  ) => {
     if (!selectedExam) return;
     const score = safeGrade(selectedExam.templateId, selectedExam, confirmed);
     if (!score) {
@@ -449,25 +571,62 @@ export function PaperExamSection(props: PaperExamSectionProps) {
       const result = await updatePaperExam(props.bankId, examId, (latest) => {
         if (!latest || latest.templateId !== expectedTemplateId) return { abort: true };
         if (!sameVariantKey(findVariantKey(latest, confirmed.variantCode), expectedKey)) return { abort: true };
-        const nextResults = latest.results.some((r) => r.studentCode === confirmed.studentCode)
+        const currentExisting = latest.results.find((r) => r.studentCode === confirmed.studentCode);
+        if (currentExisting && !sameExamResult(currentExisting, expectedOldResult)) {
+          return { abort: true };
+        }
+        const nextResults = currentExisting
           ? latest.results.map((r) => (r.studentCode === confirmed.studentCode ? record : r))
           : [...latest.results, record];
         return { ...latest, results: nextResults };
       });
       if (result.status === "aborted") {
+        const latest = result.latest;
+        const keyStillMatches =
+          latest !== null &&
+          latest.templateId === expectedTemplateId &&
+          sameVariantKey(findVariantKey(latest, confirmed.variantCode), expectedKey);
+        const currentExisting = keyStillMatches
+          ? latest.results.find((r) => r.studentCode === confirmed.studentCode)
+          : undefined;
+        if (latest && keyStillMatches && currentExisting) {
+          setExams((prev) => prev.map((e) => (e.id === latest.id ? latest : e)));
+          applyReloadedExam(latest, { clearPending: false, notifyOnDirtyConflict: true });
+          const oldScore = safeGrade(latest.templateId, latest, currentExisting) ?? {
+            part1: 0,
+            part2: 0,
+            part3: 0,
+            essay: 0,
+            total: 0,
+          };
+          const newScore = safeGrade(latest.templateId, latest, confirmed) ?? score;
+          setReviewScanId(null);
+          setPendingDuplicate({
+            scanId,
+            confirmed,
+            oldResult: currentExisting,
+            oldScore,
+            newScore,
+            changedWhileOpen: Boolean(expectedOldResult),
+          });
+          return;
+        }
         setReviewScanId(null);
         setPendingDuplicate(null);
-        await handleConflict(result.latest);
+        await handleConflict(latest);
         return;
       }
       setExams((prev) => prev.map((e) => (e.id === result.exam.id ? result.exam : e)));
       setScans((prev) => prev.filter((s) => s.id !== scanId));
       setReviewScanId(null);
       setPendingDuplicate(null);
-      setNotice({
-        type: "success",
-        text: `Đã chấm SBD ${confirmed.studentCode} (mã đề ${confirmed.variantCode}): ${formatPoints100(score.total)} điểm.`,
-      });
+      const conflictWarned = applyReloadedExam(result.exam, { clearPending: false, notifyOnDirtyConflict: true });
+      if (!conflictWarned) {
+        setNotice({
+          type: "success",
+          text: `Đã chấm SBD ${confirmed.studentCode} (mã đề ${confirmed.variantCode}): ${formatPoints100(score.total)} điểm.`,
+        });
+      }
       props.onDataChanged?.();
     } catch (err) {
       setNotice({ type: "error", text: err instanceof Error ? err.message : "Không lưu được kết quả." });
@@ -476,21 +635,9 @@ export function PaperExamSection(props: PaperExamSectionProps) {
 
   const handleConfirmReview = (scanId: string, confirmed: ConfirmedExamSheet) => {
     if (!selectedExam) return;
-    const existing = selectedExam.results.find((r) => r.studentCode === confirmed.studentCode);
     const newScore = safeGrade(selectedExam.templateId, selectedExam, confirmed);
     if (!newScore) {
       setNotice({ type: "error", text: `Mã đề ${confirmed.variantCode} chưa có đáp án hoặc dữ liệu không hợp lệ.` });
-      return;
-    }
-    if (existing) {
-      const oldScore = safeGrade(selectedExam.templateId, selectedExam, existing) ?? {
-        part1: 0,
-        part2: 0,
-        part3: 0,
-        essay: 0,
-        total: 0,
-      };
-      setPendingDuplicate({ scanId, confirmed, oldResult: existing, oldScore, newScore });
       return;
     }
     void commitConfirmedResult(scanId, confirmed);
@@ -509,7 +656,10 @@ export function PaperExamSection(props: PaperExamSectionProps) {
         return;
       }
       setExams((prev) => prev.map((e) => (e.id === result.exam.id ? result.exam : e)));
-      setNotice({ type: "success", text: `Đã xóa điểm của SBD ${studentCode}.` });
+      const conflictWarned = applyReloadedExam(result.exam, { clearPending: false, notifyOnDirtyConflict: true });
+      if (!conflictWarned) {
+        setNotice({ type: "success", text: `Đã xóa điểm của SBD ${studentCode}.` });
+      }
       props.onDataChanged?.();
     } catch (err) {
       setNotice({ type: "error", text: err instanceof Error ? err.message : "Không xóa được điểm." });
@@ -1166,7 +1316,7 @@ export function PaperExamSection(props: PaperExamSectionProps) {
               danger: true,
               onClick: () => {
                 if (pendingDuplicate) {
-                  void commitConfirmedResult(pendingDuplicate.scanId, pendingDuplicate.confirmed);
+                  void commitConfirmedResult(pendingDuplicate.scanId, pendingDuplicate.confirmed, pendingDuplicate.oldResult);
                 }
               },
               style: { minHeight: 44 },
@@ -1179,7 +1329,14 @@ export function PaperExamSection(props: PaperExamSectionProps) {
       pendingDuplicate
         ? h(
             Space,
-            { direction: "vertical", size: 8 },
+            { direction: "vertical", size: 8, style: { width: "100%" } },
+            pendingDuplicate.changedWhileOpen
+              ? h(Alert, {
+                  type: "warning",
+                  showIcon: true,
+                  title: "Kết quả cũ vừa thay đổi ở nơi khác. Vui lòng kiểm tra lại trước khi thay.",
+                })
+              : null,
             h(
               "p",
               { style: { margin: 0 } },

@@ -41,16 +41,28 @@ Sau khi gộp, màn khôi phục MUST liệt kê tên các đề phiếu giấy 
 - **THEN** hộp xác nhận nói đề phiếu giấy chưa có kết quả và không có trong tệp sẽ bị xoá
 
 ### Requirement: Đồng bộ khi khôi phục và mở nhiều thẻ
-Khi dữ liệu đề phiếu giấy được khôi phục trong lúc màn hình đang mở, các ô đáp án MUST cập nhật theo bản mới nhất trong kho. Mọi thao tác lưu hoặc xoá đáp án, xoá hoặc ghi nhận kết quả MUST đọc bản mới nhất trong kho trong cùng một giao dịch và chỉ áp dụng phần thay đổi; nếu đề hoặc đáp án đang sửa đã bị thay đổi ở nơi khác thì MUST không ghi đè, báo cảnh báo tiếng Việt và tải lại dữ liệu mới nhất.
+Khi nạp lại dữ liệu, nháp đáp án sạch MUST cập nhật cả giá trị hiển thị lẫn bản gốc; nháp dở (gồm mã đề mới chưa lưu) MUST được giữ nếu gốc không đổi, ngược lại MUST báo cảnh báo tiếng Việt và tải lại. Lưu/xóa mã đề MUST đối chiếu bản gốc trong giao dịch. Kiểm trùng SBD MUST chạy trên dữ liệu mới nhất trong giao dịch: nếu trùng hoặc điểm cũ đã đổi khi hộp mở thì MUST mở hoặc hỏi lại hộp xác nhận.
 
 #### Scenario: Thay thế khi màn phiếu đang mở
-- **WHEN** khôi phục kiểu thay thế với đáp án mới trong lúc màn phiếu đang mở
+- **WHEN** khôi phục kiểu thay thế với đáp án mới trong lúc màn phiếu đang mở (bản nháp sạch)
 - **THEN** ô đáp án hiển thị giá trị mới và bấm lưu không ghi đè bằng bản cũ
+
+#### Scenario: Soạn dở khi đáp án gốc không đổi
+- **WHEN** giáo viên đang sửa dở ô đáp án hoặc soạn mã đề mới chưa lưu rồi khôi phục kiểu gộp mà đáp án gốc không đổi
+- **THEN** bản nháp và mã đề mới chưa lưu vẫn được giữ nguyên
+
+#### Scenario: Soạn dở khi đáp án gốc đã đổi
+- **WHEN** giáo viên đang sửa dở ô đáp án rồi khôi phục kiểu thay thế làm đổi đáp án gốc
+- **THEN** hiện cảnh báo tiếng Việt đã thay đổi ở nơi khác và tải lại đáp án mới nhất
 
 #### Scenario: Thẻ khác đã thêm điểm
 - **WHEN** thẻ B đã thêm kết quả vào đề còn thẻ A bấm lưu đáp án cùng đề
 - **THEN** kết quả của thẻ B vẫn được giữ nguyên
 
 #### Scenario: Thẻ khác đã đổi đáp án
-- **WHEN** thẻ B đã thay đổi đáp án hoặc xoá đề còn thẻ A bấm lưu bản cũ
-- **THEN** không ghi đè, báo đề đã thay đổi ở nơi khác và tải lại bản mới nhất
+- **WHEN** thẻ B đã thay đổi đáp án hoặc xóa đề còn thẻ A (dù đã xóa điểm hoặc chấm mã khác) bấm lưu bản cũ
+- **THEN** không ghi đè đáp án mới, giữ nguyên hoặc tải lại bản mới nhất kèm cảnh báo nếu có xung đột
+
+#### Scenario: Trùng SBD khi mở nhiều thẻ
+- **WHEN** thẻ B đã chấm SBD trùng với phiếu thẻ A sắp xác nhận, hoặc kết quả cũ thay đổi trong lúc hộp hỏi đang mở
+- **THEN** không thay thẳng, mở hộp xác nhận thay điểm hoặc hỏi lại với dữ liệu cũ mới nhất
