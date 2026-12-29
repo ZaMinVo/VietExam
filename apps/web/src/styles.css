@@ -2855,6 +2855,20 @@ details[open] > .details-summary::before {
     max-width: 100%;
     min-height: 44px;
   }
+
+  .ve-link-btn {
+    min-height: 44px;
+    padding: 8px 10px;
+  }
+
+  .ve-q-actions {
+    gap: 8px;
+  }
+
+  .ve-q-actions .ve-link-btn {
+    min-width: 44px;
+    justify-content: center;
+  }
 }
 
 @media print {

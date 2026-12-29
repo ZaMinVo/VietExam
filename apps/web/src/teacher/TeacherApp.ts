@@ -857,6 +857,43 @@ export function TeacherApp() {
   }, []);
 
   const bankSummary = useMemo(() => summarizeBank(questions), [questions]);
+  const effectiveBankChapterFilter = useMemo(
+    () =>
+      bankChapterFilter !== "all" && bankSummary.chapters.some((c) => c.key === bankChapterFilter)
+        ? bankChapterFilter
+        : "all",
+    [bankChapterFilter, bankSummary.chapters],
+  );
+  const effectiveBankLevelFilter = useMemo(
+    () =>
+      bankLevelFilter !== "all" && bankSummary.levels.some((l) => l.key === bankLevelFilter && l.count > 0)
+        ? bankLevelFilter
+        : "all",
+    [bankLevelFilter, bankSummary.levels],
+  );
+  const effectiveBankTopicFilter = useMemo(
+    () =>
+      bankTopicFilter !== "all" && questions.some((q) => q.topic === bankTopicFilter)
+        ? bankTopicFilter
+        : "all",
+    [bankTopicFilter, questions],
+  );
+
+  // Giá trị lọc không còn trong kho (vd vừa xóa câu cuối cùng của chương/mức/chủ đề) thì đưa về "all".
+  useEffect(() => {
+    if (loading) return;
+    if (bankChapterFilter !== effectiveBankChapterFilter) setBankChapterFilter("all");
+    if (bankLevelFilter !== effectiveBankLevelFilter) setBankLevelFilter("all");
+    if (bankTopicFilter !== effectiveBankTopicFilter) setBankTopicFilter("all");
+  }, [
+    loading,
+    bankChapterFilter,
+    effectiveBankChapterFilter,
+    bankLevelFilter,
+    effectiveBankLevelFilter,
+    bankTopicFilter,
+    effectiveBankTopicFilter,
+  ]);
   const activeDupPairs = dupState.bankId === activeBankId ? dupState.pairs : [];
   const activeDupScanned = dupState.bankId === activeBankId && dupState.scanned;
   const activeDupScanning = dupState.bankId === activeBankId && dupState.scanning;
@@ -1205,15 +1242,15 @@ export function TeacherApp() {
                   "button",
                   {
                     type: "button",
-                    className: `ve-side-item${bankChapterFilter === "all" ? " is-active" : ""}`,
-                    "aria-pressed": bankChapterFilter === "all",
+                    className: `ve-side-item${effectiveBankChapterFilter === "all" ? " is-active" : ""}`,
+                    "aria-pressed": effectiveBankChapterFilter === "all",
                     onClick: () => setBankChapterFilter("all"),
                   },
                   h("span", { className: "ve-side-item-label" }, "Tất cả chương"),
                   h("span", { className: "ve-side-item-count" }, String(bankSummary.total)),
                 ),
                 bankSummary.chapters.map((ch) => {
-                  const isActive = bankChapterFilter === ch.key;
+                  const isActive = effectiveBankChapterFilter === ch.key;
                   return h(
                     "button",
                     {
@@ -1252,15 +1289,15 @@ export function TeacherApp() {
               "button",
               {
                 type: "button",
-                className: `ve-side-item${bankLevelFilter === "all" ? " is-active" : ""}`,
-                "aria-pressed": bankLevelFilter === "all",
+                className: `ve-side-item${effectiveBankLevelFilter === "all" ? " is-active" : ""}`,
+                "aria-pressed": effectiveBankLevelFilter === "all",
                 onClick: () => setBankLevelFilter("all"),
               },
               h("span", { className: "ve-side-item-label" }, "Tất cả mức độ"),
               h("span", { className: "ve-side-item-count" }, String(bankSummary.total)),
             ),
             bankSummary.levels.map((lv) => {
-              const isActive = bankLevelFilter === lv.key;
+              const isActive = effectiveBankLevelFilter === lv.key;
               return h(
                 "button",
                 {
@@ -1438,11 +1475,11 @@ export function TeacherApp() {
               bankId: activeBankId,
               questions,
               summary: bankSummary,
-              topicFilter: bankTopicFilter,
+              topicFilter: effectiveBankTopicFilter,
               onTopicFilterChange: setBankTopicFilter,
-              chapterFilter: bankChapterFilter,
+              chapterFilter: effectiveBankChapterFilter,
               onChapterFilterChange: setBankChapterFilter,
-              levelFilter: bankLevelFilter,
+              levelFilter: effectiveBankLevelFilter,
               onLevelFilterChange: setBankLevelFilter,
               query: bankQuery,
               onQueryChange: setBankQuery,

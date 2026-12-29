@@ -66,6 +66,18 @@ export function BankView(props: BankViewProps) {
     return Array.from(set).sort((a, b) => a.localeCompare(b, "vi"));
   }, [props.questions]);
 
+  // Nếu giá trị lọc không còn trong kho thì coi như không lọc.
+  const activeTopicFilter =
+    topicFilter !== "all" && topics.includes(topicFilter) ? topicFilter : "all";
+  const activeChapterFilter =
+    chapterFilter !== "all" && summary.chapters.some((c) => c.key === chapterFilter)
+      ? chapterFilter
+      : "all";
+  const activeLevelFilter =
+    levelFilter !== "all" && summary.levels.some((l) => l.key === levelFilter && l.count > 0)
+      ? levelFilter
+      : "all";
+
   const byId = useMemo(() => {
     const map = new Map<QuestionId, Question>();
     for (const q of props.questions) map.set(q.id, q);
@@ -78,10 +90,10 @@ export function BankView(props: BankViewProps) {
     const trimmed = query.trim();
     const map = new Map<QuestionId, SearchHit>();
     let base: Question[];
-    if (!trimmed && topicFilter === "all") {
+    if (!trimmed && activeTopicFilter === "all") {
       base = props.questions;
     } else {
-      const hits = search(searchIndex, trimmed, topicFilter === "all" ? {} : { topic: topicFilter });
+      const hits = search(searchIndex, trimmed, activeTopicFilter === "all" ? {} : { topic: activeTopicFilter });
       base = [];
       for (const hit of hits) {
         map.set(hit.question_id, hit);
@@ -90,14 +102,15 @@ export function BankView(props: BankViewProps) {
       }
     }
     const list = base.filter((q) => {
-      if (chapterFilter !== "all" && chapterKey(q) !== chapterFilter) return false;
-      if (levelFilter !== "all" && levelKey(q) !== levelFilter) return false;
+      if (activeChapterFilter !== "all" && chapterKey(q) !== activeChapterFilter) return false;
+      if (activeLevelFilter !== "all" && levelKey(q) !== activeLevelFilter) return false;
       return true;
     });
     return { visible: list, hitMap: map };
-  }, [byId, chapterFilter, levelFilter, props.questions, query, searchIndex, topicFilter]);
+  }, [activeChapterFilter, activeLevelFilter, activeTopicFilter, byId, props.questions, query, searchIndex]);
 
-  const hasFilters = Boolean(query.trim()) || topicFilter !== "all" || chapterFilter !== "all" || levelFilter !== "all";
+  const hasFilters =
+    Boolean(query.trim()) || activeTopicFilter !== "all" || activeChapterFilter !== "all" || activeLevelFilter !== "all";
 
   return h(
     "section",
@@ -186,8 +199,8 @@ export function BankView(props: BankViewProps) {
                       "data-testid": "chapter-color-strip",
                     },
                     summary.chapters.map((ch) => {
-                      const isActive = chapterFilter === ch.key;
-                      const isDimmed = chapterFilter !== "all" && !isActive;
+                      const isActive = activeChapterFilter === ch.key;
+                      const isDimmed = activeChapterFilter !== "all" && !isActive;
                       return h(
                         "button",
                         {
@@ -273,7 +286,7 @@ export function BankView(props: BankViewProps) {
                       id: "topic-filter",
                       "aria-label": "Lọc theo chủ đề",
                       className: "ve-select-inline",
-                      value: topicFilter,
+                      value: activeTopicFilter,
                       onChange: (e: Event) => props.onTopicFilterChange((e.target as HTMLSelectElement).value),
                     },
                     h("option", { value: "all" }, `Tất cả chủ đề (${summary.total})`),
@@ -285,7 +298,7 @@ export function BankView(props: BankViewProps) {
                       id: "chapter-filter",
                       "aria-label": "Lọc theo chương",
                       className: "ve-select-inline",
-                      value: chapterFilter,
+                      value: activeChapterFilter,
                       onChange: (e: Event) => props.onChapterFilterChange((e.target as HTMLSelectElement).value),
                     },
                     h("option", { value: "all" }, "Mọi chương"),
@@ -299,7 +312,7 @@ export function BankView(props: BankViewProps) {
                       id: "level-filter",
                       "aria-label": "Lọc theo mức độ",
                       className: "ve-select-inline",
-                      value: levelFilter,
+                      value: activeLevelFilter,
                       onChange: (e: Event) => props.onLevelFilterChange((e.target as HTMLSelectElement).value),
                     },
                     h("option", { value: "all" }, "Mọi mức độ"),
