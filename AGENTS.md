@@ -39,4 +39,4 @@ Cài công cụ bằng `npm ci --ignore-scripts`. Tắt telemetry bằng `OPENSP
 
 - Lỗi nhỏ không đổi đặc tả: đặt `skip_specs: true` trong `.openspec.yaml` của change.
 - Miễn trừ: đợt đổi giao diện đang làm không cần change, **trừ** phần đổi dữ liệu, chấm điểm hoặc xuất tệp.
-- Không viết đặc tả bù cho toàn bộ app; chỉ viết khi có change chạm tới.
+- `openspec/specs/` đã có đặc tả nền cho lõi, relay, desktop và dữ liệu đã lưu; phần chưa có đặc tả chỉ viết khi có change chạm tới.
