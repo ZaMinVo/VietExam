@@ -1335,7 +1335,14 @@ export function TeacherApp() {
             h(
               "div",
               { className: "brand ve-brand" },
-              h("span", { className: "brand-mark ve-brand-mark", "aria-hidden": "true" }, "V"),
+              h("img", {
+                src: "/icons/icon.svg",
+                alt: "",
+                width: 30,
+                height: 30,
+                className: "brand-mark ve-brand-mark",
+                "aria-hidden": "true",
+              }),
               h("p", { className: "brand-title ve-brand-title" }, "VietExam"),
             ),
           ),

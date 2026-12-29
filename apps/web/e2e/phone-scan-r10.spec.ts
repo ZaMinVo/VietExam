@@ -170,7 +170,7 @@ test("r10 #2, #4, #5: chọn 6 ảnh mạng chậm gửi đủ 6/6, 507 tự th�
     await expect(phonePage.getByTestId("scanner-file-input")).toBeAttached();
 
     // #2: Chọn 6 ảnh cùng lúc trong khi mạng chậm + gặp 2 lần 507 → phải tự gửi đủ 6/6, không kẹt!
-    const img = await makeTinyJpeg(phonePage, "#1d4e6f");
+    const img = await makeTinyJpeg(phonePage, "#0f4c6b");
     await phonePage.getByTestId("scanner-file-input").setInputFiles(
       [1, 2, 3, 4, 5, 6].map((n) => ({
         name: `batch-${n}.jpg`,

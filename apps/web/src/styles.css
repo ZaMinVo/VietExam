@@ -124,14 +124,9 @@ body {
   width: 34px;
   height: 34px;
   border-radius: 8px;
-  background: var(--accent);
-  color: #fff;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  font-weight: 700;
-  font-size: 16px;
-  letter-spacing: -0.02em;
+  display: block;
+  flex-shrink: 0;
+  object-fit: contain;
 }
 
 .brand-title {
@@ -1520,10 +1515,8 @@ details[open] > .details-summary::before {
   width: 30px;
   height: 30px;
   border-radius: 6px;
-  background: var(--sun);
-  color: var(--ink);
-  font-weight: 800;
-  font-size: 15px;
+  display: block;
+  flex-shrink: 0;
 }
 
 .ve-brand-title {
@@ -3159,7 +3152,7 @@ details[open] > .details-summary::before {
 
 .ve-omr-fill-value {
   height: 100%;
-  background: #1d4e6f;
+  background: #0f4c6b;
 }
 
 .ve-omr-choice-group {
