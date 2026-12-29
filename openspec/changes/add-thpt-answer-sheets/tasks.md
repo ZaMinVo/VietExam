@@ -14,6 +14,7 @@
 - [x] 2.3 `omr/grade.ts`, CSV.
 - [x] 2.4 Lưu và sao lưu version 2.
 - [x] 2.5 Gộp giữ đáp án trên máy, báo tên đề không nhập điểm.
+- [x] 2.6 Gộp khi trùng đáp án mà máy đã có bài chấm: báo tên đề và số bài không được nhập.
 
 ## 3. Giao diện
 - [x] 3.1 In theo mẫu.

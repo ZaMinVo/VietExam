@@ -184,6 +184,17 @@ Hai bản của một đề SHALL được coi là trùng đáp án khi có cùn
 - **WHEN** khôi phục thay thế một tệp có đáp án khác với đề chưa có kết quả trên máy
 - **THEN** đề lấy bản trong tệp, `skippedPaperExams` rỗng
 
+### Requirement: Báo số bài không được nhập
+Khi gộp mà đề trùng mẫu, trùng đáp án và trên máy đã có kết quả, kết quả trong tệp MUST không được trộn vào. `restoreBackup` SHALL trả thêm `skippedPaperResults: {title, count}[]`: tên trên máy của đề và số kết quả trong tệp không có bản giống hệt trên máy. Giống hệt là bằng nhau ở mọi trường, kể cả `scannedAt`. Không có bài nào như vậy, hoặc chế độ thay thế, thì không có trường này.
+
+#### Scenario: Tệp có bài khác
+- **WHEN** đề trên máy có một kết quả, bản trong tệp trùng đáp án và có kết quả đó cùng hai kết quả khác
+- **THEN** đề trên máy còn nguyên, `skippedPaperResults` có tên đề với `count` là 2, `skippedPaperExams` rỗng
+
+#### Scenario: Mọi bài giống hệt
+- **WHEN** mọi kết quả của đề trong tệp đều giống hệt kết quả trên máy
+- **THEN** báo cáo không có `skippedPaperResults`
+
 ### Requirement: Khôi phục giữ kết quả trên máy
 Khôi phục ở cả hai chế độ MUST không làm mất kết quả đã có trên máy: đề có kết quả trên máy giữ nguyên, kể cả khi tệp không có đề hoặc kho đó (kho được giữ lại); đề chỉ có trong tệp được thêm; đề trên máy chưa có kết quả được thay bằng bản trong tệp khi chế độ là thay thế, hoặc khi gộp mà bản trong tệp có kết quả và trùng mẫu, trùng đáp án; chế độ thay thế xoá đề chưa có kết quả mà tệp không có.
 

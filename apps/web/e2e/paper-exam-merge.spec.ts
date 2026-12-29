@@ -5,13 +5,17 @@ import { expect, test, type Page } from "@playwright/test";
 import { build } from "vite";
 
 type Mode = "merge" | "replace";
+interface Report {
+  skippedPaperExams: string[];
+  skippedPaperResults?: { title: string; count: number }[];
+}
 interface Ve {
   savePaperExam(bankId: string, exam: unknown): Promise<void>;
   listPaperExams(bankId: string): Promise<unknown[]>;
   deletePaperExam(bankId: string, id: string): Promise<void>;
   createBackup(options?: { includeResults?: boolean }): Promise<Blob>;
   readBackup(file: Blob): Promise<{ backup: unknown }>;
-  restoreBackup(backup: unknown, mode: Mode): Promise<{ skippedPaperExams: string[] }>;
+  restoreBackup(backup: unknown, mode: Mode): Promise<Report>;
 }
 declare const ve: Ve;
 
@@ -130,6 +134,32 @@ test("Thay thế: đáp án khác vẫn lấy bản trong tệp, không báo", a
   expect(done).toEqual({ report: { skippedPaperExams: [] }, exams: [theirs] });
 });
 
+const onMachine = { ...result, studentCode: "000042" };
+/** Cùng SBD với bài trên máy nhưng khác điểm. */
+const regraded = { ...onMachine, part3: answers("0,7") };
+
+test("Gộp: máy đã có bài chấm, đáp án trùng thì giữ nguyên và báo đúng số bài khác trong tệp", async ({ page }) => {
+  const mine = exam({ results: [onMachine] });
+  const done = await restore(page, [mine], [inFile({ results: [onMachine, regraded, result] })]);
+  expect(done).toEqual({
+    report: { skippedPaperExams: [], skippedPaperResults: [{ title: "Trên máy", count: 2 }] },
+    exams: [mine],
+  });
+});
+
+test("Gộp: bài trong tệp giống hệt bài trên máy thì không báo, dù khác thứ tự", async ({ page }) => {
+  const mine = exam({ results: [onMachine, result] });
+  const reordered = Object.fromEntries(Object.entries(onMachine).reverse());
+  const done = await restore(page, [mine], [inFile({ results: [result, reordered] })]);
+  expect(done).toEqual({ report: { skippedPaperExams: [] }, exams: [mine] });
+});
+
+test("Gộp: máy đã có bài chấm mà tệp không kèm kết quả thì không báo", async ({ page }) => {
+  const mine = exam({ results: [onMachine] });
+  const done = await restore(page, [mine], [inFile({ results: [] })]);
+  expect(done).toEqual({ report: { skippedPaperExams: [] }, exams: [mine] });
+});
+
 async function openPreview(page: Page, bytes: number[]) {
   await page.goto("/");
   await page.getByRole("button", { name: "Sao lưu / Khôi phục" }).click();
@@ -165,6 +195,40 @@ test("Gộp không bỏ qua đề nào thì không cảnh báo", async ({ page }
   await expect(dialog.getByTestId("backup-preview")).toContainText("giữ đáp án và điểm trên máy");
   await dialog.getByRole("button", { name: "Khôi phục (Gộp)" }).click();
   await expect(dialog.getByText("Đã gộp dữ liệu từ bản sao lưu vào máy.")).toBeVisible();
+  await expect(dialog.getByTestId("restore-skipped-papers")).toHaveCount(0);
+});
+
+test("Màn khôi phục báo tên đề và số bài không được nhập, cùng lúc với đề khác đáp án", async ({ page }) => {
+  const bytes = await prepare(
+    page,
+    [
+      exam({ title: "Toán giữa kỳ", results: [onMachine] }),
+      exam({ id: "p2", title: "Lý cuối kỳ", results: [onMachine] }),
+      exam({ id: "p3", title: "Hóa 15 phút", results: [onMachine] }),
+      exam({ id: "p4", title: "Sinh học kỳ", results: [onMachine] }),
+    ],
+    [
+      inFile({ results: [onMachine, regraded, result] }),
+      inFile({ id: "p2", keys: [key("107", "0,6")] }),
+      inFile({ id: "p3", results: [onMachine] }),
+      inFile({ id: "p4" }),
+    ],
+  );
+  const dialog = await openPreview(page, bytes);
+  await dialog.getByRole("button", { name: "Khôi phục (Gộp)" }).click();
+  const results = dialog.getByTestId("restore-skipped-results");
+  await expect(results).toContainText("Không nhập 3 bài chấm từ tệp");
+  await expect(results.getByRole("listitem")).toHaveText(["Toán giữa kỳ: 2 bài", "Sinh học kỳ: 1 bài"]);
+  const papers = dialog.getByTestId("restore-skipped-papers");
+  await expect(papers).toContainText("Không nhập điểm từ tệp cho 1 đề phiếu giấy");
+  await expect(papers.getByRole("listitem")).toHaveText(["Lý cuối kỳ"]);
+});
+
+test("Màn khôi phục không báo khi mọi bài trong tệp giống hệt bài trên máy", async ({ page }) => {
+  const dialog = await openPreview(page, await prepare(page, [exam({ results: [result] })], [inFile()]));
+  await dialog.getByRole("button", { name: "Khôi phục (Gộp)" }).click();
+  await expect(dialog.getByText("Đã gộp dữ liệu từ bản sao lưu vào máy.")).toBeVisible();
+  await expect(dialog.getByTestId("restore-skipped-results")).toHaveCount(0);
   await expect(dialog.getByTestId("restore-skipped-papers")).toHaveCount(0);
 });
 

@@ -52,6 +52,15 @@ export interface BackupSummary {
 export interface RestoreReport {
   /** Titles, as on this machine, of paper exams whose results in the file were left out: other key or template. */
   skippedPaperExams: string[];
+  /** Same key and template, but this machine already has results. Only present when merging left some out. */
+  skippedPaperResults?: SkippedPaperResults[];
+}
+
+export interface SkippedPaperResults {
+  /** As on this machine. */
+  title: string;
+  /** Results in the file that are not on this machine exactly as they are. */
+  count: number;
 }
 
 /** The message is shown to the teacher. */
@@ -316,21 +325,37 @@ function sameKeys(a: PaperExam, b: PaperExam): boolean {
   return a.keys.every((k) => byCode.get(k.variantCode) === keyContent(k.key));
 }
 
+type PaperResult = PaperExam["results"][number];
+
+/** Every field, in a fixed order: a file may list them in another. */
+const resultContent = (r: PaperResult) =>
+  JSON.stringify([r.studentCode, r.variantCode, r.part1, r.part2, r.part3, r.essayPoints100, r.scannedAt]);
+
+function countMissingResults(mine: PaperExam, theirs: PaperExam): number {
+  const here = new Set(mine.results.map(resultContent));
+  return theirs.results.filter((r) => !here.has(resultContent(r))).length;
+}
+
 /**
  * Paper exams of one bank after a restore. Results on this machine are never lost, and merging never
  * changes a key: results graded with another key are left out and the exam is reported in `skipped`.
+ * Results are not combined either: when both sides have some, those only in the file are counted in `skipped`.
  * A version 1 file cannot hold paper exams, so it says nothing about them and none is removed.
  */
-function mergePaperExams(local: PaperExam[], file: PaperExam[], replace: boolean, skipped: string[]): PaperExam[] {
+function mergePaperExams(local: PaperExam[], file: PaperExam[], replace: boolean, skipped: Required<RestoreReport>): PaperExam[] {
   const fromFile = new Map(file.map((exam) => [exam.id, exam]));
   const kept = local.flatMap((mine) => {
     const theirs = fromFile.get(mine.id);
     fromFile.delete(mine.id);
     if (!replace && theirs && !sameKeys(mine, theirs)) {
-      if (theirs.results.length > 0) skipped.push(mine.title);
+      if (theirs.results.length > 0) skipped.skippedPaperExams.push(mine.title);
       return [mine];
     }
-    if (mine.results.length > 0) return [mine];
+    if (mine.results.length > 0) {
+      const count = !replace && theirs ? countMissingResults(mine, theirs) : 0;
+      if (count > 0) skipped.skippedPaperResults.push({ title: mine.title, count });
+      return [mine];
+    }
     if (theirs) return [replace || theirs.results.length > 0 ? theirs : mine];
     return replace ? [] : [mine];
   });
@@ -351,7 +376,7 @@ export async function restoreBackup(backup: Backup, mode: "merge" | "replace"): 
     ["banks", "bank_questions", "exams", "media", "meta", "warnings", "sessions", "attempts"],
     "readwrite",
   );
-  const skippedPaperExams: string[] = [];
+  const skipped: Required<RestoreReport> = { skippedPaperExams: [], skippedPaperResults: [] };
   // Worked out before anything is cleared.
   const paper: { bank: Bank; exams: PaperExam[] }[] = [];
   const fileRows = backup.meta.filter((m) => m.name === PAPER_EXAMS);
@@ -361,7 +386,7 @@ export async function restoreBackup(backup: Backup, mode: "merge" | "replace"): 
     const local = ((await tx.objectStore("meta").get(paperExamsKey(id)))?.value ?? []) as PaperExam[];
     const file = (fileRows.find((m) => m.bank_id === id)?.value ?? []) as PaperExam[];
     if (local.length === 0 && file.length === 0) continue;
-    const exams = mergePaperExams(local, file, mode === "replace" && backup.version === PAPER_VERSION, skippedPaperExams);
+    const exams = mergePaperExams(local, file, mode === "replace" && backup.version === PAPER_VERSION, skipped);
     const bank = backup.banks.find((b) => b.id === id) ?? localBanks.find((b) => b.id === id)!;
     paper.push({ bank, exams });
   }
@@ -428,5 +453,6 @@ export async function restoreBackup(backup: Backup, mode: "merge" | "replace"): 
     if (!(await store.getKey([attempt.session_id, attempt.attempt_id]))) await store.put(attempt);
   }
   await tx.done;
-  return { skippedPaperExams };
+  const { skippedPaperExams, skippedPaperResults } = skipped;
+  return skippedPaperResults.length > 0 ? { skippedPaperExams, skippedPaperResults } : { skippedPaperExams };
 }

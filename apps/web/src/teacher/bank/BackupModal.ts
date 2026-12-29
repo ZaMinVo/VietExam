@@ -8,6 +8,7 @@ import {
   restoreBackup,
   type Backup,
   type BackupSummary,
+  type SkippedPaperResults,
 } from "../backup";
 
 export interface BackupModalProps {
@@ -35,6 +36,7 @@ export function BackupModal(props: BackupModalProps) {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [skippedPapers, setSkippedPapers] = useState<string[]>([]);
+  const [skippedResults, setSkippedResults] = useState<SkippedPaperResults[]>([]);
   const [pendingBackup, setPendingBackup] = useState<{ backup: Backup; summary: BackupSummary; fileName: string } | null>(null);
   const [restoreMode, setRestoreMode] = useState<"merge" | "replace">("merge");
 
@@ -43,6 +45,7 @@ export function BackupModal(props: BackupModalProps) {
     setError(null);
     setNotice(null);
     setSkippedPapers([]);
+    setSkippedResults([]);
     try {
       const blob = await createBackup({ includeResults });
       const dateStr = new Date().toISOString().slice(0, 10);
@@ -71,6 +74,7 @@ export function BackupModal(props: BackupModalProps) {
     setError(null);
     setNotice(null);
     setSkippedPapers([]);
+    setSkippedResults([]);
     setPendingBackup(null);
     try {
       const parsed = await readBackup(file);
@@ -89,9 +93,11 @@ export function BackupModal(props: BackupModalProps) {
     setError(null);
     setNotice(null);
     setSkippedPapers([]);
+    setSkippedResults([]);
     try {
-      const { skippedPaperExams } = await restoreBackup(pendingBackup.backup, restoreMode);
+      const { skippedPaperExams, skippedPaperResults = [] } = await restoreBackup(pendingBackup.backup, restoreMode);
       setSkippedPapers(skippedPaperExams);
+      setSkippedResults(skippedPaperResults);
       await props.onRestored();
       setNotice(
         restoreMode === "merge"
@@ -133,6 +139,27 @@ export function BackupModal(props: BackupModalProps) {
                 "ul",
                 { style: { margin: "4px 0 0", paddingLeft: 18, maxHeight: 160, overflowY: "auto" } },
                 skippedPapers.map((title, i) => h("li", { key: i }, title)),
+              ),
+            ),
+          }),
+        )
+      : null,
+    skippedResults.length > 0
+      ? h(
+          "div",
+          { "data-testid": "restore-skipped-results", style: { marginBottom: 12 } },
+          h(Alert, {
+            type: "warning",
+            showIcon: true,
+            title: `Không nhập ${skippedResults.reduce((sum, r) => sum + r.count, 0)} bài chấm từ tệp`,
+            description: h(
+              "div",
+              null,
+              "Các đề phiếu giấy này đã có bài chấm trên máy nên được giữ nguyên. Số bài trong tệp khác với trên máy và không được nhập:",
+              h(
+                "ul",
+                { style: { margin: "4px 0 0", paddingLeft: 18, maxHeight: 160, overflowY: "auto" } },
+                skippedResults.map(({ title, count }, i) => h("li", { key: i }, `${title}: ${count} bài`)),
               ),
             ),
           }),

@@ -30,11 +30,19 @@ Giáo viên SHALL nhập đáp án ba phần cho từng mã đề 3 số; thiế
 - **THEN** hỏi trước khi thay kết quả cũ
 
 ### Requirement: Báo khi khôi phục
-Sau khi gộp, màn khôi phục MUST liệt kê tên các đề phiếu giấy không được nhập điểm vì mẫu hoặc đáp án trong tệp khác trên máy. Trước khi thay thế, hộp xác nhận MUST nói rõ đề phiếu giấy chưa có kết quả và không có trong tệp sẽ bị xoá; với tệp version 1 thì nói đề phiếu giấy được giữ nguyên.
+Sau khi gộp, màn khôi phục MUST liệt kê tên các đề phiếu giấy không được nhập điểm vì mẫu hoặc đáp án trong tệp khác trên máy, và liệt kê tên đề kèm số bài trong tệp không được nhập vì trên máy đã có bài chấm. Bài giống hệt bài trên máy MUST không được tính. Trước khi thay thế, hộp xác nhận MUST nói rõ đề phiếu giấy chưa có kết quả và không có trong tệp sẽ bị xoá; với tệp version 1 thì nói đề phiếu giấy được giữ nguyên.
 
 #### Scenario: Gộp có đề bị bỏ qua
 - **WHEN** gộp một tệp có hai đề khác đáp án với bản trên máy
 - **THEN** màn khôi phục hiện cảnh báo có tên hai đề đó
+
+#### Scenario: Gộp có bài bị bỏ qua
+- **WHEN** gộp một tệp có một đề khác đáp án, và một đề trùng đáp án mà máy đã có bài chấm còn tệp có hai bài khác
+- **THEN** màn khôi phục hiện cả hai cảnh báo, cảnh báo thứ hai có tên đề và "2 bài"
+
+#### Scenario: Gộp với các bài giống hệt
+- **WHEN** gộp một tệp mà mọi bài chấm đều giống hệt bài trên máy
+- **THEN** màn khôi phục không hiện cảnh báo nào về bài chấm
 
 #### Scenario: Xác nhận thay thế
 - **WHEN** chọn thay thế bằng tệp version 2
