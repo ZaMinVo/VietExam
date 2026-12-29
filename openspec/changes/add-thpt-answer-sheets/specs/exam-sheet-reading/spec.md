@@ -138,8 +138,26 @@ Mọi giá trị khác với điều đã tô MUST có `uncertain: true`, kể c
 - **WHEN** giáo viên chưa tô điểm
 - **THEN** `essay.points100` là `null`, `uncertain: true`, `reason: "missing"`
 
+### Requirement: Lý do của ô tự luận
+`essay.reason` SHALL là lý do của cột bị nghi (cột nguyên trước); nếu không cột nào bị nghi mà thiếu một hoặc cả hai cột thì là `"missing"`; nếu tổng quá 300 thì là `"format"`. Trong cả ba trường hợp thiếu hoặc quá trần, `points100` MUST là `null`.
+
+#### Scenario: Chỉ tô một cột
+- **WHEN** chỉ tô cột nguyên hoặc chỉ tô cột lẻ
+- **THEN** `points100: null`, `uncertain: true`, `reason: "missing"`
+
+#### Scenario: Quá trần
+- **WHEN** tô nguyên 3 và lẻ 50
+- **THEN** `points100: null`, `uncertain: true`, `reason: "format"`
+
+### Requirement: Ký tự và giá trị câu trả lời ngắn
+Cột 1 của phần III SHALL có "-" và 0–9, cột 2 và 3 có "," và 0–9, cột 4 chỉ có 0–9. Cột trống ở đầu và cuối được bỏ qua. `reason: "format"` dùng cho cột trống ở giữa hoặc chuỗi không phải số (kể cả hai dấu phẩy); khi có cột không đọc được thì `reason` là lý do của cột đó. `value` MUST là `null` khi chuỗi không phải số hoặc có cột không đọc được.
+
+#### Scenario: Cột trống ở giữa
+- **WHEN** tô cột 1 và cột 3, bỏ trống cột 2
+- **THEN** `value: null`, `uncertain: true`, `reason: "format"`
+
 ### Requirement: SBD và mã đề
-`blocked` MUST là `true` khi SBD hoặc mã đề không chắc chắn.
+`blocked` MUST bằng `studentCode.uncertain || variantCode.uncertain`; nghi ngờ ở câu trả lời hay ô tự luận không chặn phiếu.
 
 #### Scenario: Thiếu một cột SBD
 - **WHEN** một cột SBD để trống

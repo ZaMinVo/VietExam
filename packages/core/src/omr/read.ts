@@ -3,16 +3,28 @@
 
 import { solveHomography } from "./homography";
 import { findSquares, toGray, type Blob, type Gray } from "./image";
-import { ANSWER_LABELS, MAX_SHEET_QUESTIONS, layoutCodeBits, sheetLayout } from "./layout";
+import {
+  ANSWER_LABELS,
+  EXAM_CHECK_MARKS,
+  EXAM_TEMPLATE_IDS,
+  MAX_SHEET_QUESTIONS,
+  examSheetLayout,
+  layoutCodeBits,
+  sheetLayout,
+} from "./layout";
 import type {
   AnswerRead,
   CodeRead,
   DigitRead,
   DoubtReason,
+  ExamDoubtReason,
+  ExamItem,
+  ExamSheetLayout,
   ImageLike,
   Point,
   ReadErrorCode,
   ReadResult,
+  ScannedExamSheet,
   SheetLayout,
   SquareMark,
 } from "./types";
@@ -40,6 +52,8 @@ const AROUND_MARKED = 3;
 const SPILLED = 14;
 /** An outline this much heavier than its neighbours' is what is left of a mark washed out by glare. */
 const HEAVY_OUTLINE = 1.2;
+/** Templates 51–57: a washed-out fill in a compressed Đ/S photo comes out only 1.15 times heavier. */
+const EXAM_HEAVY_OUTLINE = 1.12;
 /** An inside this much darker than its neighbours' holds a thin line, even one no single sample shows. */
 const INSIDE_INK = 0.03;
 
@@ -52,8 +66,13 @@ const MESSAGES: Record<ReadErrorCode, string> = {
     "Không thấy đủ 4 ô vuông đen ở góc phiếu VietExam. Chụp lại sao cho cả tờ nằm phẳng trong ảnh, đủ sáng và không bị che.",
   SHEET_NOT_FLAT: "Phiếu bị cong, nhàu hoặc có chỗ bị che. Vuốt phẳng tờ phiếu, bỏ vật che rồi chụp lại.",
   MULTIPLE_SHEETS: "Ảnh có nhiều hơn một phiếu. Mỗi lần chụp đúng một phiếu.",
+  WRONG_SHEET: "Đây là phiếu THPT hoặc kiểm tra định kỳ. Hãy chấm ở đề phiếu giấy đúng mẫu.",
 };
-const fail = (code: ReadErrorCode): ReadResult => ({ ok: false, error: { code, message: MESSAGES[code] } });
+const NOT_AN_EXAM_SHEET = "Đây là phiếu 1–50 câu, không phải phiếu THPT hoặc kiểm tra định kỳ. Hãy chấm ở đề trắc nghiệm thường.";
+
+type Failure = { ok: false; error: { code: ReadErrorCode; message: string } };
+export type ExamReadResult = { ok: true; sheet: ScannedExamSheet } | Failure;
+const fail = (code: ReadErrorCode, message = MESSAGES[code]): Failure => ({ ok: false, error: { code, message } });
 
 /** Grey level at a point of the sheet, given in mm. */
 type Sampler = (x: number, y: number) => number;
@@ -98,7 +117,7 @@ const darkness = (gray: number, paper: number, black: number) =>
 interface Frame {
   sample: Sampler;
   black: number;
-  layout: SheetLayout;
+  layout: SheetLayout | ExamSheetLayout;
   corners: Point[];
 }
 
@@ -148,8 +167,9 @@ function findMark(sample: Sampler, black: number, mark: SquareMark): Point | und
  * corner markers define the mapping, so their offset is zero.
  */
 function unbend(sample: Sampler, black: number, marks: readonly SquareMark[]): { sample: Sampler; flat: boolean } {
-  const xs = [12, 96, 198];
-  const ys = [12, 80, 148, 216, 285];
+  // The middle column differs between the two families of sheets.
+  const xs = [...new Set(marks.map((m) => m.x))].sort((a, b) => a - b);
+  const ys = [12, ...new Set(marks.map((m) => m.y)), 285];
   const offsets = ys.map(() => xs.map((): Point => ({ x: 0, y: 0 })));
   let flat = true;
   for (const mark of marks) {
@@ -177,7 +197,7 @@ function unbend(sample: Sampler, black: number, marks: readonly SquareMark[]): {
   return { sample: bent, flat };
 }
 
-/** The question count the code row gives under this mapping, if it is a valid code. */
+/** The number the code row gives under this mapping, if it is a valid code: 1–50 questions or a template. */
 function readLayoutCode(sample: Sampler, black: number): number | undefined {
   // Code cells sit at the same places on every sheet.
   const bits: number[] = [];
@@ -189,7 +209,7 @@ function readLayoutCode(sample: Sampler, black: number): number | undefined {
     bits.push(d >= 0.55 ? 1 : 0);
   }
   const count = bits.slice(1, 7).reduce((n, b) => n * 2 + b, 0);
-  if (count < 1 || count > MAX_SHEET_QUESTIONS) return undefined;
+  if (count < 1 || (count > MAX_SHEET_QUESTIONS && !EXAM_TEMPLATE_IDS.includes(count))) return undefined;
   return layoutCodeBits(count).every((b, i) => b === bits[i]) ? count : undefined;
 }
 
@@ -243,12 +263,16 @@ function frameOf(gray: Gray, quads: readonly Blob[][]): (Frame & { quad: Blob[];
       if (!h) continue;
       const plane = sampler(gray, h);
       const black = markers.reduce((s, m) => s + mean(plane, m, m.size * 0.25), 0) / 4;
-      const { sample, flat } = unbend(plane, black, checkMarks);
-      const count = readLayoutCode(sample, black);
-      if (count === undefined) continue;
-      const frame = { sample, black, layout: sheetLayout(count), corners, quad, flat };
-      if (flat) return frame;
-      bent ??= frame;
+      for (const exam of [false, true]) {
+        const { sample, flat } = unbend(plane, black, exam ? EXAM_CHECK_MARKS : checkMarks);
+        const count = readLayoutCode(sample, black);
+        // A code only counts under the check marks of its own family.
+        if (count === undefined || count > MAX_SHEET_QUESTIONS !== exam) continue;
+        const layout = exam ? examSheetLayout(count) : sheetLayout(count);
+        const frame = { sample, black, layout, corners, quad, flat };
+        if (flat) return frame;
+        bent ??= frame;
+      }
     }
   }
   return bent;
@@ -419,7 +443,8 @@ function readGroup(frame: Frame, centres: readonly Point[]): Bubble[] {
         return !byNeighbour(b.at.x + (r + gap) * cos, b.at.y + (r + gap) * sin);
       }),
     );
-    const odd = marked.length >= AROUND_MARKED || b.outline > usual * HEAVY_OUTLINE || b.fill > inside + INSIDE_INK;
+    const heavy = "templateId" in frame.layout ? EXAM_HEAVY_OUTLINE : HEAVY_OUTLINE;
+    const odd = marked.length >= AROUND_MARKED || b.outline > usual * heavy || b.fill > inside + INSIDE_INK;
     return odd ? { ...b, state: "partial" } : b;
   });
 }
@@ -450,7 +475,65 @@ function readCode(frame: Frame, columns: readonly Point[][]): CodeRead {
   };
 }
 
-export function readSheet(image: ImageLike): ReadResult {
+function item<T>(bubbles: readonly Bubble[], values: readonly T[]): ExamItem<T> {
+  const { index, reason } = judge(bubbles);
+  return { value: index === null ? null : values[index]!, uncertain: reason !== undefined, ...(reason && { reason }) };
+}
+
+const SHORT_ANSWER = /^-?\d+(,\d+)?$/;
+
+/**
+ * Columns left to right; empty ones at either end are ignored. A gap inside or anything that is not a
+ * number goes to the teacher, and no guess is offered that a partly read answer could be graded by.
+ */
+function shortAnswer(columns: readonly ExamItem<string>[]): ExamItem<string> {
+  const doubt = columns.find((c) => c.uncertain);
+  const text = columns.map((c) => c.value ?? " ").join("").trim();
+  const value = SHORT_ANSWER.test(text) && !columns.some((c) => c.uncertain && c.value === null) ? text : null;
+  if (doubt) return { value, uncertain: true, reason: doubt.reason! };
+  if (text !== "" && value === null) return { value, uncertain: true, reason: "format" };
+  return { value, uncertain: false };
+}
+
+/** The teacher's essay mark, never certain unless both columns are and the total is at most 3. */
+function essayMark(frame: Frame, essay: NonNullable<ExamSheetLayout["essay"]>): NonNullable<ScannedExamSheet["essay"]> {
+  const whole = item(readGroup(frame, essay.whole), [0, 100, 200, 300]);
+  const frac = item(readGroup(frame, essay.frac), [0, 25, 50, 75]);
+  const sum = whole.value === null || frac.value === null ? null : whole.value + frac.value;
+  const points100 = sum !== null && sum <= 300 ? sum : null;
+  const reason: ExamDoubtReason | undefined =
+    whole.reason ?? frac.reason ?? (sum === null ? "missing" : points100 === null ? "format" : undefined);
+  return { points100, uncertain: reason !== undefined, ...(reason && { reason }) };
+}
+
+function examOf(frame: Frame, layout: ExamSheetLayout, factor: number): ScannedExamSheet {
+  const studentCode = readCode(frame, layout.studentCode);
+  const variantCode = readCode(frame, layout.variantCode);
+  return {
+    templateId: layout.templateId,
+    studentCode,
+    variantCode,
+    part1: layout.part1.map((q) => ({ position: q.position, ...item(readGroup(frame, q.bubbles), ANSWER_LABELS) })),
+    // The eight bubbles of a question are one group: two alone have nothing to be compared with.
+    part2: layout.part2.map((q) => {
+      const all = readGroup(frame, q.rows.flat());
+      const statements = q.rows.map((_, r) => item(all.slice(r * 2, r * 2 + 2), ["D", "S"] as const));
+      return { position: q.position, statements };
+    }),
+    part3: layout.part3.map((q) => ({
+      position: q.position,
+      ...shortAnswer(q.columns.map((c) => item(readGroup(frame, c.points), c.chars))),
+    })),
+    essay: layout.essay && essayMark(frame, layout.essay),
+    blocked: studentCode.uncertain || variantCode.uncertain,
+    corners: corners(frame, factor),
+  };
+}
+
+const corners = (frame: Frame, factor: number) => frame.corners.map((p) => ({ x: p.x * factor, y: p.y * factor }));
+
+/** Checks the picture and finds the sheet in it. */
+function open(image: ImageLike): { frame: Frame; factor: number } | Failure {
   const { width, height, data } = image;
   const sized =
     Number.isInteger(width) &&
@@ -465,10 +548,19 @@ export function readSheet(image: ImageLike): ReadResult {
   if (!frame) return fail("MARKERS_NOT_FOUND");
   if (frame === "bent") return fail("SHEET_NOT_FLAT");
   if (frame === "several") return fail("MULTIPLE_SHEETS");
+  return { frame, factor };
+}
 
-  const studentCode = readCode(frame, frame.layout.studentCode);
-  const variantCode = readCode(frame, frame.layout.variantCode);
-  const answers = frame.layout.answers.map((question): AnswerRead => {
+export function readSheet(image: ImageLike): ReadResult {
+  const found = open(image);
+  if ("ok" in found) return found;
+  const { frame, factor } = found;
+  const { layout } = frame;
+  if ("templateId" in layout) return fail("WRONG_SHEET");
+
+  const studentCode = readCode(frame, layout.studentCode);
+  const variantCode = readCode(frame, layout.variantCode);
+  const answers = layout.answers.map((question): AnswerRead => {
     const bubbles = readGroup(frame, question.bubbles);
     const { index, reason } = judge(bubbles);
     return {
@@ -483,12 +575,20 @@ export function readSheet(image: ImageLike): ReadResult {
   return {
     ok: true,
     sheet: {
-      questionCount: frame.layout.questionCount,
+      questionCount: layout.questionCount,
       studentCode,
       variantCode,
       answers,
       blocked: studentCode.uncertain || variantCode.uncertain,
-      corners: frame.corners.map((p) => ({ x: p.x * factor, y: p.y * factor })),
+      corners: corners(frame, factor),
     },
   };
+}
+
+export function readExamSheet(image: ImageLike): ExamReadResult {
+  const found = open(image);
+  if ("ok" in found) return found;
+  const { frame, factor } = found;
+  if (!("templateId" in frame.layout)) return fail("WRONG_SHEET", NOT_AN_EXAM_SHEET);
+  return { ok: true, sheet: examOf(frame, frame.layout, factor) };
 }

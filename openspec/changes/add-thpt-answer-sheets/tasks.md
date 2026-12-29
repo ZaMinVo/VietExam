@@ -9,10 +9,10 @@
 - [ ] 1.2 Test theo Scenario của `paper-exam-grading`.
 
 ## 2. Lõi
-- [ ] 2.1 `examSheetLayout`, `EXAM_TEMPLATES`, khai báo `exports` cho `./omr/grade` và `./export/paper-csv`.
-- [ ] 2.2 `readExamSheet`, mã `WRONG_SHEET`.
-- [ ] 2.3 `omr/grade.ts`, CSV.
-- [ ] 2.4 Lưu và sao lưu version 2.
+- [x] 2.1 `examSheetLayout`, `EXAM_TEMPLATES`, khai báo `exports` cho `./omr/grade` và `./export/paper-csv`.
+- [x] 2.2 `readExamSheet`, mã `WRONG_SHEET`.
+- [x] 2.3 `omr/grade.ts`, CSV.
+- [x] 2.4 Lưu và sao lưu version 2.
 
 ## 3. Giao diện
 - [ ] 3.1 In theo mẫu.

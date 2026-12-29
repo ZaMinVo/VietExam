@@ -2,6 +2,7 @@
 // Live-session keys never leave the machine. A file being restored is untrusted input.
 import { MEDIA_PART } from "@vietexam/core/import/docx";
 import { BANK_META, DEFAULT_BANK_ID, defaultBank, metaKey, type BankMetaName } from "./migrate";
+import { isPaperExam, PAPER_EXAMS, paperExamsKey, type PaperExam } from "./paperExam";
 import {
   getDb,
   type Bank,
@@ -16,20 +17,22 @@ export const BACKUP_FILE_EXTENSION = ".vietexam";
 /** Limit on the unpacked content, for writing and for reading. */
 export const MAX_BACKUP_BYTES = 200 * 1024 * 1024;
 const FORMAT = "vietexam-backup";
+/** 2 when the file holds paper exams, which an older app would otherwise drop without saying. */
 const VERSION = 1;
+const PAPER_VERSION = 2;
 
 type SessionResult = Omit<StoredLiveSession, "teacher_token" | "key_string" | "join_link">;
 
 export interface Backup {
   format: typeof FORMAT;
-  version: typeof VERSION;
+  version: typeof VERSION | typeof PAPER_VERSION;
   created_at: string;
   banks: Bank[];
   questions: BankQuestion[];
   exams: StoredExam[];
   /** Base64 by part name. */
   media: Record<string, string>;
-  meta: { bank_id: string; name: BankMetaName; value: unknown }[];
+  meta: { bank_id: string; name: BankMetaName | typeof PAPER_EXAMS; value: unknown }[];
   warnings: StoredWarning[];
   sessions: SessionResult[];
   attempts: StoredLiveAttempt[];
@@ -40,6 +43,7 @@ export interface BackupSummary {
   banks: number;
   questions: number;
   exams: number;
+  paperExams: number;
   sessions: number;
   attempts: number;
 }
@@ -87,10 +91,16 @@ export async function createBackup({ includeResults = false }: { includeResults?
       const row = await tx.objectStore("meta").get(metaKey(bank.id, name));
       if (row) meta.push({ bank_id: bank.id, name, value: row.value });
     }
+    const paper = (await tx.objectStore("meta").get(paperExamsKey(bank.id)))?.value as PaperExam[] | undefined;
+    if (paper?.length) {
+      // Paper results are student results: only on request.
+      const value = includeResults ? paper : paper.map((exam) => ({ ...exam, results: [] }));
+      meta.push({ bank_id: bank.id, name: PAPER_EXAMS, value });
+    }
   }
   const backup: Backup = {
     format: FORMAT,
-    version: VERSION,
+    version: meta.some((m) => m.name === PAPER_EXAMS) ? PAPER_VERSION : VERSION,
     created_at: new Date().toISOString(),
     banks,
     questions: await tx.objectStore("bank_questions").getAll(),
@@ -164,11 +174,23 @@ const META_VALUES: Record<BankMetaName, Check> = {
   }),
 };
 
+const uniqueIds = (exams: PaperExam[]) => new Set(exams.map((e) => e.id)).size === exams.length;
+const metaValue = (name: string): Check =>
+  name === PAPER_EXAMS
+    ? (v) => list(isPaperExam)(v) && uniqueIds(v as PaperExam[])
+    : META_VALUES[name as BankMetaName];
+
+/** Paper exams only in a version 2 file, one list per bank. */
+function paperRowsFit({ version, meta }: Backup): boolean {
+  const banks = meta.filter((m) => m.name === PAPER_EXAMS).map((m) => m.bank_id);
+  return new Set(banks).size === banks.length && (version === PAPER_VERSION || banks.length === 0);
+}
+
 function backupCheck(banks: Set<unknown>): Check {
   const bankId: Check = (v) => banks.has(v);
   return shape({
     format: oneOf(FORMAT),
-    version: oneOf(VERSION),
+    version: oneOf(VERSION, PAPER_VERSION),
     created_at: text,
     banks: list(shape({ id: text, subject: text, grade: text, school_year: text, name: text, created_at: text, archived: bool })),
     questions: list(
@@ -213,8 +235,8 @@ function backupCheck(banks: Set<unknown>): Check {
     media: (v) => isRecord(v) && Object.entries(v).every(([name, data]) => MEDIA_PART.test(name) && text(data)),
     meta: list(
       (v) =>
-        shape({ bank_id: bankId, name: oneOf(...BANK_META) })(v) &&
-        META_VALUES[(v as { name: BankMetaName }).name]((v as { value: unknown }).value),
+        shape({ bank_id: bankId, name: oneOf(...BANK_META, PAPER_EXAMS) })(v) &&
+        metaValue((v as { name: string }).name)((v as { value: unknown }).value),
     ),
     warnings: list(shape({ id: text, bank_id: bankId, code: text, severity: oneOf("info", "warning", "error"), locator: text, message: text })),
     sessions: list(
@@ -258,7 +280,7 @@ export async function readBackup(file: Blob): Promise<{ backup: Backup; summary:
     data = JSON.parse(await unpack(file));
     if (!isRecord(data) || !Array.isArray(data.banks)) throw invalid();
     const banks = new Set(data.banks.map((b) => (isRecord(b) ? b.id : undefined)));
-    if (!backupCheck(banks)(data)) throw invalid();
+    if (!backupCheck(banks)(data) || !paperRowsFit(data as unknown as Backup)) throw invalid();
     Object.values(data.media as Record<string, string>).forEach(fromBase64);
   } catch (error) {
     throw error instanceof BackupError ? error : invalid();
@@ -271,6 +293,7 @@ export async function readBackup(file: Blob): Promise<{ backup: Backup; summary:
       banks: backup.banks.length,
       questions: backup.questions.length,
       exams: backup.exams.length,
+      paperExams: backup.meta.reduce((sum, m) => sum + (m.name === PAPER_EXAMS ? (m.value as PaperExam[]).length : 0), 0),
       sessions: backup.sessions.length,
       attempts: backup.attempts.length,
     },
@@ -278,8 +301,25 @@ export async function readBackup(file: Blob): Promise<{ backup: Backup; summary:
 }
 
 /**
+ * Paper exams of one bank after a restore. Results on this machine are never lost. A version 1 file
+ * cannot hold paper exams, so it says nothing about them and none is removed.
+ */
+function mergePaperExams(local: PaperExam[], file: PaperExam[], replace: boolean): PaperExam[] {
+  const fromFile = new Map(file.map((exam) => [exam.id, exam]));
+  const kept = local.flatMap((mine) => {
+    const theirs = fromFile.get(mine.id);
+    fromFile.delete(mine.id);
+    if (mine.results.length > 0) return [mine];
+    if (theirs) return [replace || theirs.results.length > 0 ? theirs : mine];
+    return replace ? [] : [mine];
+  });
+  return [...kept, ...fromFile.values()];
+}
+
+/**
  * "merge" adds what is missing and never overwrites; "replace" first empties the banks.
  * Sessions and results already on this machine are kept in both modes: their keys exist nowhere else.
+ * A bank that still holds paper exams afterwards is kept even when the file does not have it.
  * `backup` must come from readBackup. All or nothing.
  */
 export async function restoreBackup(backup: Backup, mode: "merge" | "replace"): Promise<void> {
@@ -290,6 +330,19 @@ export async function restoreBackup(backup: Backup, mode: "merge" | "replace"): 
     ["banks", "bank_questions", "exams", "media", "meta", "warnings", "sessions", "attempts"],
     "readwrite",
   );
+  // Worked out before anything is cleared.
+  const paper: { bank: Bank; exams: PaperExam[] }[] = [];
+  const fileRows = backup.meta.filter((m) => m.name === PAPER_EXAMS);
+  const localBanks = await tx.objectStore("banks").getAll();
+  const bankIds = new Set([...localBanks, ...backup.banks].map((b) => b.id));
+  for (const id of bankIds) {
+    const local = ((await tx.objectStore("meta").get(paperExamsKey(id)))?.value ?? []) as PaperExam[];
+    const file = (fileRows.find((m) => m.bank_id === id)?.value ?? []) as PaperExam[];
+    if (local.length === 0 && file.length === 0) continue;
+    const exams = mergePaperExams(local, file, mode === "replace" && backup.version === PAPER_VERSION);
+    const bank = backup.banks.find((b) => b.id === id) ?? localBanks.find((b) => b.id === id)!;
+    paper.push({ bank, exams });
+  }
   if (mode === "replace") {
     for (const name of ["banks", "bank_questions", "exams", "media", "warnings"] as const) {
       await tx.objectStore(name).clear();
@@ -319,7 +372,13 @@ export async function restoreBackup(backup: Backup, mode: "merge" | "replace"): 
     const store = tx.objectStore("media");
     if (!(await store.getKey(name))) await store.put(bytes, name);
   }
+  for (const { bank, exams } of paper) {
+    const banks = tx.objectStore("banks");
+    if (exams.length > 0 && !(await banks.getKey(bank.id))) await banks.put(bank);
+    await tx.objectStore("meta").put({ key: paperExamsKey(bank.id), value: exams });
+  }
   for (const { bank_id, name, value } of backup.meta) {
+    if (name === PAPER_EXAMS) continue;
     const store = tx.objectStore("meta");
     const key = metaKey(bank_id, name);
     if (!(await store.getKey(key))) await store.put({ key, value });

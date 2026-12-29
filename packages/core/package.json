@@ -11,6 +11,7 @@
     "./blueprint": "./src/blueprint/blueprint.ts",
     "./export/csv": "./src/export/csv.ts",
     "./export/report": "./src/export/report.ts",
+    "./export/paper-csv": "./src/export/paper-csv.ts",
     "./export/exam": "./src/export/exam.ts",
     "./export/docx": "./src/export/docx.ts",
     "./schema": "./src/schema.ts",
@@ -22,6 +23,7 @@
     "./omr/types": "./src/omr/types.ts",
     "./omr/layout": "./src/omr/layout.ts",
     "./omr/read": "./src/omr/read.ts",
+    "./omr/grade": "./src/omr/grade.ts",
     "./omr/events": "./src/omr/events.ts"
   },
   "dependencies": {

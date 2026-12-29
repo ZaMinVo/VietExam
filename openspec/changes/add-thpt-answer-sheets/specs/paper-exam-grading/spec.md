@@ -134,6 +134,27 @@ Trong tệp, mỗi kho có đề phiếu giấy là một mục `meta` `{bank_id
 - **WHEN** `readBackup` một tệp có hai đề phiếu giấy
 - **THEN** `summary.paperExams` là 2
 
+### Requirement: Khôi phục từ tệp version 1
+Tệp version 1 không chứa được đề phiếu giấy, nên khôi phục nó ở cả hai chế độ MUST không xoá hay sửa đề phiếu giấy nào trên máy, kể cả đề chưa có kết quả. Kho đang có đề phiếu giấy được giữ lại (ở chế độ thay thế, câu hỏi của kho vẫn theo cách thay thế hiện có). Tệp version 1 có mục `paperExams`, tệp có hai mục cho một kho hoặc hai đề trùng `id` trong một kho MUST bị từ chối.
+
+#### Scenario: Thay thế bằng tệp version 1
+- **WHEN** khôi phục thay thế một tệp version 1 lên máy có đề phiếu giấy ở một kho không có trong tệp
+- **THEN** đề, đáp án, kết quả và kho đó còn nguyên
+
+### Requirement: Không lưu đề không khôi phục được
+`savePaperExam` MUST từ chối đề không đạt đúng các điều kiện mà tệp sao lưu version 2 đòi hỏi (mã mẫu, đáp án, mã đề, SBD), để bản sao lưu của giáo viên luôn khôi phục được.
+
+#### Scenario: SBD thiếu số
+- **WHEN** lưu đề có một kết quả với SBD không đủ 6 chữ số
+- **THEN** báo lỗi và không ghi gì
+
+### Requirement: Đếm dữ liệu lớp
+`countAllOmrClassData().scanCount` SHALL gồm cả số kết quả của đề phiếu giấy, để hộp xác nhận xoá không báo thiếu.
+
+#### Scenario: Chỉ có bài phiếu giấy
+- **WHEN** máy chỉ có một kết quả trong đề phiếu giấy
+- **THEN** `scanCount` là 1
+
 ### Requirement: Khôi phục giữ kết quả trên máy
 Khôi phục ở cả hai chế độ MUST không làm mất kết quả đã có trên máy: đề có kết quả trên máy giữ nguyên, kể cả khi tệp không có đề hoặc kho đó (kho được giữ lại); đề chỉ có trong tệp được thêm; đề trên máy chưa có kết quả được thay bằng bản trong tệp khi chế độ là thay thế hoặc bản trong tệp có kết quả; chế độ thay thế xoá đề chưa có kết quả mà tệp không có.
 

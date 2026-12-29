@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { sheetLayout } from "@vietexam/core/omr/layout";
-import { buildPrintableSheetHtml, renderSheetSvg } from "./sheetSvg";
+import { EXAM_TEMPLATE_IDS, EXAM_TEMPLATES, examSheetLayout, sheetLayout } from "@vietexam/core/omr/layout";
+import { buildPrintableExamSheetHtml, buildPrintableSheetHtml, renderExamSheetSvg, renderSheetSvg } from "./sheetSvg";
 import { isBlankCameraFrame, normalizeStudentCode } from "./omrClient";
 
 describe("sheetSvg", () => {
@@ -48,5 +48,24 @@ describe("omrClient helpers", () => {
 
     const white = new Uint8ClampedArray(100 * 100 * 4).fill(255);
     expect(isBlankCameraFrame({ width: 100, height: 100, data: white })).toBe(false);
+  });
+});
+
+describe("in phiếu THPT theo mẫu", () => {
+  it.each(EXAM_TEMPLATE_IDS)("mẫu %i: một trang A4, đủ ô tròn, ô viết tay và tiêu đề", (id) => {
+    const layout = examSheetLayout(id);
+    const svg = renderExamSheetSvg(id);
+    const bubbles =
+      layout.studentCode.flat().length +
+      layout.variantCode.flat().length +
+      layout.part1.flatMap((q) => q.bubbles).length +
+      layout.part2.flatMap((q) => q.rows.flat()).length +
+      layout.part3.flatMap((q) => q.columns.flatMap((c) => c.points)).length +
+      (layout.essay ? 8 : 0);
+    expect(svg).toContain('viewBox="0 0 210 297"');
+    expect(svg.match(/<circle /g)).toHaveLength(bubbles);
+    expect(svg.match(/data-box="write"/g)).toHaveLength(9);
+    expect(svg).toContain(EXAM_TEMPLATES.find((t) => t.id === id)!.name.replaceAll("&", "&amp;"));
+    expect(buildPrintableExamSheetHtml(id)).toContain("size: A4 portrait");
   });
 });

@@ -13,8 +13,10 @@ import type {
   RichBlock,
 } from "@vietexam/core/schema";
 import { DEFAULT_BANK_ID, defaultBank, metaKey, migrateToBanks, type BankMetaName } from "./migrate";
+import { isPaperExam, PAPER_EXAMS, paperExamsKey, type PaperExam } from "./paperExam";
 
 export { DEFAULT_BANK_ID };
+export type { PaperExam };
 
 const DB_NAME = "vietexam-teacher-db";
 const DB_VERSION = 4;
@@ -259,6 +261,7 @@ export async function deleteBank(bankId: string): Promise<void> {
   await mStore.delete(`${bankId}/omrScans`);
   await mStore.delete(`${bankId}/omrRoster`);
   await mStore.delete(`${bankId}/omrExamId`);
+  await mStore.delete(paperExamsKey(bankId));
   await tx.done;
 }
 
@@ -437,6 +440,39 @@ export async function saveOmrRoster(rosterText: string, bankId: string = DEFAULT
   await db.put("meta", { key: `${bankId}/omrRoster`, value: rosterText });
 }
 
+export async function listPaperExams(bankId: string = DEFAULT_BANK_ID): Promise<PaperExam[]> {
+  const db = await getDb();
+  const value = (await db.get("meta", paperExamsKey(bankId)))?.value;
+  return Array.isArray(value) ? (value as PaperExam[]) : [];
+}
+
+/** Reads and writes the bank's list in one transaction, so that two saves cannot drop each other. */
+async function changePaperExams(bankId: string, change: (exams: PaperExam[]) => PaperExam[]): Promise<void> {
+  const db = await getDb();
+  const tx = db.transaction(["banks", "meta"], "readwrite");
+  if (!(await tx.objectStore("banks").getKey(bankId))) {
+    await tx.done;
+    throw new Error("Không tìm thấy kho câu hỏi.");
+  }
+  const meta = tx.objectStore("meta");
+  const key = paperExamsKey(bankId);
+  const value = (await meta.get(key))?.value;
+  await meta.put({ key, value: change(Array.isArray(value) ? (value as PaperExam[]) : []) });
+  await tx.done;
+}
+
+/** Adds the exam, or replaces the one with the same id. */
+export async function savePaperExam(bankId: string, exam: PaperExam): Promise<void> {
+  if (!isPaperExam(exam)) throw new Error("Đề phiếu giấy không hợp lệ.");
+  await changePaperExams(bankId, (exams) =>
+    exams.some((e) => e.id === exam.id) ? exams.map((e) => (e.id === exam.id ? exam : e)) : [...exams, exam],
+  );
+}
+
+export async function deletePaperExam(bankId: string, id: string): Promise<void> {
+  await changePaperExams(bankId, (exams) => exams.filter((e) => e.id !== id));
+}
+
 export async function countAllOmrClassData(): Promise<{ scanCount: number; rosterBankCount: number }> {
   const db = await getDb();
   const entries = await db.getAll("meta");
@@ -445,6 +481,8 @@ export async function countAllOmrClassData(): Promise<{ scanCount: number; roste
   for (const entry of entries) {
     if (entry.key.endsWith("/omrScans") && Array.isArray(entry.value)) {
       scanCount += entry.value.length;
+    } else if (entry.key.endsWith(`/${PAPER_EXAMS}`) && Array.isArray(entry.value)) {
+      scanCount += (entry.value as PaperExam[]).reduce((sum, exam) => sum + exam.results.length, 0);
     } else if (entry.key.endsWith("/omrRoster") && typeof entry.value === "string" && entry.value.trim().length > 0) {
       rosterBankCount += 1;
     }
@@ -452,7 +490,7 @@ export async function countAllOmrClassData(): Promise<{ scanCount: number; roste
   return { scanCount, rosterBankCount };
 }
 
-/** Xóa toàn bộ ảnh phiếu (omrScans), danh sách lớp (omrRoster) và phiên nhận ảnh điện thoại ở mọi kho; không đụng câu hỏi hay đề đã lưu. */
+/** Xóa toàn bộ ảnh phiếu (omrScans), danh sách lớp (omrRoster), kết quả đề phiếu giấy và phiên nhận ảnh điện thoại ở mọi kho; không đụng câu hỏi, đề đã lưu hay đáp án. */
 export async function clearAllOmrClassData(): Promise<void> {
   const db = await getDb();
   const tx = db.transaction("meta", "readwrite");
@@ -466,6 +504,9 @@ export async function clearAllOmrClassData(): Promise<void> {
         keyStr === ACTIVE_PHONE_SCAN_KEY
       ) {
         await tx.store.delete(key);
+      } else if (keyStr.endsWith(`/${PAPER_EXAMS}`)) {
+        const value = (await tx.store.get(key))?.value as PaperExam[];
+        await tx.store.put({ key: keyStr, value: value.map((exam) => ({ ...exam, results: [] })) });
       }
     }
     await tx.done;
