@@ -49,7 +49,19 @@ Sau khi gộp, màn khôi phục MUST liệt kê tên các đề phiếu giấy 
 - **THEN** hộp xác nhận nói đề phiếu giấy chưa có kết quả và không có trong tệp sẽ bị xoá
 
 ### Requirement: Đồng bộ khi khôi phục và mở nhiều thẻ
-Khi nạp lại dữ liệu, nháp đáp án sạch MUST cập nhật cả giá trị hiển thị lẫn bản gốc; nháp dở (gồm mã đề mới chưa lưu) MUST được giữ nếu gốc không đổi, ngược lại MUST báo cảnh báo tiếng Việt và tải lại. Lưu/xóa mã đề MUST đối chiếu bản gốc trong giao dịch. Kiểm trùng SBD MUST chạy trên dữ liệu mới nhất trong giao dịch: nếu trùng hoặc điểm cũ đã đổi khi hộp mở thì MUST mở hoặc hỏi lại hộp xác nhận.
+Trạng thái màn phiếu MUST gắn theo kho và đề (`id:templateId`): đổi kho, đổi đề hoặc đổi mẫu sẽ xóa phiếu chờ, nháp và hộp hỏi cũ; kết quả quét đang chạy của đề cũ MUST không hiện ở đề mới. Đề đang mở bị xóa ở nơi khác MUST được báo cả khi nháp sạch. Nháp sạch cập nhật theo kho; nháp dở giữ nếu gốc không đổi, ngược lại báo và tải lại. Lưu/xóa mã đề và kiểm trùng SBD MUST đối chiếu bản mới nhất trong giao dịch.
+
+#### Scenario: Đổi kho, thay thế bỏ đề hoặc xóa đề ở thẻ khác
+- **WHEN** đang có phiếu chờ, xem lại hoặc hộp trùng SBD ở đề A rồi đổi kho, thay thế bỏ đề A hoặc đề A bị xóa ở nơi khác
+- **THEN** phiếu chờ và hộp hỏi cũ bị xóa; nếu đổi kho thì không báo "bị xóa"; nếu đề A bị xóa ở nơi khác thì báo tiếng Việt cả khi nháp sạch
+
+#### Scenario: Xóa mã đề cuối hoặc gộp cùng đề
+- **WHEN** xóa mã đề cuối cùng của đề hoặc khôi phục kiểu gộp cùng đề
+- **THEN** danh sách phiếu chờ vẫn được giữ nguyên
+
+#### Scenario: Quét chậm rồi đổi đề
+- **WHEN** đang quét ảnh ở đề A và giáo viên đổi sang đề B trước khi quét xong
+- **THEN** nút tải ảnh không bị kẹt và kết quả quét đề A không hiện ở đề B
 
 #### Scenario: Thay thế khi màn phiếu đang mở
 - **WHEN** khôi phục kiểu thay thế với đáp án mới trong lúc màn phiếu đang mở (bản nháp sạch)

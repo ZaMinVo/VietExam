@@ -130,6 +130,7 @@ interface Ve {
   listPaperExams(bankId: string): Promise<unknown[]>;
   deletePaperExam(bankId: string, id: string): Promise<void>;
   createBackup(options?: { includeResults?: boolean }): Promise<Blob>;
+  createBank(input: { subject: string; grade: string; school_year: string }): Promise<{ id: string }>;
 }
 declare const ve: Ve;
 
@@ -526,4 +527,255 @@ test("Gõ dở đáp án rồi Thay thế khi đáp án gốc đã đổi thì b
   await expect(page.getByTestId("paper-exam-section")).toContainText("000002");
   await expect(page.getByTestId("paper-exam-notice")).toContainText("thay đổi ở nơi khác");
   await expect(page.getByTestId("key-p3-1")).toHaveValue("0,6");
+});
+
+const uploadSheet = async (page: Page, png: Buffer, name: string) => {
+  await page.getByTestId("paper-scan-file-input").setInputFiles({ name, mimeType: "image/png", buffer: png });
+  await expect(page.getByTestId(`paper-scan-review-btn-${name}`)).toBeVisible();
+};
+
+const switchBankToToan12 = async (page: Page) => {
+  if (!(await page.getByRole("combobox", { name: "Chọn kho theo môn" }).isVisible())) {
+    await page.locator(".ve-sidebar-collapse-summary").click();
+  }
+  await page.locator(".ve-bank-bar-select").click();
+  await page.locator(".ant-select-item-option").filter({ hasText: "Toán 12" }).click();
+};
+
+const readAllBankExams = (page: Page) =>
+  page.evaluate(
+    () =>
+      new Promise<Record<string, { id: string; results: string[] }[]>>((resolve, reject) => {
+        const req = indexedDB.open("vietexam-teacher-db");
+        req.onerror = () => reject(req.error);
+        req.onsuccess = () => {
+          const store = req.result.transaction("meta").objectStore("meta");
+          const keysReq = store.getAllKeys();
+          keysReq.onerror = () => {
+            req.result.close();
+            reject(keysReq.error);
+          };
+          keysReq.onsuccess = () => {
+            const valsReq = store.getAll();
+            valsReq.onerror = () => {
+              req.result.close();
+              reject(valsReq.error);
+            };
+            valsReq.onsuccess = () => {
+              req.result.close();
+              const out: Record<string, { id: string; results: string[] }[]> = {};
+              keysReq.result.forEach((k, i) => {
+                const key = String(k);
+                if (key.endsWith("/paperExams")) {
+                  const list = ((valsReq.result[i] as { value?: StoredExam[] })?.value ?? []);
+                  out[key] = list.map((e) => ({
+                    id: e.id,
+                    results: e.results.map((r) => `${r.studentCode}:${r.part3?.[0] ?? ""}`),
+                  }));
+                }
+              });
+              resolve(out);
+            };
+          };
+        };
+      }),
+  );
+
+test("Hai đề cùng mẫu cùng mã: đổi kho không mang phiếu chờ sang đề kho khác", async ({ page }) => {
+  await blank(page);
+  await page.evaluate(
+    async ([a, b]) => {
+      await ve.savePaperExam("default", a);
+      const bank2 = await ve.createBank({ subject: "Toán", grade: "12", school_year: "2026–2027" });
+      await ve.savePaperExam(bank2.id, b);
+    },
+    [
+      makeExam({ id: "p1", title: "Lớp A", keys: [makeKey("107", "0,5")] }),
+      makeExam({ id: "p2", title: "Lớp B", keys: [makeKey("107", "0,9")] }),
+    ] as const,
+  );
+  await openPaper(page);
+  const png = await renderFilledSheetPng(page, makeSheetData("000005", "107", "0,5"));
+  await uploadSheet(page, png, "a.png");
+
+  await switchBankToToan12(page);
+  await expect(page.getByTestId("key-p3-1")).toHaveValue("0,9");
+  await expect(page.getByTestId("paper-scan-review-btn-a.png")).toHaveCount(0);
+  const store = await readAllBankExams(page);
+  for (const list of Object.values(store)) {
+    for (const exam of list) expect(exam.results).toEqual([]);
+  }
+});
+
+test("Nháp dở ở đề A rồi đổi kho sang đề B thì không báo bị xóa", async ({ page }) => {
+  await blank(page);
+  await page.evaluate(
+    async ([a, b]) => {
+      await ve.savePaperExam("default", a);
+      const bank2 = await ve.createBank({ subject: "Toán", grade: "12", school_year: "2026–2027" });
+      await ve.savePaperExam(bank2.id, b);
+    },
+    [
+      makeExam({ id: "p1", title: "Lớp A", keys: [makeKey("107", "0,5")] }),
+      makeExam({ id: "p2", title: "Lớp B", keys: [makeKey("107", "0,9")] }),
+    ] as const,
+  );
+  await openPaper(page);
+  const png = await renderFilledSheetPng(page, makeSheetData("000005", "107", "0,5"));
+  await uploadSheet(page, png, "a.png");
+  await page.getByTestId("key-p3-1").fill("0,8");
+
+  await switchBankToToan12(page);
+  await expect(page.getByTestId("key-p3-1")).toHaveValue("0,9");
+  await expect(page.getByTestId("paper-scan-review-btn-a.png")).toHaveCount(0);
+  const noticeText = (await page.getByTestId("paper-exam-notice").allInnerTexts()).join(" ");
+  expect(noticeText).not.toContain("bị xóa");
+});
+
+test("Thay thế bằng tệp không có đề đang mở: phiếu chờ bị dọn và báo đề đã bị xóa", async ({ page }) => {
+  const bytes = await setupBackup(
+    page,
+    [makeExam({ id: "p1", title: "Lớp A", keys: [makeKey("107", "0,5")] })],
+    [makeExam({ id: "p2", title: "Lớp B", keys: [makeKey("107", "0,9")] })],
+  );
+  await openPaper(page);
+  const png = await renderFilledSheetPng(page, makeSheetData("000005", "107", "0,5"));
+  await uploadSheet(page, png, "a.png");
+
+  await restoreUi(page, bytes, true);
+  await expect(page.getByTestId("key-p3-1")).toHaveValue("0,9");
+  await expect(page.getByTestId("paper-scan-review-btn-a.png")).toHaveCount(0);
+  await expect(page.getByTestId("paper-exam-notice")).toContainText("bị xóa ở nơi khác");
+});
+
+test("Hai thẻ: thẻ B xóa đề A, thẻ A xác nhận phiếu chờ thì báo đã xóa và không chấm vào đề B", async ({ page }) => {
+  await seedExams(page, [
+    makeExam({ id: "p1", title: "Lớp A", keys: [makeKey("107", "0,5")] }),
+    makeExam({ id: "p2", title: "Lớp B", keys: [makeKey("107", "0,9")] }),
+  ]);
+  const tab2 = await page.context().newPage();
+  await blank(tab2);
+
+  await openPaper(page);
+  const png = await renderFilledSheetPng(page, makeSheetData("000005", "107", "0,5"));
+  await uploadSheet(page, png, "a.png");
+
+  await tab2.evaluate(() => ve.deletePaperExam("default", "p1"));
+  await page.getByTestId("paper-scan-review-btn-a.png").click();
+  await page.getByTestId("paper-review-confirm-btn").click();
+
+  await expect(page.getByTestId("paper-exam-notice")).toContainText("bị xóa ở nơi khác");
+  await expect(page.getByTestId("key-p3-1")).toHaveValue("0,9");
+  await expect(page.getByTestId("paper-scan-review-btn-a.png")).toHaveCount(0);
+  const exams = await readStoredExams(page);
+  expect(exams.map((e) => e.id)).toEqual(["p2"]);
+  expect(exams[0]!.results).toEqual([]);
+  await tab2.close();
+});
+
+test("Hai thẻ: đang mở hộp trùng SBD ở đề A, thẻ B xóa đề A thì đóng hộp và không ghi sang đề B", async ({ page }) => {
+  await seedExams(page, [
+    makeExam({ id: "p1", title: "Lớp A", keys: [makeKey("107", "0,5")], results: [makeResult("000005")] }),
+    makeExam({ id: "p2", title: "Lớp B", keys: [makeKey("107", "0,9")] }),
+  ]);
+  const tab2 = await page.context().newPage();
+  await blank(tab2);
+
+  await openPaper(page);
+  const png = await renderFilledSheetPng(page, makeSheetData("000005", "107", "0,7"));
+  await scanAndConfirm(page, png, "dup-a.png");
+  await expect(page.getByTestId("paper-duplicate-replace-btn")).toBeVisible();
+
+  await tab2.evaluate(() => ve.deletePaperExam("default", "p1"));
+  await page.getByTestId("paper-duplicate-replace-btn").click();
+
+  await expect(page.getByTestId("paper-exam-notice")).toContainText("bị xóa ở nơi khác");
+  await expect(page.getByTestId("paper-duplicate-replace-btn")).toBeHidden();
+  await expect(page.getByTestId("key-p3-1")).toHaveValue("0,9");
+  await expect(page.getByTestId("paper-scan-review-btn-dup-a.png")).toHaveCount(0);
+  const exams = await readStoredExams(page);
+  expect(exams.map((e) => e.id)).toEqual(["p2"]);
+  expect(exams[0]!.results).toEqual([]);
+  await tab2.close();
+});
+
+test("Xóa mã đề cuối cùng vẫn giữ nguyên danh sách phiếu chờ", async ({ page }) => {
+  await seedExams(page, [makeExam({ id: "p1", title: "Lớp A", keys: [makeKey("107", "0,5")] })]);
+  await openPaper(page);
+  const png = await renderFilledSheetPng(page, makeSheetData("000005", "107", "0,5"));
+  await uploadSheet(page, png, "keep-me.png");
+
+  await page.getByRole("button", { name: "Xóa mã đề" }).click();
+  await page.locator(".ant-popconfirm").getByRole("button", { name: "Xóa", exact: true }).click();
+  await expect(page.getByTestId("paper-exam-notice")).toContainText("Đã xóa đáp án mã đề 107");
+  await expect(page.getByTestId("paper-scan-review-btn-keep-me.png")).toBeVisible();
+});
+
+test("Quét chậm rồi đổi sang đề khác: kết quả quét không hiện ở đề mới và nút tải không kẹt", async ({ page }) => {
+  await page.addInitScript(() => {
+    const orig = Worker.prototype.postMessage;
+    const held: (() => void)[] = [];
+    (window as unknown as { __slowScanHeld: number; __releaseSlowScans: () => void }).__slowScanHeld = 0;
+    (window as unknown as { __releaseSlowScans: () => void }).__releaseSlowScans = () => {
+      while (held.length > 0) held.shift()?.();
+    };
+    Worker.prototype.postMessage = function (
+      this: Worker,
+      message: unknown,
+      optionsOrTransfer?: Transferable[] | StructuredSerializeOptions,
+    ) {
+      const dispatch = () => {
+        if (Array.isArray(optionsOrTransfer)) {
+          orig.call(this, message, { transfer: optionsOrTransfer });
+        } else {
+          orig.call(this, message, optionsOrTransfer);
+        }
+      };
+      if (message && typeof message === "object" && (message as { mode?: string }).mode === "exam") {
+        (window as unknown as { __slowScanHeld: number }).__slowScanHeld++;
+        held.push(dispatch);
+        return;
+      }
+      dispatch();
+    } as typeof Worker.prototype.postMessage;
+  });
+
+  await seedExams(page, [
+    makeExam({ id: "p1", title: "Lớp A", keys: [makeKey("107", "0,5")] }),
+    makeExam({ id: "p2", title: "Lớp B", keys: [makeKey("107", "0,9")] }),
+  ]);
+  await openPaper(page);
+  const png = await renderFilledSheetPng(page, makeSheetData("000005", "107", "0,5"));
+
+  await page.getByTestId("paper-scan-file-input").setInputFiles({ name: "slow-a.png", mimeType: "image/png", buffer: png });
+  await page.waitForFunction(() => (window as unknown as { __slowScanHeld: number }).__slowScanHeld > 0);
+  await expect(page.getByTestId("paper-scan-upload-btn")).toHaveClass(/ant-btn-loading/);
+
+  // Đổi sang đề Lớp B trong lúc quét đề Lớp A chưa xong
+  await page.getByRole("combobox", { name: "Chọn đề phiếu giấy" }).click();
+  await page.locator(".ant-select-item-option").filter({ hasText: "Lớp B" }).click();
+  await expect(page.getByTestId("key-p3-1")).toHaveValue("0,9");
+  await expect(page.getByTestId("paper-scan-upload-btn")).not.toHaveClass(/ant-btn-loading/);
+
+  // Cho worker của đề A hoàn tất
+  await page.evaluate(() => (window as unknown as { __releaseSlowScans: () => void }).__releaseSlowScans());
+  await page.waitForTimeout(800);
+
+  await expect(page.getByTestId("paper-scan-review-btn-slow-a.png")).toHaveCount(0);
+  await expect(page.getByTestId("paper-scan-upload-btn")).not.toHaveClass(/ant-btn-loading/);
+});
+
+test("Khôi phục kiểu Gộp cùng đề vẫn giữ nguyên danh sách phiếu chờ", async ({ page }) => {
+  const bytes = await setupBackup(
+    page,
+    [makeExam({ id: "p1", title: "Lớp A", keys: [makeKey("107", "0,5")] })],
+    [makeExam({ id: "p1", title: "Lớp A", keys: [makeKey("107", "0,5")], results: [makeResult("000002")] })],
+  );
+  await openPaper(page);
+  const png = await renderFilledSheetPng(page, makeSheetData("000005", "107", "0,5"));
+  await uploadSheet(page, png, "stay.png");
+
+  await restoreUi(page, bytes, false);
+  await expect(page.getByTestId("paper-exam-section")).toContainText("000002");
+  await expect(page.getByTestId("paper-scan-review-btn-stay.png")).toBeVisible();
 });
