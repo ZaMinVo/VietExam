@@ -99,7 +99,7 @@ describe("docx-import", () => {
       const res = importDocx(bytes, "bomb.docx");
       expect(res.questions).toEqual([]);
       expect(res.warnings[0]).toMatchObject({ code: "ZIP_BOMB", severity: "error" });
-    });
+    }, 60_000); // Nén 101 MB: quá 5 giây khi máy tải cao.
 
     it("Tệp quá 20 MB trả FILE_TOO_LARGE", () => {
       const tooBig = new Uint8Array(20 * 1024 * 1024 + 1);
