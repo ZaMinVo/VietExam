@@ -32,6 +32,47 @@ jobs:
         env:
           OPENSPEC_TELEMETRY: '0'
 
+  # Chỉ để in độ phủ; bộ test chặn merge vẫn là `npm test` ở job check.
+  coverage:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: npm run coverage
+      - name: Độ phủ theo gói
+        run: |
+          node <<'EOF' | tee -a "$GITHUB_STEP_SUMMARY"
+          const files = require("./coverage/coverage-summary.json");
+          const metrics = ["lines", "statements", "branches", "functions"];
+          const groups = {};
+          for (const [path, data] of Object.entries(files)) {
+            if (path === "total") continue;
+            const name = path.replace(`${process.cwd()}/`, "").split("/").slice(0, 2).join("/");
+            for (const group of [name, "Tổng"]) {
+              groups[group] ??= Object.fromEntries(metrics.map((m) => [m, [0, 0]]));
+              for (const m of metrics) {
+                groups[group][m][0] += data[m].covered;
+                groups[group][m][1] += data[m].total;
+              }
+            }
+          }
+          console.log(`| Gói | ${metrics.join(" | ")} |\n|---|${"---|".repeat(metrics.length)}`);
+          for (const [group, sums] of Object.entries(groups).sort(([a], [b]) => (a === "Tổng") - (b === "Tổng") || a.localeCompare(b))) {
+            const cells = metrics.map((m) => {
+              const [covered, total] = sums[m];
+              return total ? `${((100 * covered) / total).toFixed(1)}% (${covered}/${total})` : "-";
+            });
+            console.log(`| ${group} | ${cells.join(" | ")} |`);
+          }
+          EOF
+
   detect-web:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
