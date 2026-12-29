@@ -13,6 +13,7 @@
   "scripts": {
     "typecheck": "tsc -p tsconfig.json && tsc -p packages/core/tsconfig.json && tsc -p apps/web/tsconfig.json && tsc -p apps/web/tsconfig.e2e.json && tsc -p apps/desktop/tsconfig.json && tsc -p apps/mobile/tsconfig.json",
     "test": "vitest run",
+    "coverage": "vitest run --coverage -t '^(?!readSheet speed |search > searches 5,000 questions )'",
     "bench:external": "vitest run -c bench/external/vitest.config.ts",
     "lint": "eslint . --max-warnings 0",
     "build:desktop": "npm --workspace=apps/desktop run pack:mac",
@@ -22,6 +23,7 @@
   "devDependencies": {
     "@eslint/js": "10.0.1",
     "@fission-ai/openspec": "2.4.2",
+    "@vitest/coverage-v8": "5.1.2",
     "eslint": "10.17.0",
     "typescript": "6.0.3",
     "typescript-eslint": "8.76.0",
