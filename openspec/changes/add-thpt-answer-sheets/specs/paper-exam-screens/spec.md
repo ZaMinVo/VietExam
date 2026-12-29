@@ -39,3 +39,18 @@ Sau khi gộp, màn khôi phục MUST liệt kê tên các đề phiếu giấy 
 #### Scenario: Xác nhận thay thế
 - **WHEN** chọn thay thế bằng tệp version 2
 - **THEN** hộp xác nhận nói đề phiếu giấy chưa có kết quả và không có trong tệp sẽ bị xoá
+
+### Requirement: Đồng bộ khi khôi phục và mở nhiều thẻ
+Khi dữ liệu đề phiếu giấy được khôi phục trong lúc màn hình đang mở, các ô đáp án MUST cập nhật theo bản mới nhất trong kho. Mọi thao tác lưu hoặc xoá đáp án, xoá hoặc ghi nhận kết quả MUST đọc bản mới nhất trong kho trong cùng một giao dịch và chỉ áp dụng phần thay đổi; nếu đề hoặc đáp án đang sửa đã bị thay đổi ở nơi khác thì MUST không ghi đè, báo cảnh báo tiếng Việt và tải lại dữ liệu mới nhất.
+
+#### Scenario: Thay thế khi màn phiếu đang mở
+- **WHEN** khôi phục kiểu thay thế với đáp án mới trong lúc màn phiếu đang mở
+- **THEN** ô đáp án hiển thị giá trị mới và bấm lưu không ghi đè bằng bản cũ
+
+#### Scenario: Thẻ khác đã thêm điểm
+- **WHEN** thẻ B đã thêm kết quả vào đề còn thẻ A bấm lưu đáp án cùng đề
+- **THEN** kết quả của thẻ B vẫn được giữ nguyên
+
+#### Scenario: Thẻ khác đã đổi đáp án
+- **WHEN** thẻ B đã thay đổi đáp án hoặc xoá đề còn thẻ A bấm lưu bản cũ
+- **THEN** không ghi đè, báo đề đã thay đổi ở nơi khác và tải lại bản mới nhất

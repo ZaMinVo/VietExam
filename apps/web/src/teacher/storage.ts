@@ -469,6 +469,43 @@ export async function savePaperExam(bankId: string, exam: PaperExam): Promise<vo
   );
 }
 
+/**
+ * Reads the latest paper exam in one transaction and applies `change`.
+ * Return `{ abort: true }` to keep stored data unchanged and inspect `latest`.
+ */
+export async function updatePaperExam(
+  bankId: string,
+  id: string,
+  change: (latest: PaperExam | null) => PaperExam | { abort: true },
+): Promise<{ status: "updated"; exam: PaperExam } | { status: "aborted"; latest: PaperExam | null }> {
+  const db = await getDb();
+  const tx = db.transaction(["banks", "meta"], "readwrite");
+  if (!(await tx.objectStore("banks").getKey(bankId))) {
+    await tx.done;
+    throw new Error("Không tìm thấy kho câu hỏi.");
+  }
+  const meta = tx.objectStore("meta");
+  const key = paperExamsKey(bankId);
+  const value = (await meta.get(key))?.value;
+  const exams = Array.isArray(value) ? (value as PaperExam[]) : [];
+  const latest = exams.find((e) => e.id === id) ?? null;
+  const next = change(latest);
+  if ("abort" in next) {
+    await tx.done;
+    return { status: "aborted", latest };
+  }
+  if (!isPaperExam(next)) {
+    await tx.done;
+    throw new Error("Đề phiếu giấy không hợp lệ.");
+  }
+  const updatedExams = exams.some((e) => e.id === id)
+    ? exams.map((e) => (e.id === id ? next : e))
+    : [...exams, next];
+  await meta.put({ key, value: updatedExams });
+  await tx.done;
+  return { status: "updated", exam: next };
+}
+
 export async function deletePaperExam(bankId: string, id: string): Promise<void> {
   await changePaperExams(bankId, (exams) => exams.filter((e) => e.id !== id));
 }

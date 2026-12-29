@@ -1,11 +1,11 @@
 import { createElement as h, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Alert, Button, Card, Empty, Input, Modal, Popconfirm, Radio, Select, Space, Table, Tag } from "antd";
 import { paperScoresCsv } from "@vietexam/core/export/paper-csv";
-import { gradeExamSheet, type ConfirmedExamSheet, type ExamScore } from "@vietexam/core/omr/grade";
+import { gradeExamSheet, type ConfirmedExamSheet, type ExamKey, type ExamScore } from "@vietexam/core/omr/grade";
 import { EXAM_TEMPLATES } from "@vietexam/core/omr/layout";
 import type { AnswerLabel, ReadErrorCode, ScannedExamSheet, TrueFalse } from "@vietexam/core/omr/types";
 import type { PaperExam } from "../paperExam";
-import { deletePaperExam, listPaperExams, savePaperExam } from "../storage";
+import { deletePaperExam, listPaperExams, savePaperExam, updatePaperExam } from "../storage";
 import { decodeFileToSheetImage, readExamSheetInWorker } from "./omrClient";
 import { PaperExamReviewModal } from "./PaperExamReviewModal";
 import {
@@ -73,6 +73,16 @@ function sheetNeedsReview(sheet: ScannedExamSheet): boolean {
   return false;
 }
 
+function sameVariantKey(a: ExamKey | undefined, b: ExamKey | undefined): boolean {
+  if (!a && !b) return true;
+  if (!a || !b) return false;
+  return JSON.stringify([a.part1, a.part2, a.part3]) === JSON.stringify([b.part1, b.part2, b.part3]);
+}
+
+function findVariantKey(exam: PaperExam, variantCode: string): ExamKey | undefined {
+  return exam.keys.find((k) => k.variantCode === variantCode)?.key;
+}
+
 function safeGrade(templateId: number, exam: PaperExam, sheet: ConfirmedExamSheet): ExamScore | null {
   const entry = exam.keys.find((k) => k.variantCode === sheet.variantCode);
   if (!entry) return null;
@@ -110,15 +120,43 @@ export function PaperExamSection(props: PaperExamSectionProps) {
   const [reviewScanId, setReviewScanId] = useState<string | null>(null);
   const [pendingDuplicate, setPendingDuplicate] = useState<PendingDuplicateReplace | null>(null);
 
-  const loadList = useCallback(async () => {
+  const selectedExamIdRef = useRef(selectedExamId);
+  selectedExamIdRef.current = selectedExamId;
+  const activeVariantCodeRef = useRef(activeVariantCode);
+  activeVariantCodeRef.current = activeVariantCode;
+
+  const syncDraftFromExam = useCallback((exam: PaperExam | null, preferredVariantCode?: string) => {
+    setKeyErrors([]);
+    setVariantError(null);
+    setPendingDuplicate(null);
+    if (!exam) {
+      setActiveVariantCode("");
+      setDraftKey(null);
+      return;
+    }
+    const preferred = preferredVariantCode ? exam.keys.find((k) => k.variantCode === preferredVariantCode) : undefined;
+    const chosen = preferred ?? exam.keys[0];
+    if (chosen) {
+      setActiveVariantCode(chosen.variantCode);
+      setDraftKey(keyToDraft(chosen.key));
+    } else {
+      setActiveVariantCode("");
+      setDraftKey(null);
+    }
+  }, []);
+
+  const loadList = useCallback(async (options?: { syncDraft?: boolean }) => {
     setLoading(true);
     try {
       const list = await listPaperExams(props.bankId);
       setExams(list);
-      setSelectedExamId((prev) => {
-        if (prev && list.some((e) => e.id === prev)) return prev;
-        return list[0]?.id ?? "";
-      });
+      const prevId = selectedExamIdRef.current;
+      const nextId = prevId && list.some((e) => e.id === prevId) ? prevId : (list[0]?.id ?? "");
+      setSelectedExamId(nextId);
+      if (options?.syncDraft) {
+        const nextExam = list.find((e) => e.id === nextId) ?? null;
+        syncDraftFromExam(nextExam, activeVariantCodeRef.current);
+      }
     } catch (err) {
       setNotice({
         type: "error",
@@ -127,10 +165,10 @@ export function PaperExamSection(props: PaperExamSectionProps) {
     } finally {
       setLoading(false);
     }
-  }, [props.bankId]);
+  }, [props.bankId, syncDraftFromExam]);
 
   useEffect(() => {
-    void loadList();
+    void loadList({ syncDraft: true });
   }, [loadList, props.refreshKey]);
 
   const selectedExam = useMemo(
@@ -235,6 +273,16 @@ export function PaperExamSection(props: PaperExamSectionProps) {
     });
   };
 
+  const handleConflict = useCallback(async (latest: PaperExam | null) => {
+    await loadList({ syncDraft: true });
+    setNotice({
+      type: "warning",
+      text: latest
+        ? "Đáp án hoặc đề đã bị thay đổi ở nơi khác. Đã tải lại dữ liệu mới nhất, vui lòng kiểm tra trước khi lưu."
+        : "Đề phiếu giấy đã bị xóa ở nơi khác. Đã tải lại danh sách.",
+    });
+  }, [loadList]);
+
   const handleSaveVariantKey = async () => {
     if (!selectedExam || !activeVariantCode || !draftKey) return;
     setKeyErrors([]);
@@ -244,14 +292,24 @@ export function PaperExamSection(props: PaperExamSectionProps) {
       setNotice({ type: "error", text: `Chưa lưu đáp án mã đề ${activeVariantCode}: có ${check.errors.length} mục thiếu hoặc không hợp lệ.` });
       return;
     }
+    const examId = selectedExam.id;
+    const expectedTemplateId = selectedExam.templateId;
+    const expectedKey = findVariantKey(selectedExam, activeVariantCode);
     setSavingKey(true);
     try {
-      const nextKeys = selectedExam.keys.some((k) => k.variantCode === activeVariantCode)
-        ? selectedExam.keys.map((k) => (k.variantCode === activeVariantCode ? { variantCode: activeVariantCode, key: check.key } : k))
-        : [...selectedExam.keys, { variantCode: activeVariantCode, key: check.key }];
-      const updated: PaperExam = { ...selectedExam, keys: nextKeys };
-      await savePaperExam(props.bankId, updated);
-      setExams((prev) => prev.map((e) => (e.id === updated.id ? updated : e)));
+      const result = await updatePaperExam(props.bankId, examId, (latest) => {
+        if (!latest || latest.templateId !== expectedTemplateId) return { abort: true };
+        if (!sameVariantKey(findVariantKey(latest, activeVariantCode), expectedKey)) return { abort: true };
+        const nextKeys = latest.keys.some((k) => k.variantCode === activeVariantCode)
+          ? latest.keys.map((k) => (k.variantCode === activeVariantCode ? { variantCode: activeVariantCode, key: check.key } : k))
+          : [...latest.keys, { variantCode: activeVariantCode, key: check.key }];
+        return { ...latest, keys: nextKeys };
+      });
+      if (result.status === "aborted") {
+        await handleConflict(result.latest);
+        return;
+      }
+      setExams((prev) => prev.map((e) => (e.id === result.exam.id ? result.exam : e)));
       setNotice({ type: "success", text: `Đã lưu đáp án mã đề ${activeVariantCode}.` });
       props.onDataChanged?.();
     } catch (err) {
@@ -263,17 +321,27 @@ export function PaperExamSection(props: PaperExamSectionProps) {
 
   const handleDeleteVariant = async (code: string) => {
     if (!selectedExam) return;
-    const nextKeys = selectedExam.keys.filter((k) => k.variantCode !== code);
-    const updated: PaperExam = { ...selectedExam, keys: nextKeys };
+    const examId = selectedExam.id;
+    const expectedTemplateId = selectedExam.templateId;
+    const expectedKey = findVariantKey(selectedExam, code);
     try {
-      await savePaperExam(props.bankId, updated);
-      setExams((prev) => prev.map((e) => (e.id === updated.id ? updated : e)));
+      const result = await updatePaperExam(props.bankId, examId, (latest) => {
+        if (!latest || latest.templateId !== expectedTemplateId) return { abort: true };
+        if (!sameVariantKey(findVariantKey(latest, code), expectedKey)) return { abort: true };
+        return { ...latest, keys: latest.keys.filter((k) => k.variantCode !== code) };
+      });
+      if (result.status === "aborted") {
+        await handleConflict(result.latest);
+        return;
+      }
+      setExams((prev) => prev.map((e) => (e.id === result.exam.id ? result.exam : e)));
       if (activeVariantCode === code) {
-        const first = nextKeys[0];
+        const first = result.exam.keys[0];
         setActiveVariantCode(first?.variantCode ?? "");
         setDraftKey(first ? keyToDraft(first.key) : null);
       }
       setNotice({ type: "success", text: `Đã xóa đáp án mã đề ${code}.` });
+      props.onDataChanged?.();
     } catch (err) {
       setNotice({ type: "error", text: err instanceof Error ? err.message : "Không xóa được mã đề." });
     }
@@ -370,17 +438,29 @@ export function PaperExamSection(props: PaperExamSectionProps) {
       setNotice({ type: "error", text: `Không chấm được phiếu: kiểm tra lại mã đề ${confirmed.variantCode} và đáp án.` });
       return;
     }
+    const examId = selectedExam.id;
+    const expectedTemplateId = selectedExam.templateId;
+    const expectedKey = findVariantKey(selectedExam, confirmed.variantCode);
     const record: ConfirmedExamSheet & { scannedAt: string } = {
       ...confirmed,
       scannedAt: new Date().toISOString(),
     };
-    const nextResults = selectedExam.results.some((r) => r.studentCode === confirmed.studentCode)
-      ? selectedExam.results.map((r) => (r.studentCode === confirmed.studentCode ? record : r))
-      : [...selectedExam.results, record];
-    const updated: PaperExam = { ...selectedExam, results: nextResults };
     try {
-      await savePaperExam(props.bankId, updated);
-      setExams((prev) => prev.map((e) => (e.id === updated.id ? updated : e)));
+      const result = await updatePaperExam(props.bankId, examId, (latest) => {
+        if (!latest || latest.templateId !== expectedTemplateId) return { abort: true };
+        if (!sameVariantKey(findVariantKey(latest, confirmed.variantCode), expectedKey)) return { abort: true };
+        const nextResults = latest.results.some((r) => r.studentCode === confirmed.studentCode)
+          ? latest.results.map((r) => (r.studentCode === confirmed.studentCode ? record : r))
+          : [...latest.results, record];
+        return { ...latest, results: nextResults };
+      });
+      if (result.status === "aborted") {
+        setReviewScanId(null);
+        setPendingDuplicate(null);
+        await handleConflict(result.latest);
+        return;
+      }
+      setExams((prev) => prev.map((e) => (e.id === result.exam.id ? result.exam : e)));
       setScans((prev) => prev.filter((s) => s.id !== scanId));
       setReviewScanId(null);
       setPendingDuplicate(null);
@@ -418,13 +498,17 @@ export function PaperExamSection(props: PaperExamSectionProps) {
 
   const handleDeleteResult = async (studentCode: string) => {
     if (!selectedExam) return;
-    const updated: PaperExam = {
-      ...selectedExam,
-      results: selectedExam.results.filter((r) => r.studentCode !== studentCode),
-    };
+    const examId = selectedExam.id;
     try {
-      await savePaperExam(props.bankId, updated);
-      setExams((prev) => prev.map((e) => (e.id === updated.id ? updated : e)));
+      const result = await updatePaperExam(props.bankId, examId, (latest) => {
+        if (!latest) return { abort: true };
+        return { ...latest, results: latest.results.filter((r) => r.studentCode !== studentCode) };
+      });
+      if (result.status === "aborted") {
+        await handleConflict(result.latest);
+        return;
+      }
+      setExams((prev) => prev.map((e) => (e.id === result.exam.id ? result.exam : e)));
       setNotice({ type: "success", text: `Đã xóa điểm của SBD ${studentCode}.` });
       props.onDataChanged?.();
     } catch (err) {
