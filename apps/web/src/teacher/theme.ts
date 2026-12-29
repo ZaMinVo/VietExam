@@ -1,48 +1,48 @@
 import type { ThemeConfig } from "antd";
 
 /**
- * Token giao diện VietExam — Hướng 3 "Giáo dục thân thiện" (nền kem ấm, nhấn xanh ngọc + hổ phách).
+ * Token giao diện VietExam — Khung "atlat" (thanh trên xanh đậm, nền biển nhạt, nhấn hổ phách).
  * Không tải font hay CSS ngoài để giữ khả năng chạy ngoại tuyến hoàn toàn.
  */
 export const vietExamTheme: ThemeConfig = {
   token: {
-    colorPrimary: "#0f766e",
-    colorInfo: "#0f766e",
-    colorSuccess: "#065f46",
-    colorWarning: "#92400e",
+    colorPrimary: "#0f4c6b",
+    colorInfo: "#0f4c6b",
+    colorSuccess: "#1d6136",
+    colorWarning: "#9a3a10",
     colorError: "#991b1b",
-    colorTextBase: "#1f2933",
-    colorTextSecondary: "#52606d",
-    colorBgLayout: "#faf6f0",
+    colorTextBase: "#12303f",
+    colorTextSecondary: "#3f5a67",
+    colorBgLayout: "#d8ebf3",
     colorBgContainer: "#ffffff",
-    colorBorder: "#e7e0d6",
-    colorBorderSecondary: "#efe9df",
-    borderRadius: 10,
-    borderRadiusLG: 16,
-    borderRadiusSM: 8,
+    colorBorder: "#a9cbd9",
+    colorBorderSecondary: "#dbe9ef",
+    borderRadius: 6,
+    borderRadiusLG: 8,
+    borderRadiusSM: 4,
     fontSize: 15,
     fontFamily:
       'system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif',
   },
   components: {
     Layout: {
-      headerBg: "#ffffff",
+      headerBg: "#0f4c6b",
       headerPadding: "0 28px",
-      headerHeight: 60,
-      bodyBg: "#faf6f0",
-      footerBg: "#faf6f0",
+      headerHeight: 58,
+      bodyBg: "#d8ebf3",
+      footerBg: "#d8ebf3",
       footerPadding: "14px 28px",
     },
     Menu: {
-      itemBorderRadius: 8,
+      itemBorderRadius: 4,
       itemMarginInline: 8,
-      itemSelectedBg: "#e6f5f3",
-      itemSelectedColor: "#0f766e",
-      itemActiveBg: "#f0fdfa",
+      itemSelectedBg: "#c3e1ec",
+      itemSelectedColor: "#0f4c6b",
+      itemActiveBg: "#edf6f9",
       activeBarBorderWidth: 0,
     },
     Card: {
-      borderRadiusLG: 16,
+      borderRadiusLG: 8,
     },
   },
 };

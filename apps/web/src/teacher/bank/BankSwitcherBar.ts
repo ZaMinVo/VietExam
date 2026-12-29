@@ -77,19 +77,23 @@ export function BankSwitcherBar(props: BankSwitcherBarProps) {
     "div",
     { className: "ve-bank-bar", "aria-label": "Quản lý kho theo môn" },
     h(
-      Space,
-      { wrap: true, size: 8, align: "center" },
-      h(Typography.Text, { strong: true, style: { fontSize: 13 } }, "Kho đang mở:"),
+      "div",
+      { className: "ve-bank-bar-select-group" },
+      h(Typography.Text, { strong: true, className: "ve-bank-bar-label", style: { fontSize: 13 } }, "Kho đang mở:"),
       h(Select, {
         value: props.activeBankId,
         "aria-label": "Chọn kho theo môn",
-        style: { minWidth: 210 },
+        className: "ve-bank-bar-select",
         options: props.banks.map((b) => ({ label: b.name, value: b.id })),
         onChange: (value: unknown) => {
           setBarError(null);
           props.onSelectBank(String(value));
         },
       }),
+    ),
+    h(
+      Space,
+      { wrap: true, size: 6, align: "center", className: "ve-bank-bar-actions" },
       h(Button, { size: "small", onClick: openCreate }, "+ Tạo kho"),
       h(Button, { size: "small", disabled: isDefault, onClick: openRename }, "Đổi tên"),
       isDefault
@@ -111,11 +115,11 @@ export function BankSwitcherBar(props: BankSwitcherBarProps) {
             },
             h(Button, { size: "small", danger: true }, "Xóa kho này"),
           ),
-    ),
-    h(
-      Button,
-      { size: "small", onClick: props.onOpenBackup },
-      "Sao lưu / Khôi phục",
+      h(
+        Button,
+        { size: "small", className: "ve-bank-bar-backup", onClick: props.onOpenBackup },
+        "Sao lưu / Khôi phục",
+      ),
     ),
     barError
       ? h(
