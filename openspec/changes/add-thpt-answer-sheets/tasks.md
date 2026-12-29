@@ -2,12 +2,14 @@
 - [x] 0.1 Đối chiếu số liệu: cấu trúc và điểm THPT khớp một bản chép QĐ 764 trên trang pháp luật tư nhân; chưa lấy được bản gốc của Bộ và phụ lục phiếu CV 1239.
 - [x] 0.2 Thử bố cục bảy mẫu và giả lập đọc: cả bảy vừa A4; ảnh gốc tự đọc 100%, ảnh nén 68 KB tự đọc 97,7–100% (riêng mẫu 57: 85,3%, phần còn lại bị hỏi lại); 0 ô, SBD, mã đề đọc sai mà không hỏi; 0 ảnh bị từ chối.
 
+- [x] 0.3 Thêm ô viết tay, đổi tiêu đề mẫu 53; giả lập lại với chữ viết trong ô: ảnh gốc tự đọc 100%, ảnh nén 68 KB 97,5–100% (mẫu 57: 85,6%); 0 đọc sai mà không hỏi; 0 ảnh bị từ chối.
+
 ## 1. Test (người kiểm thử)
 - [ ] 1.1 Test theo Scenario của `exam-sheet-reading` và fixture ảnh.
 - [ ] 1.2 Test theo Scenario của `paper-exam-grading`.
 
 ## 2. Lõi
-- [ ] 2.1 `examSheetLayout`.
+- [ ] 2.1 `examSheetLayout`, `EXAM_TEMPLATES`, khai báo `exports` cho `./omr/grade` và `./export/paper-csv`.
 - [ ] 2.2 `readExamSheet`, mã `WRONG_SHEET`.
 - [ ] 2.3 `omr/grade.ts`, CSV.
 - [ ] 2.4 Lưu và sao lưu version 2.

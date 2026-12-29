@@ -5,7 +5,7 @@ Màn in SHALL cho chọn phiếu 1–50 câu như hiện nay hoặc một trong 
 
 #### Scenario: Chọn mẫu Toán
 - **WHEN** chọn mẫu 51 và in
-- **THEN** bản in là phiếu mẫu 51
+- **THEN** bản in là phiếu mẫu 51, có ô viết tay trên số báo danh và mã đề
 
 ### Requirement: Nhập đáp án tay
 Giáo viên SHALL nhập đáp án ba phần cho từng mã đề 3 số; thiếu ô hoặc đáp án ngắn không hợp lệ thì MUST không lưu và chỉ rõ ô.

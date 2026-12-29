@@ -4,8 +4,37 @@
 
 Thư viện lõi SHALL cung cấp các chữ ký bố cục sau:
 
-- `@vietexam/core/omr/layout`: `examSheetLayout(templateId: number): ExamSheetLayout`, `EXAM_TEMPLATE_IDS: readonly number[]`; `sheetLayout(questionCount)` giữ nguyên.
-- `ExamSheetLayout`: `{templateId, page, markers, checkMarks, codeCells, studentCode, variantCode, part1: {position, bubbles}[], part2: {position, rows}[], part3: {position, columns: {chars, points}[]}[], essay: {whole, frac} | null, bubbleRadius, bubbleStroke, texts, boxes}`.
+- `@vietexam/core/omr/layout`: `examSheetLayout(templateId: number): ExamSheetLayout`, `EXAM_TEMPLATE_IDS: readonly number[]`, `EXAM_TEMPLATES: readonly {id: number, name: string, part1: number, part2: number, part3: number, essay: boolean}[]` (số câu từng phần, `name` là tiêu đề in); `sheetLayout(questionCount)` giữ nguyên.
+
+#### Scenario: Danh sách mẫu
+- **WHEN** đọc `EXAM_TEMPLATE_IDS`
+- **THEN** có 7 mã
+
+### Requirement: Kiểu bố cục
+Kiểu trả về của `examSheetLayout` SHALL như sau:
+
+- `ExamSheetLayout`: `{templateId, page, markers, checkMarks, codeCells, studentCode, variantCode, part1: {position, bubbles}[], part2: {position, rows}[], part3: {position, columns: {chars, points}[]}[], essay: {whole, frac} | null, bubbleRadius, bubbleStroke, texts, boxes, writeBoxes: {student: Box[], variant: Box[]}}`.
+
+#### Scenario: Gọi bố cục theo mã
+- **WHEN** gọi `examSheetLayout(51)`
+- **THEN** `templateId` là 51
+
+### Requirement: Đơn vị và thứ tự điểm
+Toạ độ của `ExamSheetLayout` SHALL theo mm và thứ tự sau:
+
+- `Box = {x, y, width, height}` theo mm, `x`, `y` là góc trên trái. `page`, `markers`, `checkMarks`, `codeCells`, `texts` cùng kiểu với `SheetLayout`.
+- `studentCode`, `variantCode`: `Point[][]` (cột, rồi chữ số 0–9). `part1[i].bubbles`: 4 điểm A–D. `part2[i].rows`: 4 ý a–d, mỗi ý `[Đ, S]`. `part3[i].columns`: 4 cột, `chars[k]` ứng với `points[k]`. `essay.whole`: 4 điểm 0–3; `essay.frac`: 4 điểm 00, 25, 50, 75.
+
+#### Scenario: Thứ tự ô
+- **WHEN** lấy `examSheetLayout(51)`
+- **THEN** `x` tăng dần qua 4 điểm của `part1[0].bubbles` và ô Đ nằm bên trái ô S trong mỗi ý
+
+### Requirement: Nội dung trang in
+Trang in SHALL chỉ vẽ `markers`, `checkMarks`, ô `codeCells` có `filled`, `boxes`, `writeBoxes`, ô tròn và `texts`.
+
+#### Scenario: Ô tròn rỗng
+- **WHEN** vẽ phiếu trống từ `examSheetLayout`
+- **THEN** không có chữ hay hình nào bên trong ô tròn
 
 #### Scenario: Lấy được bố cục
 
@@ -16,7 +45,16 @@ Thư viện lõi SHALL cung cấp các chữ ký bố cục sau:
 
 Kết quả đọc SHALL có kiểu sau:
 
-- `ScannedExamSheet`: `{templateId, studentCode: CodeRead, variantCode: CodeRead, part1: AnswerRead[], part2: {position, statements: {value: "D"|"S"|null, uncertain, reason?}[]}[], part3: {position, value: string|null, uncertain, reason?}[], essay: {points100: number|null, uncertain, reason?} | null, blocked, corners}`.
+- `ScannedExamSheet`: `{templateId, studentCode: CodeRead, variantCode: CodeRead, part1: {position, value: "A"|"B"|"C"|"D"|null, uncertain, reason?}[], part2: {position, statements: {value: "D"|"S"|null, uncertain, reason?}[]}[], part3: {position, value: string|null, uncertain, reason?}[], essay: {points100: number|null, uncertain, reason?} | null, blocked, corners}`.
+
+#### Scenario: Mẫu không có tự luận
+- **WHEN** đọc phiếu mẫu 51
+- **THEN** `essay` là `null`
+
+### Requirement: Ý nghĩa trường đọc được
+Các trường của `ScannedExamSheet` SHALL hiểu như sau:
+
+- `position` đếm từ 1 trong từng phần; `CodeRead` như phiếu cũ; `reason` là `DoubtReason` hoặc `"format"`; `essay` là `null` với mẫu không có ô tự luận; `corners` là tâm 4 ô định vị theo điểm ảnh.
 
 #### Scenario: Đủ trường
 
@@ -27,11 +65,11 @@ Kết quả đọc SHALL có kiểu sau:
 
 Thư viện lõi SHALL cung cấp các chữ ký đọc ảnh sau:
 
-- `@vietexam/core/omr/read`: `readExamSheet(image: ImageLike): {ok: true, sheet: ScannedExamSheet} | {ok: false, error: {code, message}}`; `code` là mã lỗi của `readSheet` hoặc `WRONG_SHEET`.
+- `@vietexam/core/omr/read`: `readExamSheet(image: ImageLike): {ok: true, sheet: ScannedExamSheet} | {ok: false, error: {code, message}}`; `code` là `BAD_IMAGE`, `MARKERS_NOT_FOUND`, `SHEET_NOT_FLAT`, `MULTIPLE_SHEETS` (cùng điều kiện như `readSheet`) hoặc `WRONG_SHEET`; `message` là câu tiếng Việt.
 
 #### Scenario: Gọi được
-- **WHEN** import `examSheetLayout`, `EXAM_TEMPLATE_IDS`, `readExamSheet` từ các đường dẫn trên
-- **THEN** `EXAM_TEMPLATE_IDS` là 51–57
+- **WHEN** import `examSheetLayout`, `EXAM_TEMPLATE_IDS`, `EXAM_TEMPLATES`, `readExamSheet` từ các đường dẫn trên
+- **THEN** `EXAM_TEMPLATE_IDS` là 51–57 và `EXAM_TEMPLATES` có đúng các mã đó
 
 ### Requirement: Bảy mẫu phiếu
 Hệ thống SHALL có đúng bảy mẫu với số câu (I / II / III / ô tự luận): 51 = 12/4/6/không; 52 = 18/4/6/không; 53 = 24/4/0/không; 54 = 12/2/4/có; 55 = 12/4/0/có; 56 = 0/8/0/không; 57 = 0/0/10/không. Mỗi mẫu MUST vừa một tờ A4, mọi ô nằm trong trang và không chồng lên nhau hay lên mốc.
@@ -40,9 +78,25 @@ Hệ thống SHALL có đúng bảy mẫu với số câu (I / II / III / ô t�
 - **WHEN** gọi `examSheetLayout` với từng mã 51–57
 - **THEN** độ dài `part1`, `part2`, `part3` và `essay` khớp bảng trên
 
+#### Scenario: Tên mẫu 53
+- **WHEN** đọc `EXAM_TEMPLATES` mã 53
+- **THEN** `name` là "LỊCH SỬ - GDKT&PL - TIN HỌC - CÔNG NGHỆ (THPT)" và có trong `texts` của `examSheetLayout(53)`
+
 #### Scenario: Mã mẫu không hợp lệ
 - **WHEN** gọi `examSheetLayout(50)` hoặc `examSheetLayout(58)`
 - **THEN** ném `RangeError`
+
+### Requirement: Ô viết tay
+Mỗi mẫu MUST có 6 ô viết tay cho số báo danh và 3 ô cho mã đề, mỗi ô nằm ngay trên cột tô tương ứng. Ô viết tay MUST không chồng lên ô tròn hay mốc. Chữ viết trong ô MUST không được đọc và không làm đổi kết quả.
+
+#### Scenario: Đúng vị trí
+- **WHEN** lấy `writeBoxes` của từng mẫu
+- **THEN** `student` có 6 ô, `variant` có 3 ô; ô thứ i phủ hoành độ cột i, cạnh dưới nằm trên mép ô tròn đầu cột
+
+#### Scenario: Viết tay không đổi kết quả
+- **GIVEN** hai ảnh giả lập tô giống nhau, một ảnh có thêm nét bút trong cả 9 ô viết tay
+- **WHEN** đọc cả hai
+- **THEN** `studentCode`, `variantCode`, `part1`, `part2`, `part3`, `essay` giống nhau về `value` hoặc `points100` và `uncertain`
 
 ### Requirement: Đọc phiếu rõ
 Với phiếu tô rõ, chụp đủ sáng và phẳng, `readExamSheet` MUST trả đúng mã mẫu, SBD, mã đề và mọi câu với `uncertain: false`; ô để trống trả `null`.

@@ -8,6 +8,7 @@
 - Phần II: mỗi câu 4 ý × 2 ô (Đ, S), bước 6,5 × 5,6.
 - Phần III: mỗi câu 4 cột, bước 6 × 5,5; hàng "-" (chỉ cột 1), "," (cột 2–3), 0–9. Nhãn hàng in một lần cho mỗi nửa trang. Mẫu 57 xếp hai tầng (6 + 4 câu).
 - Ô điểm tự luận (54, 55): x = 165 (nguyên 0–3) và x = 179 (lẻ 00, 25, 50, 75), y = 68 + 6,5i.
+- Ô viết tay: 6 × 6 mm, y = 54–60, thẳng cột SBD và mã đề; bộ đọc không lấy mẫu vùng này.
 - Không in thêm hình (kể cả logo) trong 10 mm quanh các mốc.
 
 ## Đọc
