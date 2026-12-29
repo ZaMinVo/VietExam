@@ -29,3 +29,8 @@ release/
 
 # Kết quả benchmark sinh ra khi chạy
 bench/results/
+
+# File skill do `openspec init` sinh
+.agents/skills/openspec*/
+.agents/skills/.openspec-target
+.claude/skills/openspec*/

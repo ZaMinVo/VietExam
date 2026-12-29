@@ -28,6 +28,9 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run lint
+      - run: npm run spec:validate
+        env:
+          OPENSPEC_TELEMETRY: '0'
 
   detect-web:
     runs-on: ubuntu-24.04
