@@ -1,11 +1,12 @@
 import { spawn, type ChildProcess } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createServer } from "node:net";
 import { randomUUID } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it } from "vitest";
+import { parseAllowedOrigins, parseStoredBytes, startRelay } from "../../apps/relay/src/server.ts";
 
 const RELAY_ENTRY = join(process.cwd(), "apps/relay/src/main.ts");
 // Bản mã base64 hợp lệ tối thiểu (độ dài chia hết cho 4, khớp ^[A-Za-z0-9+/]+={0,2}$).
@@ -166,8 +167,44 @@ describe("relay-api", () => {
       expect(stderr).toContain("RELAY_MAX_STORED_BYTES must be a whole number of bytes above zero");
     });
 
-    it.skip("Cấu hình mặc định 127.0.0.1:8787 (tránh đụng cổng cố định nếu máy đang chạy relay)", () => {
-      // Đã kiểm cơ chế cấu hình qua PORT/HOST động.
+    it("Mặc định: không đặt biến nào thì nghe 127.0.0.1:8787, tạo relay.sqlite", async (ctx) => {
+      const free = await fetch("http://127.0.0.1:8787/v2/probe").then(
+        () => false,
+        () => true,
+      );
+      ctx.skip(!free, "cổng 8787 đang bận trên máy này");
+      const dir = mkdtempSync(join(tmpdir(), "ve-relay-default-"));
+      tempDirs.push(dir);
+      const env = { ...process.env };
+      for (const key of ["RELAY_DB", "PORT", "HOST", "PUBLIC_WEB_URL", "RELAY_MAX_STORED_BYTES"]) {
+        delete env[key];
+      }
+      const child = spawn(process.execPath, [RELAY_ENTRY], { cwd: dir, env, stdio: "ignore" });
+      const stop = () =>
+        new Promise<void>((resolve) => {
+          if (child.exitCode !== null) return resolve();
+          child.once("exit", () => resolve());
+          child.kill("SIGTERM");
+        });
+      activeRelays.push({ baseUrl: "http://127.0.0.1:8787", dbPath: join(dir, "relay.sqlite"), stop });
+      await waitForReady("http://127.0.0.1:8787", child);
+      expect(existsSync(join(dir, "relay.sqlite"))).toBe(true);
+    });
+
+    it("parseStoredBytes và parseAllowedOrigins", () => {
+      expect(parseStoredBytes("2048")).toBe(2048);
+      expect(parseStoredBytes("")).toBeUndefined();
+      expect(parseStoredBytes(undefined)).toBeUndefined();
+      for (const bad of ["1GB", "0", "-1", "1.5", "9007199254740993"]) {
+        expect(() => parseStoredBytes(bad)).toThrow(
+          "RELAY_MAX_STORED_BYTES must be a whole number of bytes above zero",
+        );
+      }
+      expect(parseAllowedOrigins("https://a.example,null,*,,https://b.example")).toEqual([
+        "https://a.example",
+        "https://b.example",
+      ]);
+      expect(parseAllowedOrigins(undefined)).toEqual([]);
     });
   });
 
@@ -511,6 +548,130 @@ describe("relay-api", () => {
         body: JSON.stringify({ seq: 1, submitted: true, ciphertext: VALID_CT }),
       });
       expect(okAfter.status).toBe(200);
+    });
+  });
+
+  describe("Gọi startRelay với đồng hồ và hạn mức giả", () => {
+    async function inProcess(limits?: Record<string, number>) {
+      const dbPath = makeTempDb();
+      const clock = { now: Date.UTC(2026, 0, 1) };
+      const open = async () => {
+        const relay = await startRelay({ database: dbPath, port: 0, now: () => clock.now, limits });
+        let closed = false;
+        const running = {
+          baseUrl: `http://127.0.0.1:${relay.port}`,
+          dbPath,
+          stop: async () => {
+            if (!closed) {
+              closed = true;
+              await relay.close();
+            }
+          },
+        };
+        activeRelays.push(running);
+        return { ...running, relay };
+      };
+      return { clock, open };
+    }
+
+    const iso = (ms: number) => new Date(ms).toISOString();
+    const put = (baseUrl: string, id: string, attempt: string, seq: number) =>
+      fetch(`${baseUrl}/v1/sessions/${id}/attempts/${attempt}`, {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ seq, submitted: false, ciphertext: VALID_CT }),
+      });
+    const DAY = 24 * 60 * 60 * 1000;
+
+    it("Biên thời gian: ends_at = now+24h là 200; thêm 1 ms là 400; ends_at = now là 400", async () => {
+      const { clock, open } = await inProcess();
+      const { baseUrl } = await open();
+      expect((await createSession(baseUrl, { endsAt: iso(clock.now + DAY) })).status).toBe(200);
+      expect((await createSession(baseUrl, { endsAt: iso(clock.now + DAY + 1) })).status).toBe(400);
+      expect((await createSession(baseUrl, { endsAt: iso(clock.now) })).status).toBe(400);
+    });
+
+    it("Quá giờ làm thì closed và seq mới 409; quá expires_at thì 404, sweep không lỗi", async () => {
+      const { clock, open } = await inProcess();
+      const { baseUrl, relay } = await open();
+      const { session_id, expires_at } = (await (
+        await createSession(baseUrl, { endsAt: iso(clock.now + 60_000) })
+      ).json()) as { session_id: string; expires_at: string };
+      clock.now += 61_000;
+      const view = (await (await fetch(`${baseUrl}/v1/sessions/${session_id}`)).json()) as { status: string };
+      expect(view.status).toBe("closed");
+      expect((await put(baseUrl, session_id, randomUUID(), 1)).status).toBe(409);
+      clock.now = Date.parse(expires_at) + 1;
+      expect((await fetch(`${baseUrl}/v1/sessions/${session_id}`)).status).toBe(404);
+      relay.sweep();
+    });
+
+    it("Khởi động sau thời gian tắt: phiên quá 24 giờ bị xoá khỏi tệp", async () => {
+      const { clock, open } = await inProcess();
+      const first = await open();
+      const { session_id } = (await (
+        await createSession(first.baseUrl, { endsAt: iso(clock.now + 60_000) })
+      ).json()) as { session_id: string };
+      await first.stop();
+      clock.now += 2 * DAY + 1;
+      const second = await open();
+      await second.stop();
+      const db = new DatabaseSync(second.dbPath);
+      const row = db.prepare("SELECT COUNT(*) AS c FROM sessions WHERE id = ?").get(session_id);
+      db.close();
+      expect(row).toMatchObject({ c: 0 });
+    });
+
+    it("Cửa sổ tốc độ theo lượt đặt lại sau 60 s", async () => {
+      const { clock, open } = await inProcess({ perAttemptPerMinute: 2 });
+      const { baseUrl } = await open();
+      const { session_id } = (await (
+        await createSession(baseUrl, { endsAt: iso(clock.now + 3_600_000) })
+      ).json()) as { session_id: string };
+      const attempt = randomUUID();
+      expect((await put(baseUrl, session_id, attempt, 1)).status).toBe(200);
+      expect((await put(baseUrl, session_id, attempt, 2)).status).toBe(200);
+      expect((await put(baseUrl, session_id, attempt, 3)).status).toBe(429);
+      clock.now += 60_001;
+      expect((await put(baseUrl, session_id, attempt, 3)).status).toBe(200);
+    });
+
+    it("Hạn tạo phiên mỗi IP đặt lại sau 1 giờ", async () => {
+      const { clock, open } = await inProcess({ sessionsPerIpPerHour: 1 });
+      const { baseUrl } = await open();
+      const make = () => createSession(baseUrl, { endsAt: iso(clock.now + 60_000) });
+      expect((await make()).status).toBe(200);
+      expect((await make()).status).toBe(429);
+      clock.now += 3_600_001;
+      expect((await make()).status).toBe(200);
+    });
+
+    it("Luồng live: dữ liệu joined/submitted; luồng thứ 6 là 429", async () => {
+      const { clock, open } = await inProcess();
+      const { baseUrl } = await open();
+      const { session_id, teacher_token } = (await (
+        await createSession(baseUrl, { endsAt: iso(clock.now + 60_000) })
+      ).json()) as { session_id: string; teacher_token: string };
+      const aborts: AbortController[] = [];
+      const live = () => {
+        const abort = new AbortController();
+        aborts.push(abort);
+        return fetch(`${baseUrl}/v1/sessions/${session_id}/live`, {
+          headers: { authorization: `Bearer ${teacher_token}` },
+          signal: abort.signal,
+        });
+      };
+      try {
+        const first = await live();
+        expect(first.headers.get("content-type")).toContain("text/event-stream");
+        expect(first.headers.get("x-accel-buffering")).toBe("no");
+        const chunk = await first.body!.getReader().read();
+        expect(new TextDecoder().decode(chunk.value)).toContain('data: {"joined":0,"submitted":0}');
+        for (let i = 0; i < 4; i++) expect((await live()).status).toBe(200);
+        expect((await live()).status).toBe(429);
+      } finally {
+        for (const a of aborts) a.abort();
+      }
     });
   });
 });

@@ -279,4 +279,58 @@ describe("answer-sheet-omr", () => {
       }
     });
   });
+
+  describe("Kiểu bố cục", () => {
+    it("SheetLayout đủ trường và đúng kích thước đã công bố", () => {
+      const l = sheetLayout(30);
+      expect(l.page).toEqual({ width: 210, height: 297 });
+      expect(l.questionCount).toBe(30);
+      expect(l.markers.map((m) => [m.x, m.y, m.size])).toEqual([
+        [12, 12, 8],
+        [198, 12, 8],
+        [198, 285, 8],
+        [12, 285, 8],
+      ]);
+      expect(l.checkMarks).toHaveLength(9);
+      expect(l.codeCells).toHaveLength(14);
+      expect(typeof l.codeCells[0]!.filled).toBe("boolean");
+      expect(l.studentCode.map((c) => c.length)).toEqual([10, 10, 10, 10, 10, 10]);
+      expect(l.variantCode.map((c) => c.length)).toEqual([10, 10, 10]);
+      expect(l.answers).toHaveLength(30);
+      expect(l.answers[0]!.bubbles.map((b) => b.label)).toEqual(["A", "B", "C", "D"]);
+      expect([l.bubbleRadius, l.bubbleStroke]).toEqual([2.2, 0.35]);
+      for (const t of l.texts) expect(["left", "center", "right"]).toContain(t.align);
+    });
+  });
+
+  describe("Kiểu đọc và xác nhận", () => {
+    it("ScannedSheet, ConfirmedSheet và answered_at mặc định", () => {
+      const res = readSheet(renderSheetRgba(3, [0, 0, 0, 0, 0, 1], [1, 0, 1], [1, null, 2]));
+      expect(res.ok).toBe(true);
+      if (!res.ok) return;
+      expect(res.sheet.questionCount).toBe(3);
+      expect(res.sheet.blocked).toBe(false);
+      expect(res.sheet.corners).toHaveLength(4);
+      expect(res.sheet.studentCode.value).toBe("000001");
+      expect(res.sheet.studentCode.digits).toHaveLength(6);
+      expect(res.sheet.answers[0]!.fills).toHaveLength(4);
+      const confirmed = confirmedFromScan(res.sheet)!;
+      expect(confirmed).toEqual({ studentCode: "000001", variantCode: "101", answers: ["B", null, "C"] });
+
+      const { answerKey, variants } = mixExam(
+        importCsv(new TextEncoder().encode(SAMPLE_CSV), "mau.csv").questions,
+        {
+          variant_count: 1,
+          seed: "2026",
+          question_ids: [SAMPLE_Q1_ID, SAMPLE_Q2_ID, SAMPLE_Q3_ID],
+          locked_tail: [],
+          shuffle_options: true,
+          balance_topics: false,
+        },
+      );
+      const out = toAttemptEvents([confirmed], answerKey, variants);
+      expect(out.events[0]!.answered_at).toBe("1970-01-01T00:00:00.000Z");
+      expect(Array.isArray(out.warnings)).toBe(true);
+    });
+  });
 });

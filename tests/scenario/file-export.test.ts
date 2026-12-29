@@ -117,14 +117,25 @@ describe("file-export", () => {
       return analyze(events, answerKey, bank, { variants: [v101] });
     }
 
-    it("Bảng câu đủ 20 lượt: p dạng 0.6000", () => {
+    it("Bảng câu đủ 20 lượt: p là 0.6, p thấp là 0.3866 (tối đa 4 chữ số, bỏ số 0 cuối)", () => {
       const report = buildReport(20, true);
       const text = new TextDecoder("utf-8", { ignoreBOM: true }).decode(
         exportReport(report, "csv", { table: "items" }),
       );
       expect(text.startsWith("\uFEFF")).toBe(true);
       expect(text).toContain("\r\n");
-      expect(text).toContain('"0.6000"');
+      const [header, row] = text.slice(1).split("\r\n").map((line) => line.split(","));
+      const cell = (name: string) => row![header!.indexOf(`"${name}"`)];
+      expect(cell("p")).toBe('"0.6"');
+      expect(cell("p thấp")).toBe('"0.3866"');
+    });
+
+    it("Ô số âm bọc ngoặc kép, không thêm nháy đơn", () => {
+      const report = buildReport(20, true);
+      report.items[0]!.r_pb = { value: -0.25 };
+      const text = new TextDecoder().decode(exportReport(report, "csv", { table: "items" }));
+      expect(text).toContain('"-0.25"');
+      expect(text).not.toContain("'-0.25");
     });
 
     it("Lớp nhỏ dưới 20 lượt ghi 'không đủ dữ liệu'", () => {
@@ -148,7 +159,32 @@ describe("file-export", () => {
   });
 
   describe("Đề DOCX", () => {
-    it("Xuất đề mẫu rồi đọc lại: có 'Mã đề: 101', 'Câu 1.', không có lời giải", () => {
+    it("Xuất rồi đọc lại bằng exportExam: questions rỗng, 3 cảnh báo MISSING_ANSWER", () => {
+      const { bank, variants } = sampleMixed();
+      const withExplanation = bank.map((q) => ({
+        ...q,
+        explanation: [{ kind: "text" as const, text: "LỜI-GIẢI-BÍ-MẬT" }],
+      }));
+      const bytes = exportExam(variants[0]!, withExplanation, "docx");
+      const docText = strFromU8(unzipSync(bytes)["word/document.xml"]!);
+      expect(docText).toContain("Mã đề: 101");
+      expect(docText).toContain("Câu 1. ");
+      expect(docText).not.toContain("LỜI-GIẢI-BÍ-MẬT");
+
+      const back = importDocx(bytes, "101.docx");
+      expect(back.questions).toEqual([]);
+      expect(back.media).toEqual({});
+      expect(back.warnings).toHaveLength(3);
+      back.warnings.forEach((w, i) => {
+        expect(w).toMatchObject({
+          code: "MISSING_ANSWER",
+          severity: "warning",
+          message: `Câu ${i + 1}: không xác định được đáp án đúng.`,
+        });
+      });
+    });
+
+    it("writeExamDocx: đủ tệp trong gói zip, có 'Mã đề: 101', 'Câu 1.', '----- HẾT -----'", () => {
       const { bank, variants } = sampleMixed();
       const v101 = variants[0]!;
       const byId = new Map(bank.map((q) => [q.id, q]));
@@ -175,11 +211,6 @@ describe("file-export", () => {
       expect(docText).toContain("Mã đề: 101");
       expect(docText).toContain("Câu 1.");
       expect(docText).toContain("----- HẾT -----");
-
-      const reimported = importDocx(bytes, "out-101.docx");
-      // Đề xuất không chứa đáp án nên importDocx nhận đủ 3 câu nhưng cảnh báo MISSING_ANSWER cả 3.
-      expect(reimported.questions).toEqual([]);
-      expect(reimported.warnings.filter((w) => w.code === "MISSING_ANSWER")).toHaveLength(3);
     });
 
     it("Các câu khác chủ đề thì không có dòng 'Môn:'", () => {

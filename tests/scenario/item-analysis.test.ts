@@ -314,8 +314,37 @@ describe("item-analysis", () => {
       const report = analyze(events, answerKey, bank, { variants: [variant] });
       for (const a of report.attempts) {
         expect(a.rapid_share).toEqual({ value: null, reason_if_null: "NO_TIMING" });
-        expect(a.reasons).not.toContain("RAPID_ANSWERS");
+        expect(a.reasons.map((r) => r.code)).not.toContain("RAPID_ANSWERS");
       }
+    });
+  });
+
+  describe("Dạng kết quả", () => {
+    it("flags, reasons dùng {code, reason}; warnings dùng message; đủ trường", () => {
+      const bank = makeQuestions(2);
+      const { answerKey, variant } = makeSingleVariantKey(bank);
+      const events: AttemptEvent[] = [];
+      for (let s = 0; s < 20; s++) {
+        const aid = `S${String(s).padStart(2, "0")}`;
+        // Câu 1: hầu hết sai (LOW_P); câu 2: đúng một nửa. Mọi lượt S00 trả lời rất nhanh.
+        events.push(ev(aid, "Q01", 1, s === 0 ? "A" : "B", { time_spent_ms: s === 0 ? 100 : 10000 }));
+        events.push(ev(aid, "Q02", 2, s % 2 === 0 ? "A" : "C", { time_spent_ms: s === 0 ? 100 : 10000 }));
+      }
+      events.push(ev("S00", "Q99", 3, "A"));
+      const report = analyze(events, answerKey, bank, { variants: [variant] });
+
+      expect(Object.keys(report).sort()).toEqual(["attempts", "items", "warnings"]);
+      const item = report.items.find((i) => i.question_id === "Q01")!;
+      expect(item.option_counts).toMatchObject({ A: 1, B: 19 });
+      expect(item).toMatchObject({ n: 20, blank_count: 0, correct_count: 1, stable: expect.any(Boolean) });
+      const flag = item.flags.find((f) => f.code === "LOW_P")!;
+      expect(Object.keys(flag).sort()).toEqual(["code", "reason"]);
+      expect(flag.reason.length).toBeGreaterThan(0);
+      const reason = report.attempts.find((a) => a.attempt_id === "S00")!.reasons[0]!;
+      expect(reason.code).toBe("RAPID_ANSWERS");
+      expect(Object.keys(reason).sort()).toEqual(["code", "reason"]);
+      expect(report.warnings.length).toBeGreaterThan(0);
+      for (const w of report.warnings) expect(typeof w.message).toBe("string");
     });
   });
 });

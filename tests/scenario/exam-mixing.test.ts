@@ -294,4 +294,25 @@ describe("exam-mixing", () => {
       expect(() => drawByBlueprint(bank, [{ count: 0 }], "s")).toThrow();
     });
   });
+
+  describe("Kiểu dữ liệu", () => {
+    it("ExamVariant gồm variant_code, seed bằng config.seed và items", () => {
+      const { variants, answerKey } = mixExam(sampleBank(), {
+        variant_count: 3,
+        seed: "seed-kieu",
+        question_ids: sampleBank().map((q) => q.id),
+        locked_tail: [],
+        shuffle_options: true,
+        balance_topics: false,
+      });
+      for (const v of variants) {
+        expect(Object.keys(v).sort()).toEqual(["items", "seed", "variant_code"]);
+        expect(v.seed).toBe("seed-kieu");
+        for (const item of v.items) {
+          expect(Object.keys(item).sort()).toEqual(["option_order", "position", "question_id"]);
+        }
+      }
+      expect(Object.keys(answerKey).sort()).toEqual(["exam_id", "variants"]);
+    });
+  });
 });

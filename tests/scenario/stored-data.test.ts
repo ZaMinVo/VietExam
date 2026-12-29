@@ -91,36 +91,6 @@ async function startRelay(dbPath: string): Promise<{ baseUrl: string; stop: () =
 }
 
 describe("stored-data", () => {
-  describe("Cơ sở dữ liệu giáo viên (IndexedDB v4)", () => {
-    it.skip("Máy mới mở lần đầu có đủ store và ngân hàng default 'Kho chung' [cần IndexedDB trình duyệt & thiếu đường dẫn module trong spec]", () => {});
-    it.skip("Xoá ngân hàng mặc định default báo 'Không thể xóa Kho chung.' [cần IndexedDB trình duyệt & thiếu đường dẫn module trong spec]", () => {});
-    it.skip("Tên quá dài (41 ký tự) báo lỗi độ dài [cần IndexedDB trình duyệt & thiếu đường dẫn module trong spec]", () => {});
-  });
-
-  describe("Nâng cấp từ v3", () => {
-    it.skip("Có dữ liệu cũ v3 chuyển sang v4 giữ nguyên số câu, phiên thuộc 'Đề cũ' [cần IndexedDB trình duyệt & thiếu đường dẫn module trong spec]", () => {});
-    it.skip("DB v3 rỗng nâng cấp thành công [cần IndexedDB trình duyệt & thiếu đường dẫn module trong spec]", () => {});
-    it.skip("Lỗi giữa chừng giữ nguyên v3 [cần IndexedDB trình duyệt & thiếu đường dẫn module trong spec]", () => {});
-  });
-
-  describe("Tệp sao lưu (.vietexam)", () => {
-    it.skip("createBackup() không kèm phiên và bài [thiếu đường dẫn module/chữ ký import trong spec]", () => {});
-    it.skip("createBackup({includeResults:true}) có phiên nhưng không có khoá/token bí mật [thiếu đường dẫn module trong spec]", () => {});
-    it.skip("Vượt 200 MB ném BackupError [thiếu đường dẫn module trong spec]", () => {});
-  });
-
-  describe("Đọc và khôi phục sao lưu", () => {
-    it.skip("merge giữ nguyên bản trên máy khi trùng id [thiếu đường dẫn module trong spec]", () => {});
-    it.skip("replace xoá ngân hàng cũ nhưng giữ phiên trên máy [thiếu đường dẫn module trong spec]", () => {});
-    it.skip("Tệp hỏng báo lỗi tiếng Việt và không ghi gì [thiếu đường dẫn module trong spec]", () => {});
-  });
-
-  describe("Dữ liệu học sinh và máy quét", () => {
-    it.skip("Tải lại trang khi đang làm còn nguyên câu đã chọn [cần môi trường trình duyệt/Playwright]", () => {});
-    it.skip("Bài cũ quá 7 ngày đã gửi bị xoá [thiếu đường dẫn module retention trong spec]", () => {});
-    it.skip("Mất mạng khi nộp còn giữ bản chờ gửi [cần môi trường trình duyệt/Playwright]", () => {});
-  });
-
   describe("Cơ sở dữ liệu relay (SQLite)", () => {
     it("Khởi động lại: tắt rồi mở relay thì phiên và bài vẫn còn", async () => {
       const dbPath = makeTempDb();

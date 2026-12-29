@@ -85,7 +85,7 @@ describe("seeded-random", () => {
       ]);
     });
 
-    it.skip("Trạng thái toàn số 0 bị từ chối bằng RangeError (không có API truyền state nội bộ)", () => {
+    it.skip("Trạng thái toàn số 0 bị từ chối bằng RangeError [spec ghi không kiểm được: không có API đặt trạng thái]", () => {
       // Spec chỉ công bố createRng(seed: string), không nêu chuỗi seed cho cyrb128 = (0,0,0,0).
     });
   });
