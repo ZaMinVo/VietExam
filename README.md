@@ -2,6 +2,8 @@
 
 Công cụ cho giáo viên: soạn ngân hàng câu hỏi, trộn mã đề, chấm phiếu trắc nghiệm (kể cả chụp bằng điện thoại), cho lớp thi trên thiết bị và xem báo cáo.
 
+**Trang giới thiệu và video demo:** <https://zaminvo.github.io/VietExam/>
+
 ## Trạng thái
 
 Bản thử nghiệm (0.1.x).
