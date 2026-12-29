@@ -1,0 +1,22 @@
+## 0. Đã làm (khảo sát, mã nháp bỏ đi)
+- [x] 0.1 Đối chiếu số liệu: cấu trúc và điểm THPT khớp một bản chép QĐ 764 trên trang pháp luật tư nhân; chưa lấy được bản gốc của Bộ và phụ lục phiếu CV 1239.
+- [x] 0.2 Thử bố cục bảy mẫu và giả lập đọc: cả bảy vừa A4; ảnh gốc tự đọc 100%, ảnh nén 68 KB tự đọc 97,7–100% (riêng mẫu 57: 85,3%, phần còn lại bị hỏi lại); 0 ô, SBD, mã đề đọc sai mà không hỏi; 0 ảnh bị từ chối.
+
+## 1. Test (người kiểm thử)
+- [ ] 1.1 Test theo Scenario của `exam-sheet-reading` và fixture ảnh.
+- [ ] 1.2 Test theo Scenario của `paper-exam-grading`.
+
+## 2. Lõi
+- [ ] 2.1 `examSheetLayout`.
+- [ ] 2.2 `readExamSheet`, mã `WRONG_SHEET`.
+- [ ] 2.3 `omr/grade.ts`, CSV.
+- [ ] 2.4 Lưu và sao lưu version 2.
+
+## 3. Giao diện
+- [ ] 3.1 In theo mẫu.
+- [ ] 3.2 Nhập đáp án.
+- [ ] 3.3 Quét, xem lại, bảng điểm.
+
+## 4. Kiểm chứng
+- [ ] 4.1 E2E và đo độ chính xác.
+- [ ] 4.2 In 20–30 phiếu, tô tay, ít nhất 2 điện thoại; chưa có thì ghi "thử nghiệm".
