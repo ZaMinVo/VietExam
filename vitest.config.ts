@@ -5,8 +5,8 @@ export default defineConfig({
     // Playwright dùng *.spec.ts; Vitest chỉ chạy *.test.ts.
     include: ["{packages,apps}/*/{src,test}/**/*.test.{ts,tsx}", "tests/**/*.test.ts"],
     // Đo độ phủ của test Vitest, không tính e2e Playwright. Chưa đặt ngưỡng chặn.
-    // `npm run coverage` bỏ hai bài đo tốc độ có ngưỡng sát ("readSheet speed", tìm 5.000 câu dưới
-    // 100 ms): bộ đo làm chậm quá ngưỡng; `npm test` vẫn chạy cả hai.
+    // `npm run coverage` bỏ ba bài đo tốc độ có ngưỡng sát (hai bài "readSheet speed", một bài tìm 5.000 câu dưới
+    // 100 ms): bộ đo làm chậm quá ngưỡng; `npm test` vẫn chạy cả ba.
     coverage: {
       provider: "v8",
       // Liệt kê mã nguồn để file chưa có test nào vẫn được tính. Ngoài danh sách là file cấu hình,
