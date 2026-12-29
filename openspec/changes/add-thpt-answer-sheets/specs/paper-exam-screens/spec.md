@@ -28,3 +28,14 @@ Giáo viên SHALL nhập đáp án ba phần cho từng mã đề 3 số; thiế
 #### Scenario: Quét lại cùng SBD
 - **WHEN** SBD đã có kết quả
 - **THEN** hỏi trước khi thay kết quả cũ
+
+### Requirement: Báo khi khôi phục
+Sau khi gộp, màn khôi phục MUST liệt kê tên các đề phiếu giấy không được nhập điểm vì mẫu hoặc đáp án trong tệp khác trên máy. Trước khi thay thế, hộp xác nhận MUST nói rõ đề phiếu giấy chưa có kết quả và không có trong tệp sẽ bị xoá; với tệp version 1 thì nói đề phiếu giấy được giữ nguyên.
+
+#### Scenario: Gộp có đề bị bỏ qua
+- **WHEN** gộp một tệp có hai đề khác đáp án với bản trên máy
+- **THEN** màn khôi phục hiện cảnh báo có tên hai đề đó
+
+#### Scenario: Xác nhận thay thế
+- **WHEN** chọn thay thế bằng tệp version 2
+- **THEN** hộp xác nhận nói đề phiếu giấy chưa có kết quả và không có trong tệp sẽ bị xoá

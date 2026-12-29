@@ -1,6 +1,7 @@
 // One .vietexam file (gzipped JSON) with the banks, questions, images and exams; results only on request.
 // Live-session keys never leave the machine. A file being restored is untrusted input.
 import { MEDIA_PART } from "@vietexam/core/import/docx";
+import { normalizeShortAnswer, type ExamKey } from "@vietexam/core/omr/grade";
 import { BANK_META, DEFAULT_BANK_ID, defaultBank, metaKey, type BankMetaName } from "./migrate";
 import { isPaperExam, PAPER_EXAMS, paperExamsKey, type PaperExam } from "./paperExam";
 import {
@@ -46,6 +47,11 @@ export interface BackupSummary {
   paperExams: number;
   sessions: number;
   attempts: number;
+}
+
+export interface RestoreReport {
+  /** Titles, as on this machine, of paper exams left alone because the file has another key or template. */
+  skippedPaperExams: string[];
 }
 
 /** The message is shown to the teacher. */
@@ -300,15 +306,30 @@ export async function readBackup(file: Blob): Promise<{ backup: Backup; summary:
   };
 }
 
+/** Equal when both keys grade every sheet the same: "0,50" is "0,5". */
+const keyContent = ({ part1, part2, part3 }: ExamKey) => JSON.stringify([part1, part2, part3.map(normalizeShortAnswer)]);
+
+/** Same template and the same key for the same variant codes, in any order. */
+function sameKeys(a: PaperExam, b: PaperExam): boolean {
+  if (a.templateId !== b.templateId || a.keys.length !== b.keys.length) return false;
+  const byCode = new Map(b.keys.map((k) => [k.variantCode, keyContent(k.key)]));
+  return a.keys.every((k) => byCode.get(k.variantCode) === keyContent(k.key));
+}
+
 /**
- * Paper exams of one bank after a restore. Results on this machine are never lost. A version 1 file
- * cannot hold paper exams, so it says nothing about them and none is removed.
+ * Paper exams of one bank after a restore. Results on this machine are never lost, and merging never
+ * changes a key: results graded with another key are left out and the exam is reported in `skipped`.
+ * A version 1 file cannot hold paper exams, so it says nothing about them and none is removed.
  */
-function mergePaperExams(local: PaperExam[], file: PaperExam[], replace: boolean): PaperExam[] {
+function mergePaperExams(local: PaperExam[], file: PaperExam[], replace: boolean, skipped: string[]): PaperExam[] {
   const fromFile = new Map(file.map((exam) => [exam.id, exam]));
   const kept = local.flatMap((mine) => {
     const theirs = fromFile.get(mine.id);
     fromFile.delete(mine.id);
+    if (!replace && theirs && !sameKeys(mine, theirs)) {
+      skipped.push(mine.title);
+      return [mine];
+    }
     if (mine.results.length > 0) return [mine];
     if (theirs) return [replace || theirs.results.length > 0 ? theirs : mine];
     return replace ? [] : [mine];
@@ -322,7 +343,7 @@ function mergePaperExams(local: PaperExam[], file: PaperExam[], replace: boolean
  * A bank that still holds paper exams afterwards is kept even when the file does not have it.
  * `backup` must come from readBackup. All or nothing.
  */
-export async function restoreBackup(backup: Backup, mode: "merge" | "replace"): Promise<void> {
+export async function restoreBackup(backup: Backup, mode: "merge" | "replace"): Promise<RestoreReport> {
   const media = Object.entries(backup.media).map(([name, data]) => [name, fromBase64(data)] as const);
   const restoredAt = new Date().toISOString();
   const db = await getDb();
@@ -330,6 +351,7 @@ export async function restoreBackup(backup: Backup, mode: "merge" | "replace"): 
     ["banks", "bank_questions", "exams", "media", "meta", "warnings", "sessions", "attempts"],
     "readwrite",
   );
+  const skippedPaperExams: string[] = [];
   // Worked out before anything is cleared.
   const paper: { bank: Bank; exams: PaperExam[] }[] = [];
   const fileRows = backup.meta.filter((m) => m.name === PAPER_EXAMS);
@@ -339,7 +361,7 @@ export async function restoreBackup(backup: Backup, mode: "merge" | "replace"): 
     const local = ((await tx.objectStore("meta").get(paperExamsKey(id)))?.value ?? []) as PaperExam[];
     const file = (fileRows.find((m) => m.bank_id === id)?.value ?? []) as PaperExam[];
     if (local.length === 0 && file.length === 0) continue;
-    const exams = mergePaperExams(local, file, mode === "replace" && backup.version === PAPER_VERSION);
+    const exams = mergePaperExams(local, file, mode === "replace" && backup.version === PAPER_VERSION, skippedPaperExams);
     const bank = backup.banks.find((b) => b.id === id) ?? localBanks.find((b) => b.id === id)!;
     paper.push({ bank, exams });
   }
@@ -406,4 +428,5 @@ export async function restoreBackup(backup: Backup, mode: "merge" | "replace"): 
     if (!(await store.getKey([attempt.session_id, attempt.attempt_id]))) await store.put(attempt);
   }
   await tx.done;
+  return { skippedPaperExams };
 }

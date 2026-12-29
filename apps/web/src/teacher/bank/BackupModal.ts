@@ -34,6 +34,7 @@ export function BackupModal(props: BackupModalProps) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [skippedPapers, setSkippedPapers] = useState<string[]>([]);
   const [pendingBackup, setPendingBackup] = useState<{ backup: Backup; summary: BackupSummary; fileName: string } | null>(null);
   const [restoreMode, setRestoreMode] = useState<"merge" | "replace">("merge");
 
@@ -41,6 +42,7 @@ export function BackupModal(props: BackupModalProps) {
     setBusy(true);
     setError(null);
     setNotice(null);
+    setSkippedPapers([]);
     try {
       const blob = await createBackup({ includeResults });
       const dateStr = new Date().toISOString().slice(0, 10);
@@ -68,6 +70,7 @@ export function BackupModal(props: BackupModalProps) {
     setBusy(true);
     setError(null);
     setNotice(null);
+    setSkippedPapers([]);
     setPendingBackup(null);
     try {
       const parsed = await readBackup(file);
@@ -85,8 +88,10 @@ export function BackupModal(props: BackupModalProps) {
     setBusy(true);
     setError(null);
     setNotice(null);
+    setSkippedPapers([]);
     try {
-      await restoreBackup(pendingBackup.backup, restoreMode);
+      const { skippedPaperExams } = await restoreBackup(pendingBackup.backup, restoreMode);
+      setSkippedPapers(skippedPaperExams);
       await props.onRestored();
       setNotice(
         restoreMode === "merge"
@@ -112,6 +117,27 @@ export function BackupModal(props: BackupModalProps) {
     },
     error ? h(Alert, { type: "error", showIcon: true, title: error, style: { marginBottom: 12 } }) : null,
     notice ? h(Alert, { type: "success", showIcon: true, title: notice, style: { marginBottom: 12 } }) : null,
+    skippedPapers.length > 0
+      ? h(
+          "div",
+          { "data-testid": "restore-skipped-papers", style: { marginBottom: 12 } },
+          h(Alert, {
+            type: "warning",
+            showIcon: true,
+            title: `Không nhập điểm từ tệp cho ${skippedPapers.length} đề phiếu giấy`,
+            description: h(
+              "div",
+              null,
+              "Đáp án hoặc mẫu phiếu trong tệp khác trên máy. Đề, đáp án và điểm trên máy được giữ nguyên:",
+              h(
+                "ul",
+                { style: { margin: "4px 0 0", paddingLeft: 18, maxHeight: 160, overflowY: "auto" } },
+                skippedPapers.map((title, i) => h("li", { key: i }, title)),
+              ),
+            ),
+          }),
+        )
+      : null,
 
     h(Typography.Title, { level: 5, style: { marginTop: 4 } }, "1. Sao lưu ra tệp (.vietexam)"),
     h(
@@ -193,7 +219,12 @@ export function BackupModal(props: BackupModalProps) {
                 Popconfirm,
                 {
                   title: "Xác nhận thay thế dữ liệu?",
-                  description: "Mọi kho môn, câu hỏi và đề hiện tại sẽ bị thay bằng bản sao lưu. Phiên thi đang có vẫn được giữ.",
+                  description: `Mọi kho môn, câu hỏi và đề hiện tại sẽ bị thay bằng bản sao lưu. Phiên thi đang có vẫn được giữ. ${
+                    pendingBackup.backup.version === 1
+                      ? "Đề phiếu giấy trên máy được giữ nguyên."
+                      : "Đề phiếu giấy chưa có kết quả và không có trong tệp cũng sẽ bị xóa; đề đã có kết quả được giữ nguyên."
+                  }`,
+                  styles: { root: { maxWidth: 420 } },
                   okText: "Thay thế ngay",
                   cancelText: "Hủy",
                   okButtonProps: { danger: true },

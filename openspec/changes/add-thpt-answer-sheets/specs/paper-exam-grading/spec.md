@@ -155,8 +155,33 @@ Tệp version 1 không chứa được đề phiếu giấy, nên khôi phục n
 - **WHEN** máy chỉ có một kết quả trong đề phiếu giấy
 - **THEN** `scanCount` là 1
 
+### Requirement: Gộp giữ đáp án trên máy
+Khôi phục kiểu gộp MUST không thay mẫu hay đáp án của đề phiếu giấy đã có trên máy, kể cả đề chưa có kết quả. Khi đề cùng `id` trong tệp có mẫu hoặc đáp án khác, cả đề trên máy MUST được giữ nguyên và kết quả của đề đó trong tệp không được nhập.
+
+#### Scenario: Gộp khi đáp án khác
+- **WHEN** gộp một tệp có kết quả cho đề đang có trên máy, nhưng đáp án, mã đề hoặc mẫu khác
+- **THEN** đề trên máy còn nguyên, không có kết quả nào được nhập cho đề đó, và `skippedPaperExams` có tên đề
+
+#### Scenario: Gộp khi đáp án trùng
+- **WHEN** đề trên máy chưa có kết quả, bản trong tệp có kết quả và trùng mẫu, trùng đáp án
+- **THEN** đề nhận bản trong tệp gồm cả kết quả, `skippedPaperExams` rỗng
+
+### Requirement: So đáp án khi gộp
+Hai bản của một đề SHALL được coi là trùng đáp án khi có cùng các mã đề và mỗi mã đề có cùng đáp án; đáp án ngắn so theo giá trị.
+
+#### Scenario: Khác thứ tự và cách viết
+- **WHEN** hai bản khác thứ tự mã đề, và một bản ghi "0,50" chỗ bản kia ghi "0,5"
+- **THEN** hai bản trùng đáp án
+
+### Requirement: Báo đề không được nhập
+`restoreBackup` SHALL trả `{skippedPaperExams: string[]}`: tên trên máy của các đề có mẫu hoặc đáp án khác khi gộp, kể cả khi tệp không kèm kết quả. Chế độ thay thế trả mảng rỗng.
+
+#### Scenario: Thay thế không báo
+- **WHEN** khôi phục thay thế một tệp có đáp án khác với đề chưa có kết quả trên máy
+- **THEN** đề lấy bản trong tệp, `skippedPaperExams` rỗng
+
 ### Requirement: Khôi phục giữ kết quả trên máy
-Khôi phục ở cả hai chế độ MUST không làm mất kết quả đã có trên máy: đề có kết quả trên máy giữ nguyên, kể cả khi tệp không có đề hoặc kho đó (kho được giữ lại); đề chỉ có trong tệp được thêm; đề trên máy chưa có kết quả được thay bằng bản trong tệp khi chế độ là thay thế hoặc bản trong tệp có kết quả; chế độ thay thế xoá đề chưa có kết quả mà tệp không có.
+Khôi phục ở cả hai chế độ MUST không làm mất kết quả đã có trên máy: đề có kết quả trên máy giữ nguyên, kể cả khi tệp không có đề hoặc kho đó (kho được giữ lại); đề chỉ có trong tệp được thêm; đề trên máy chưa có kết quả được thay bằng bản trong tệp khi chế độ là thay thế, hoặc khi gộp mà bản trong tệp có kết quả và trùng mẫu, trùng đáp án; chế độ thay thế xoá đề chưa có kết quả mà tệp không có.
 
 #### Scenario: Không kèm kết quả
 - **WHEN** `createBackup({includeResults: false})` khi một đề phiếu giấy có kết quả

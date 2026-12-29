@@ -13,6 +13,7 @@
 - [x] 2.2 `readExamSheet`, mã `WRONG_SHEET`.
 - [x] 2.3 `omr/grade.ts`, CSV.
 - [x] 2.4 Lưu và sao lưu version 2.
+- [x] 2.5 Gộp giữ đáp án trên máy, báo tên đề không nhập điểm.
 
 ## 3. Giao diện
 - [x] 3.1 In theo mẫu.
