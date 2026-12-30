@@ -1,6 +1,7 @@
-// Điểm vào trên Supabase (Deno). Chỉ đọc đúng ba biến môi trường của ta.
+// Điểm vào trên Supabase (Deno). Chỉ đọc biến môi trường của ta: ba biến bắt buộc, và RELAY_DB_CA khi database ở xa.
 import postgres from "postgres";
 import { STATEMENTS, type Db } from "./db.ts";
+import { openSql } from "./db-tls.ts";
 import { createHandler } from "./handler.ts";
 
 declare const Deno: {
@@ -15,7 +16,13 @@ const required = (name: string) => {
 };
 
 // prepare: false vì pooler chạy theo giao dịch. onnotice rỗng để thư viện không tự ghi nhật ký.
-const sql = postgres(required("RELAY_DB_URL"), { prepare: false, max: 3, idle_timeout: 20, connect_timeout: 10, onnotice: () => {} });
+const sql = openSql(postgres, required("RELAY_DB_URL"), Deno.env.get("RELAY_DB_CA"), {
+  prepare: false,
+  max: 3,
+  idle_timeout: 20,
+  connect_timeout: 10,
+  onnotice: () => {},
+});
 
 const db: Db = async (name, ...args) => {
   const [row] = await sql.unsafe(STATEMENTS[name], args as never[]);

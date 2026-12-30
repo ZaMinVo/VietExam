@@ -78,9 +78,18 @@ openssl rand -hex 24
 
 | Tên | Giá trị |
 | --- | --- |
-| `RELAY_DB_URL` | Connect → **Transaction pooler**; đổi user thành `relay_fn.<project ref>`, mật khẩu ở 2.1; thêm `?sslmode=require` vào cuối chuỗi để kết nối được mã hóa (thư viện mặc định tắt SSL; **chưa thử trên Supabase thật**). **Không** dùng user `postgres`. |
+| `RELAY_DB_URL` | Connect → **Transaction pooler**; đổi user thành `relay_fn.<project ref>`, mật khẩu ở 2.1. Không cần thêm `sslmode`. **Không** dùng user `postgres`. |
+| `RELAY_DB_CA` | Chứng chỉ CA của project, cách lấy ở dưới. Công khai, không phải khóa bí mật. |
 | `RELAY_GATEWAY_SECRET` | `openssl rand -hex 32` (tối thiểu 32 ký tự); cùng giá trị với Netlify |
 | `PUBLIC_WEB_URL` | `https://<tên>.netlify.app` |
+
+`RELAY_DB_CA`: trong dashboard Supabase vào **Database → Settings → SSL Configuration → Download certificate**, mở file `.crt` bằng trình soạn văn bản và dán **toàn bộ**, kể cả hai dòng `BEGIN`/`END` (mất xuống dòng cũng được). Hàm luôn kết nối TLS và kiểm chứng chỉ bằng CA này; thiếu biến hoặc dán sai thì hàm không khởi động và mọi `/v1` lỗi, không nối trần. Chạy tại máy (`serve-local.sh`) không cần biến này.
+
+**Chưa thử trên Supabase thật.** Khi tạo project phải kiểm: `/v1` trả lời được, và trong lúc đang gọi, SQL Editor chạy câu dưới phải ra `true` (nếu qua pooler thì câu này chỉ cho biết chặng pooler → Postgres, không chứng minh chặng hàm → pooler; chặng đó do hàm tự bắt buộc):
+
+```
+select a.usename, s.ssl, s.version from pg_stat_ssl s join pg_stat_activity a using (pid) where a.usename = 'relay_fn';
+```
 
 ### 2.3 Netlify → Site configuration → Environment variables
 
