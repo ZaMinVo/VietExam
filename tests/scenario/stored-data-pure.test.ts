@@ -64,16 +64,17 @@ describe("stored-data (chạy trong Node)", () => {
         banks: 1,
         questions: 0,
         exams: 0,
+        paperExams: 0,
         sessions: 0,
         attempts: 0,
       });
     });
 
-    it("Tệp hỏng: không phải gzip, sai format hoặc version 2", async () => {
+    it("Tệp hỏng: không phải gzip, sai format hoặc version 3", async () => {
       const bad = [
         new Blob(["không phải gzip"]),
         backupBlob({ ...emptyBackup(), format: "khac" }),
-        backupBlob({ ...emptyBackup(), version: 2 }),
+        backupBlob({ ...emptyBackup(), version: 3 }),
       ];
       for (const file of bad) {
         await expect(readBackup(file)).rejects.toThrow(BROKEN);

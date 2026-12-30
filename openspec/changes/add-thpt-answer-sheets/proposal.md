@@ -15,6 +15,9 @@ App chỉ in và chấm được phiếu 1–50 câu ABCD. Đề THPT mới và 
 - `paper-exam-grading`: đề chỉ có đáp án, chấm điểm, CSV, lưu và sao lưu.
 - `paper-exam-screens`: in, nhập đáp án, quét, xem lại.
 
+### Modified Capabilities
+- `stored-data`: tệp sao lưu có đề phiếu giấy dùng `version` 2, thêm `paperExams`; `restoreBackup` trả danh sách đề phiếu giấy bị bỏ qua; `replace` giữ kho còn đề phiếu giấy.
+
 ## Không làm
 Nhập Word phần II, III; trộn và xuất đề ba phần; phân tích câu hỏi; phiếu nửa trang; tự chọn số câu; in logo lên phiếu; đổi giới hạn ảnh 68 KB hay giao thức máy chủ trung gian; thêm thư viện.
 
