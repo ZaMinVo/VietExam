@@ -1,7 +1,9 @@
 // Đích của bộ test hợp đồng /v1. Kịch bản chỉ nói chuyện qua HTTP và giao diện này (design.md D9).
-// Chọn đích bằng RELAY_TARGET (mặc định `relay`). Đích Supabase tại máy và ảnh Docker: task 2.4.
+// Chọn đích bằng RELAY_TARGET (mặc định `relay`). Cách chạy từng đích: README.md.
 import { it } from "vitest";
+import { dockerTarget } from "./docker-target.ts";
 import { relayTarget } from "./relay-target.ts";
+import { supabaseTarget } from "./supabase-target.ts";
 
 export interface Limits {
   perIpPerMinute: number;
@@ -45,7 +47,7 @@ export interface TargetDriver {
   start(limits: Partial<Limits>): Promise<Target>;
 }
 
-const DRIVERS: Record<string, TargetDriver> = { relay: relayTarget };
+const DRIVERS: Record<string, TargetDriver> = { relay: relayTarget, supabase: supabaseTarget, docker: dockerTarget };
 
 const selected = process.env.RELAY_TARGET || "relay";
 const found = DRIVERS[selected];
