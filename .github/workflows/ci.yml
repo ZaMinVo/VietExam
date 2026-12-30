@@ -25,6 +25,9 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci --ignore-scripts
+      # Phần máy chủ Supabase có lockfile riêng; typecheck cần kiểu của thư viện postgres.
+      - run: npm ci --ignore-scripts
+        working-directory: tools/hosting
       - run: npm run typecheck
       - run: npm test
       - run: npm run lint
