@@ -100,6 +100,18 @@ describe("thân yêu cầu", () => {
     expect((await t.send("PUT", path, { body: sized(limit) })).status).toBe(200);
     expect(await answer(await t.send("PUT", path, { body: sized(limit + 1) }))).toEqual({ status: 413, body: { error: "too_large" } });
   });
+  // Cơ sở dữ liệu nhận bản mã tới 8 MiB, nên hạn của đề, đáp án và ack chỉ được giữ ở hàm này.
+  it.each([
+    ["đề", "create", "/v1/sessions", 2 * 1024 * 1024, { exam_ciphertext: CT, ends_at: "2027-01-01T00:00:00Z" }, "create_session"],
+    ["đáp án", "reveal", `/v1/sessions/${ID}/reveal`, 2 * 1024 * 1024, { reveal_ciphertext: CT }, "set_reveal"],
+    ["ack", "ack", `/v1/sessions/${ID}/ack`, 64 * 1024, { attempt_ids: [] }, "ack_attempts"],
+  ])("%s: đúng hạn được nhận, thêm một byte thì 413 và không lưu", async (_, name, path, limit, body, fn) => {
+    const t = setup({ ...route(name), create_session: { expires_at: "2027-01-01T00:00:00.000Z" } });
+    expect((await t.send("POST", path, { body: JSON.stringify(body).padEnd(limit, " ") })).status).toBe(200);
+    const res = await t.send("POST", path, { body: JSON.stringify(body).padEnd(limit + 1, " ") });
+    expect(await answer(res)).toEqual({ status: 413, body: { error: "too_large" } });
+    expect(t.names().filter((n) => n === fn)).toHaveLength(1);
+  });
   it.each(["x", "[]", "null", "", '{"seq":-1,"submitted":true,"ciphertext":"AAAA"}', '{"seq":"1","submitted":true,"ciphertext":"AAAA"}',
     '{"seq":1,"ciphertext":"AAAA"}', '{"seq":1,"submitted":true,"ciphertext":"a b "}'])("thân %j: 400, không gọi hàm lưu", async (body) => {
     const t = setup(route("put"));
