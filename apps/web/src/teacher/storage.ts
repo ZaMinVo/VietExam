@@ -452,24 +452,63 @@ export async function countAllOmrClassData(): Promise<{ scanCount: number; roste
   return { scanCount, rosterBankCount };
 }
 
-/** Xóa toàn bộ ảnh phiếu (omrScans), danh sách lớp (omrRoster) và phiên nhận ảnh điện thoại ở mọi kho; không đụng câu hỏi hay đề đã lưu. */
-export async function clearAllOmrClassData(): Promise<void> {
+/** Xóa toàn bộ ảnh phiếu (omrScans), danh sách lớp (omrRoster) và khóa phiên cũ ở mọi kho; đánh dấu mọi phiên trong sổ cần đóng và tăng epoch trong cùng một giao dịch. */
+export async function clearAllOmrClassData(nowMs: number = Date.now()): Promise<ScanSessionLedgerEntry[]> {
   const db = await getDb();
   const tx = db.transaction("meta", "readwrite");
   try {
-    const keys = await tx.store.getAllKeys();
-    for (const key of keys) {
-      const keyStr = String(key);
-      if (
-        keyStr.endsWith("/omrScans") ||
-        keyStr.endsWith("/omrRoster") ||
-        keyStr === ACTIVE_PHONE_SCAN_KEY
-      ) {
-        await tx.store.delete(key);
+    const store = tx.store;
+    const entries = await store.getAll();
+    const pendingById = new Map<string, ScanSessionLedgerEntry>();
+    const deleteKeys: string[] = [];
+    let currentEpoch = 0;
+
+    for (const raw of entries) {
+      const keyStr = String(raw.key);
+      if (keyStr.endsWith("/omrScans") || keyStr.endsWith("/omrRoster")) {
+        deleteKeys.push(keyStr);
+        continue;
+      }
+      if (keyStr === OMR_CLEAR_EPOCH_KEY) {
+        currentEpoch = typeof raw.value === "number" && Number.isFinite(raw.value) ? raw.value : 0;
+        continue;
+      }
+      if (keyStr === ACTIVE_PHONE_SCAN_KEY) {
+        deleteKeys.push(keyStr);
+        const legacy = parseLegacyActiveSessionForLedger(raw.value, nowMs);
+        if (legacy && !pendingById.has(legacy.sessionId)) {
+          pendingById.set(legacy.sessionId, { ...legacy, closeRequested: true });
+        }
+        continue;
+      }
+      if (keyStr.startsWith(SCAN_SESSION_LEDGER_PREFIX)) {
+        const parsed = parseLedgerEntry(raw.value);
+        if (!parsed || !isLedgerEntryFresh(parsed, nowMs)) {
+          deleteKeys.push(keyStr);
+          continue;
+        }
+        pendingById.set(parsed.sessionId, { ...parsed, closeRequested: true });
       }
     }
+
+    for (const key of deleteKeys) {
+      await store.delete(key);
+    }
+
+    const pending = Array.from(pendingById.values());
+    for (const entry of pending) {
+      await store.put({ key: ledgerKey(entry.sessionId), value: entry });
+    }
+    await store.put({ key: OMR_CLEAR_EPOCH_KEY, value: currentEpoch + 1 });
+
     await tx.done;
+    return pending;
   } catch (err) {
+    try {
+      tx.abort();
+    } catch {
+      // Ignore if transaction already finished or aborted.
+    }
     tx.done.catch(() => {
       // Avoid unhandled AbortError when an aborted transaction rejects both the request and tx.done.
     });
@@ -477,7 +516,183 @@ export async function clearAllOmrClassData(): Promise<void> {
   }
 }
 
-const ACTIVE_PHONE_SCAN_KEY = "__omrActiveScanSession__";
+export const ACTIVE_PHONE_SCAN_KEY = "__omrActiveScanSession__";
+export const SCAN_SESSION_LEDGER_PREFIX = "__omrScanSession__/";
+export const OMR_CLEAR_EPOCH_KEY = "__omrClearEpoch__";
+export const SCAN_SESSION_LEDGER_TTL_MS = 25 * 60 * 60 * 1000;
+
+export interface ScanSessionLedgerEntry {
+  sessionId: string;
+  relayBase: string;
+  teacherToken: string;
+  endsAt?: string;
+  createdAt: string;
+  closeRequested: boolean;
+}
+
+function ledgerKey(sessionId: string): string {
+  return `${SCAN_SESSION_LEDGER_PREFIX}${sessionId}`;
+}
+
+function isLedgerEntryFresh(entry: ScanSessionLedgerEntry, nowMs: number = Date.now()): boolean {
+  const createdMs = Date.parse(entry.createdAt);
+  if (!Number.isFinite(createdMs)) return true;
+  return nowMs - createdMs < SCAN_SESSION_LEDGER_TTL_MS;
+}
+
+function parseLedgerEntry(value: unknown): ScanSessionLedgerEntry | null {
+  if (!value || typeof value !== "object") return null;
+  const v = value as Partial<ScanSessionLedgerEntry>;
+  if (
+    typeof v.sessionId !== "string" ||
+    v.sessionId.length === 0 ||
+    typeof v.relayBase !== "string" ||
+    v.relayBase.length === 0 ||
+    typeof v.teacherToken !== "string" ||
+    v.teacherToken.length === 0 ||
+    typeof v.createdAt !== "string"
+  ) {
+    return null;
+  }
+  return {
+    sessionId: v.sessionId,
+    relayBase: v.relayBase,
+    teacherToken: v.teacherToken,
+    ...(typeof v.endsAt === "string" && v.endsAt.length > 0 ? { endsAt: v.endsAt } : {}),
+    createdAt: v.createdAt,
+    closeRequested: Boolean(v.closeRequested),
+  };
+}
+
+function parseLegacyActiveSessionForLedger(
+  value: unknown,
+  nowMs: number = Date.now(),
+): ScanSessionLedgerEntry | null {
+  if (!value || typeof value !== "object") return null;
+  const s = value as Partial<StoredPhoneScanSession>;
+  if (
+    typeof s.sessionId !== "string" ||
+    s.sessionId.length === 0 ||
+    typeof s.teacherToken !== "string" ||
+    s.teacherToken.length === 0 ||
+    typeof s.relayBase !== "string" ||
+    s.relayBase.length === 0
+  ) {
+    return null;
+  }
+  return {
+    sessionId: s.sessionId,
+    relayBase: s.relayBase,
+    teacherToken: s.teacherToken,
+    ...(typeof s.expiresAt === "string" && s.expiresAt.length > 0 ? { endsAt: s.expiresAt } : {}),
+    createdAt: new Date(nowMs).toISOString(),
+    closeRequested: false,
+  };
+}
+
+export async function readOmrClearEpoch(): Promise<number> {
+  const db = await getDb();
+  const value = (await db.get("meta", OMR_CLEAR_EPOCH_KEY))?.value;
+  return typeof value === "number" && Number.isFinite(value) ? value : 0;
+}
+
+/** Nhận khóa kiểu cũ vào sổ khi mở ứng dụng và dọn dòng sổ cũ hơn 25 giờ. */
+export async function migrateLegacyActiveScanSession(nowMs: number = Date.now()): Promise<void> {
+  const db = await getDb();
+  const tx = db.transaction("meta", "readwrite");
+  const store = tx.store;
+  const entries = await store.getAll();
+  const existingLedgerIds = new Set<string>();
+  let legacyValue: unknown = null;
+
+  for (const raw of entries) {
+    const keyStr = String(raw.key);
+    if (keyStr === ACTIVE_PHONE_SCAN_KEY) {
+      legacyValue = raw.value;
+      continue;
+    }
+    if (keyStr.startsWith(SCAN_SESSION_LEDGER_PREFIX)) {
+      const parsed = parseLedgerEntry(raw.value);
+      if (!parsed || !isLedgerEntryFresh(parsed, nowMs)) {
+        await store.delete(keyStr);
+      } else {
+        existingLedgerIds.add(parsed.sessionId);
+      }
+    }
+  }
+
+  if (legacyValue) {
+    const legacy = parseLegacyActiveSessionForLedger(legacyValue, nowMs);
+    if (legacy && !existingLedgerIds.has(legacy.sessionId)) {
+      await store.put({ key: ledgerKey(legacy.sessionId), value: legacy });
+    }
+  }
+  await tx.done;
+}
+
+/** Ghi sổ phiên mới tạo và so epoch trong cùng giao dịch. Nếu epoch đã đổi hoặc forceCloseRequested thì đánh dấu cần đóng và không lưu khóa cũ. */
+export async function recordCreatedScanSession(params: {
+  ledgerEntry: Omit<ScanSessionLedgerEntry, "closeRequested">;
+  activeSession: StoredPhoneScanSession | null;
+  expectedClearEpoch: number;
+  forceCloseRequested?: boolean;
+}): Promise<{ closeRequested: boolean; entry: ScanSessionLedgerEntry }> {
+  const db = await getDb();
+  const tx = db.transaction("meta", "readwrite");
+  const store = tx.store;
+  const rawEpoch = (await store.get(OMR_CLEAR_EPOCH_KEY))?.value;
+  const currentEpoch = typeof rawEpoch === "number" && Number.isFinite(rawEpoch) ? rawEpoch : 0;
+  const closeRequested = Boolean(params.forceCloseRequested) || currentEpoch !== params.expectedClearEpoch;
+  const entry: ScanSessionLedgerEntry = {
+    ...params.ledgerEntry,
+    closeRequested,
+  };
+  await store.put({ key: ledgerKey(entry.sessionId), value: entry });
+  if (!closeRequested && params.activeSession) {
+    await store.put({ key: ACTIVE_PHONE_SCAN_KEY, value: params.activeSession });
+  }
+  await tx.done;
+  return { closeRequested, entry };
+}
+
+export async function loadPendingScanSessionCloses(nowMs: number = Date.now()): Promise<ScanSessionLedgerEntry[]> {
+  const db = await getDb();
+  const tx = db.transaction("meta", "readwrite");
+  const store = tx.store;
+  const entries = await store.getAll();
+  const pending: ScanSessionLedgerEntry[] = [];
+  for (const raw of entries) {
+    const keyStr = String(raw.key);
+    if (!keyStr.startsWith(SCAN_SESSION_LEDGER_PREFIX)) continue;
+    const parsed = parseLedgerEntry(raw.value);
+    if (!parsed || !isLedgerEntryFresh(parsed, nowMs)) {
+      await store.delete(keyStr);
+      continue;
+    }
+    if (parsed.closeRequested) {
+      pending.push(parsed);
+    }
+  }
+  await tx.done;
+  return pending;
+}
+
+export async function removeScanSessionFromLedger(
+  sessionId: string,
+  clearActiveIfMatches = false,
+): Promise<void> {
+  const db = await getDb();
+  const tx = db.transaction("meta", "readwrite");
+  const store = tx.store;
+  await store.delete(ledgerKey(sessionId));
+  if (clearActiveIfMatches) {
+    const active = (await store.get(ACTIVE_PHONE_SCAN_KEY))?.value as Partial<StoredPhoneScanSession> | undefined;
+    if (active?.sessionId === sessionId) {
+      await store.delete(ACTIVE_PHONE_SCAN_KEY);
+    }
+  }
+  await tx.done;
+}
 
 export interface StoredPhoneScanSession {
   sessionId: string;

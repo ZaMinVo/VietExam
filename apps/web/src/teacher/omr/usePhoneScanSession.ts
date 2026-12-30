@@ -14,12 +14,11 @@ import {
 } from "../live/liveCrypto";
 import {
   ackAttempts,
-  closeLiveSession,
+  closeScanSessionForLedger,
   createLiveSession,
   defaultRelayUrl,
   deleteLiveSession,
   pullAttempts,
-  RelayHttpError,
   subscribeLiveCounts,
 } from "../live/relayTeacherClient";
 import {
@@ -29,9 +28,14 @@ import {
 } from "./imageValidation";
 import type { LiveCounts } from "../live/types";
 import {
-  clearActivePhoneScanSession,
   loadActivePhoneScanSession,
+  loadPendingScanSessionCloses,
+  migrateLegacyActiveScanSession,
+  readOmrClearEpoch,
+  recordCreatedScanSession,
+  removeScanSessionFromLedger,
   saveActivePhoneScanSession,
+  type ScanSessionLedgerEntry,
   type StoredPhoneScanSession,
 } from "../storage";
 import type { SavePhoneItemFn, SavePhoneItemResult, ScannedItem } from "./ScanView";
@@ -95,15 +99,18 @@ export interface PhoneScanController {
   creating: boolean;
   pulling: boolean;
   closing: boolean;
+  pendingCloseCount: number;
+  closingPending: boolean;
+  pendingCloseEndsAt: string | null;
+  closeAllDone: boolean;
   notice: string | null;
   error: string | null;
   startSession: (bankId: string, examTitle?: string) => Promise<void>;
   pullNow: () => Promise<void>;
   closeSession: () => Promise<void>;
   deleteSession: () => Promise<void>;
-  closeLocalOnly: () => Promise<StoredPhoneScanSession | null>;
-  closeRemoteInBackground: (target: StoredPhoneScanSession) => void;
-  closeAndClearLocal: () => Promise<void>;
+  retryClosePending: () => Promise<number>;
+  afterClassDataCleared: (pendingEntries: ScanSessionLedgerEntry[]) => Promise<number>;
 }
 
 export interface UsePhoneScanSessionOptions {
@@ -138,6 +145,9 @@ export function usePhoneScanSession(opts: UsePhoneScanSessionOptions): PhoneScan
   const [creating, setCreating] = useState(false);
   const [pulling, setPulling] = useState(false);
   const [closing, setClosing] = useState(false);
+  const [pendingCloseEntries, setPendingCloseEntries] = useState<ScanSessionLedgerEntry[]>([]);
+  const [closingPending, setClosingPending] = useState(false);
+  const [closeAllDone, setCloseAllDone] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -147,15 +157,69 @@ export function usePhoneScanSession(opts: UsePhoneScanSessionOptions): PhoneScan
   const pullAgainRef = useRef(false);
   const sessionRef = useRef<StoredPhoneScanSession | null>(null);
   const stopStreamRef = useRef<(() => void) | null>(null);
+  const closingPendingRef = useRef(false);
   sessionRef.current = session;
 
   const persistSession = useCallback(async (next: StoredPhoneScanSession | null) => {
     if (!next) {
-      await clearActivePhoneScanSession().catch(() => {});
       return;
     }
     await saveActivePhoneScanSession(next).catch(() => {});
   }, []);
+
+  const stopLocalSessionState = useCallback(() => {
+    stopStreamRef.current?.();
+    stopStreamRef.current = null;
+    cursorRef.current = "";
+    seenSeqRef.current = new Map();
+    pullAgainRef.current = false;
+    sessionRef.current = null;
+    setSession(null);
+    setCounts({ joined: 0, submitted: 0 });
+    setReceivedCount(0);
+    setRejectedCount(0);
+    setStreamStatus("idle");
+    setNotice(null);
+    setError(null);
+  }, []);
+
+  const closeLedgerEntries = useCallback(async (initialEntries?: ScanSessionLedgerEntry[]): Promise<number> => {
+    if (closingPendingRef.current) {
+      return (await loadPendingScanSessionCloses().catch(() => [])).length;
+    }
+    closingPendingRef.current = true;
+    setClosingPending(true);
+    try {
+      const targets = initialEntries ?? (await loadPendingScanSessionCloses().catch(() => []));
+      if (targets.length === 0) {
+        setPendingCloseEntries([]);
+        return 0;
+      }
+      setPendingCloseEntries(targets);
+      setCloseAllDone(false);
+      await Promise.allSettled(
+        targets.map(async (entry) => {
+          await closeScanSessionForLedger(entry.relayBase, entry.sessionId, entry.teacherToken, {
+            timeoutMs: 4_000,
+          });
+          await removeScanSessionFromLedger(entry.sessionId, false);
+        }),
+      );
+      const remaining = await loadPendingScanSessionCloses().catch(() => targets);
+      setPendingCloseEntries(remaining);
+      if (remaining.length === 0) {
+        setCloseAllDone(true);
+      }
+      return remaining.length;
+    } finally {
+      closingPendingRef.current = false;
+      setClosingPending(false);
+    }
+  }, []);
+
+  const retryClosePending = useCallback(async (): Promise<number> => {
+    return closeLedgerEntries();
+  }, [closeLedgerEntries]);
 
   const recordErrorItem = useCallback(
     async (
@@ -534,25 +598,55 @@ export function usePhoneScanSession(opts: UsePhoneScanSessionOptions): PhoneScan
     recordErrorItem,
   ]);
 
-  // Khôi phục phiên scan từ IndexedDB khi mở lại tab giáo viên.
+  // Khôi phục phiên scan từ IndexedDB khi mở lại tab giáo viên, đồng thời chuyển đổi khóa cũ và thử đóng các phiên chờ.
   useEffect(() => {
     let cancelled = false;
-    void loadActivePhoneScanSession().then((saved) => {
-      if (cancelled || !saved) return;
-      cursorRef.current = saved.cursor;
-      sessionRef.current = saved;
-      setSession(saved);
-      setRelayUrl(saved.relayBase);
-      setReceivedCount(saved.receivedCount);
-      setRejectedCount(saved.rejectedCount);
-      if (saved.status === "open") {
-        void pullAndProcess();
-      }
-    });
+    void migrateLegacyActiveScanSession()
+      .catch(() => {})
+      .then(async () => {
+        const [saved, pending] = await Promise.all([
+          loadActivePhoneScanSession().catch(() => null),
+          loadPendingScanSessionCloses().catch(() => []),
+        ]);
+        if (cancelled) return;
+        if (saved) {
+          cursorRef.current = saved.cursor;
+          sessionRef.current = saved;
+          setSession(saved);
+          setRelayUrl(saved.relayBase);
+          setReceivedCount(saved.receivedCount);
+          setRejectedCount(saved.rejectedCount);
+          if (saved.status === "open") {
+            void pullAndProcess();
+          }
+        }
+        if (pending.length > 0) {
+          setPendingCloseEntries(pending);
+          setCloseAllDone(false);
+          void closeLedgerEntries(pending);
+        }
+      });
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [closeLedgerEntries]);
+
+  // Tự thử đóng lại khi có mạng lại và mỗi 30 giây nếu còn phiên chờ.
+  const pendingCloseCount = pendingCloseEntries.length;
+  useEffect(() => {
+    if (pendingCloseCount === 0) return;
+    const onOnline = () => {
+      void retryClosePending();
+    };
+    window.addEventListener("online", onOnline);
+    const timer = window.setInterval(() => {
+      void retryClosePending();
+    }, 30_000);
+    return () => {
+      window.removeEventListener("online", onOnline);
+      window.clearInterval(timer);
+    };
+  }, [pendingCloseCount, retryClosePending]);
 
   // Giữ SSE mở xuyên suốt các tab khi phiên còn mở.
   useEffect(() => {
@@ -594,6 +688,7 @@ export function usePhoneScanSession(opts: UsePhoneScanSessionOptions): PhoneScan
       setNotice(null);
       setCreating(true);
       try {
+        const expectedClearEpoch = await readOmrClearEpoch();
         const keyString = generateKey();
         const key = await importKey(keyString);
         const meta: ScanExamMeta = {
@@ -609,30 +704,75 @@ export function usePhoneScanSession(opts: UsePhoneScanSessionOptions): PhoneScan
           exam_ciphertext: examCiphertext,
           ends_at: endsAt,
         });
-        // Điểm 4: từ chối join_url_base khác origin với relayBase người dùng nhập.
-        const verifiedJoinBase = assertSameOriginJoinUrl(created.join_url_base, trimmedRelay);
-        const link = joinUrl(`${verifiedJoinBase}/${created.session_id}`, keyString);
-        const next: StoredPhoneScanSession = {
+        // Điểm 4: từ chối join_url_base khác origin với relayBase người dùng nhập,
+        // nhưng vẫn ghi sổ với closeRequested=true để đóng phiên vừa tạo thay vì mất token.
+        let verifiedJoinBase = "";
+        let joinUrlError: unknown = null;
+        try {
+          verifiedJoinBase = assertSameOriginJoinUrl(created.join_url_base, trimmedRelay);
+        } catch (err) {
+          joinUrlError = err;
+        }
+        const next: StoredPhoneScanSession | null = joinUrlError
+          ? null
+          : {
+              sessionId: created.session_id,
+              teacherToken: created.teacher_token,
+              keyString,
+              relayBase: trimmedRelay,
+              joinLink: joinUrl(`${verifiedJoinBase}/${created.session_id}`, keyString),
+              expiresAt: created.expires_at,
+              status: "open",
+              bankId,
+              cursor: "",
+              receivedCount: 0,
+              rejectedCount: 0,
+            };
+
+        const ledgerEntry: Omit<ScanSessionLedgerEntry, "closeRequested"> = {
           sessionId: created.session_id,
-          teacherToken: created.teacher_token,
-          keyString,
           relayBase: trimmedRelay,
-          joinLink: link,
-          expiresAt: created.expires_at,
-          status: "open",
-          bankId,
-          cursor: "",
-          receivedCount: 0,
-          rejectedCount: 0,
+          teacherToken: created.teacher_token,
+          endsAt: created.expires_at || endsAt,
+          createdAt: new Date().toISOString(),
         };
+
+        let recorded: { closeRequested: boolean; entry: ScanSessionLedgerEntry };
+        try {
+          recorded = await recordCreatedScanSession({
+            ledgerEntry,
+            activeSession: next,
+            expectedClearEpoch,
+            forceCloseRequested: Boolean(joinUrlError),
+          });
+        } catch (storageErr) {
+          // Không ghi sổ được thì không hiện QR và cố gắng đóng ngay.
+          void closeScanSessionForLedger(trimmedRelay, created.session_id, created.teacher_token, {
+            timeoutMs: 4_000,
+          }).catch(() => {});
+          setError(toUserMessage(storageErr, "mo-phien"));
+          return;
+        }
+
+        if (recorded.closeRequested || !next) {
+          // Dữ liệu lớp đã bị xóa trong lúc đang tạo phiên hoặc join_url_base sai origin.
+          void closeLedgerEntries([recorded.entry]);
+          if (joinUrlError) {
+            setError(toUserMessage(joinUrlError, "mo-phien"));
+          } else {
+            setNotice("Dữ liệu lớp vừa được xóa nên phiên nhận ảnh mới đã được yêu cầu đóng.");
+          }
+          return;
+        }
+
         cursorRef.current = "";
         seenSeqRef.current = new Map();
         setCounts({ joined: 0, submitted: 0 });
         setReceivedCount(0);
         setRejectedCount(0);
+        setCloseAllDone(false);
         sessionRef.current = next;
         setSession(next);
-        await persistSession(next);
         setNotice("Đã tạo phiên nhận ảnh. Mở mã QR bằng điện thoại để chụp phiếu.");
       } catch (err) {
         setError(toUserMessage(err, "mo-phien"));
@@ -640,79 +780,52 @@ export function usePhoneScanSession(opts: UsePhoneScanSessionOptions): PhoneScan
         setCreating(false);
       }
     },
-    [relayUrl, persistSession],
+    [relayUrl, closeLedgerEntries],
   );
 
-  const closeLocalOnly = useCallback(async (): Promise<StoredPhoneScanSession | null> => {
-    const active = sessionRef.current;
-    stopStreamRef.current?.();
-    stopStreamRef.current = null;
-    cursorRef.current = "";
-    seenSeqRef.current = new Map();
-    pullAgainRef.current = false;
-    sessionRef.current = null;
-    setSession(null);
-    setCounts({ joined: 0, submitted: 0 });
-    setReceivedCount(0);
-    setRejectedCount(0);
-    setStreamStatus("idle");
-    setNotice(null);
-    setError(null);
-    await persistSession(null);
-    return active && active.status === "open" ? active : null;
-  }, [persistSession]);
-
-  const closeRemoteInBackground = useCallback((target: StoredPhoneScanSession) => {
-    void closeLiveSession(target.relayBase, target.sessionId, target.teacherToken, {
-      timeoutMs: 4_000,
-    }).catch(() => {
-      // Lỗi mạng/quá giờ không chặn xóa dữ liệu trên máy; phiên trên máy chủ sẽ tự hết hạn.
-    });
-  }, []);
-
-  const closeAndClearLocal = useCallback(async () => {
-    const active = await closeLocalOnly();
-    if (active) {
-      closeRemoteInBackground(active);
-    }
-  }, [closeLocalOnly, closeRemoteInBackground]);
+  const afterClassDataCleared = useCallback(
+    async (pendingEntries: ScanSessionLedgerEntry[]): Promise<number> => {
+      stopLocalSessionState();
+      if (pendingEntries.length === 0) {
+        const currentPending = await loadPendingScanSessionCloses().catch(() => []);
+        if (currentPending.length === 0) {
+          setPendingCloseEntries([]);
+          return 0;
+        }
+        return closeLedgerEntries(currentPending);
+      }
+      return closeLedgerEntries(pendingEntries);
+    },
+    [stopLocalSessionState, closeLedgerEntries],
+  );
 
   const closeSession = useCallback(async () => {
     const active = sessionRef.current;
     if (!active) return;
     setClosing(true);
     setError(null);
-    let alreadyGone = false;
+    let alreadyGone: boolean;
     try {
-      await closeLiveSession(active.relayBase, active.sessionId, active.teacherToken);
+      const outcome = await closeScanSessionForLedger(active.relayBase, active.sessionId, active.teacherToken, {
+        timeoutMs: 4_000,
+      });
+      alreadyGone = outcome === "not_found";
     } catch (err) {
-      if (err instanceof RelayHttpError && err.status === 404) {
-        alreadyGone = true;
-      } else {
-        setClosing(false);
-        setError(
-          `${toUserMessage(err, "dong-phien")} Khóa phiên vẫn được giữ trên máy để bạn thử lại.`,
-        );
-        return;
-      }
+      setClosing(false);
+      setError(
+        `${toUserMessage(err, "dong-phien")} Khóa phiên vẫn được giữ trên máy để bạn thử lại.`,
+      );
+      return;
     }
-    stopStreamRef.current?.();
-    stopStreamRef.current = null;
-    cursorRef.current = "";
-    seenSeqRef.current = new Map();
-    pullAgainRef.current = false;
-    sessionRef.current = null;
-    setSession(null);
-    setCounts({ joined: 0, submitted: 0 });
-    setStreamStatus("idle");
-    await persistSession(null);
+    await removeScanSessionFromLedger(active.sessionId, true).catch(() => {});
+    stopLocalSessionState();
     setClosing(false);
     setNotice(
       alreadyGone
         ? "Phiên không còn trên máy chủ (404); đã xóa khóa khỏi máy tính."
         : "Đã đóng phiên nhận ảnh và xóa khóa khỏi máy tính.",
     );
-  }, [persistSession]);
+  }, [stopLocalSessionState]);
 
   const deleteSession = useCallback(async () => {
     const active = sessionRef.current;
@@ -728,19 +841,19 @@ export function usePhoneScanSession(opts: UsePhoneScanSessionOptions): PhoneScan
       );
       return;
     }
-    stopStreamRef.current?.();
-    stopStreamRef.current = null;
-    cursorRef.current = "";
-    seenSeqRef.current = new Map();
-    pullAgainRef.current = false;
-    sessionRef.current = null;
-    setSession(null);
-    setCounts({ joined: 0, submitted: 0 });
-    setStreamStatus("idle");
-    await persistSession(null);
+    await removeScanSessionFromLedger(active.sessionId, true).catch(() => {});
+    stopLocalSessionState();
     setClosing(false);
     setNotice("Đã xóa phiên nhận ảnh trên máy chủ và máy tính.");
-  }, [persistSession]);
+  }, [stopLocalSessionState]);
+
+  const pendingCloseEndsAt = pendingCloseEntries.reduce<string | null>((latest, entry) => {
+    if (!entry.endsAt) return latest;
+    const ms = Date.parse(entry.endsAt);
+    if (!Number.isFinite(ms)) return latest;
+    if (!latest) return entry.endsAt;
+    return ms > Date.parse(latest) ? entry.endsAt : latest;
+  }, null);
 
   return {
     relayUrl,
@@ -753,14 +866,17 @@ export function usePhoneScanSession(opts: UsePhoneScanSessionOptions): PhoneScan
     creating,
     pulling,
     closing,
+    pendingCloseCount,
+    closingPending,
+    pendingCloseEndsAt,
+    closeAllDone,
     notice,
     error,
     startSession,
     pullNow: pullAndProcess,
     closeSession,
     deleteSession,
-    closeLocalOnly,
-    closeRemoteInBackground,
-    closeAndClearLocal,
+    retryClosePending,
+    afterClassDataCleared,
   };
 }

@@ -543,11 +543,9 @@ export function TeacherApp() {
     [],
   );
 
-  const handleClassDataCleared = useCallback(async () => {
+  const handleClassDataCleared = useCallback(async (): Promise<{ pendingScanCloseCount: number }> => {
     // Tăng thế hệ ngay lập tức để mọi lượt đọc/lưu OMR bắt đầu trước đó bị hủy/bỏ kết quả.
     const clearEpoch = ++omrEpochRef.current;
-    // Dừng SSE và xóa khóa/token phiên trên máy trước (không chờ mạng).
-    const sessionToClose = await phoneScan.closeLocalOnly();
     const pendingWrites = Array.from(omrQueueRef.current.values());
     setConfirmClearOmrClass(false);
     setOmrClassNotice(null);
@@ -555,13 +553,10 @@ export function TeacherApp() {
     if (pendingWrites.length > 0) {
       await Promise.allSettled(pendingWrites);
     }
+    let pendingToClose;
     try {
-      await clearAllOmrClassData();
+      pendingToClose = await clearAllOmrClassData();
     } catch (err) {
-      // Khóa trên máy đã bị xóa nên vẫn đóng phiên trên relay ở nền (có thời hạn).
-      if (sessionToClose) {
-        phoneScan.closeRemoteInBackground(sessionToClose);
-      }
       const bankId = activeBankIdRef.current;
       const [dbItems, dbRoster, omr, sessions] = await Promise.all([
         loadOmrScans<ScannedItem>(bankId).catch(() => omrCacheRef.current.get(bankId) ?? []),
@@ -582,21 +577,23 @@ export function TeacherApp() {
       }
       throw err;
     }
-    if (clearEpoch !== omrEpochRef.current) return;
-    omrCacheRef.current.clear();
-    setOmrItems([]);
-    setOmrRosterText("");
-    setPaperImport(null);
-    const [sessions, omr] = await Promise.all([loadLiveSessions(), countAllOmrClassData()]);
-    if (clearEpoch !== omrEpochRef.current) return;
-    setLiveSessionCount(sessions.length);
-    setOldSessionCount(findOldTeacherSessions(sessions).length);
-    setOmrClassCounts(omr);
-    // Đóng phiên trên relay ở nền (có thời hạn), lỗi mạng không chặn việc xóa.
-    if (sessionToClose) {
-      phoneScan.closeRemoteInBackground(sessionToClose);
+    // Luôn đóng mọi phiên nhận ảnh trên relay trước mọi lối thoát sớm theo epoch.
+    const closePromise = phoneScan.afterClassDataCleared(pendingToClose);
+    if (clearEpoch === omrEpochRef.current) {
+      omrCacheRef.current.clear();
+      setOmrItems([]);
+      setOmrRosterText("");
+      setPaperImport(null);
+      const [sessions, omr] = await Promise.all([loadLiveSessions(), countAllOmrClassData()]);
+      if (clearEpoch === omrEpochRef.current) {
+        setLiveSessionCount(sessions.length);
+        setOldSessionCount(findOldTeacherSessions(sessions).length);
+        setOmrClassCounts(omr);
+      }
     }
-  }, [phoneScan.closeLocalOnly, phoneScan.closeRemoteInBackground]);
+    const remaining = await closePromise;
+    return { pendingScanCloseCount: remaining };
+  }, [phoneScan.afterClassDataCleared]);
 
   const handleLiveSessionsChange = useCallback((sessions: StoredLiveSession[]) => {
     setLiveSessionCount(sessions.length);
@@ -1413,6 +1410,55 @@ export function TeacherApp() {
           { id: "main-content", className: "main-content ve-main-content" },
           !isStepsInHeader ? workflowStepsNav : null,
           isMobile ? bankSwitcherNode : null,
+        phoneScan.pendingCloseCount > 0 || phoneScan.closeAllDone
+          ? h(
+              "div",
+              {
+                className: "ve-retention-alert",
+                "data-testid": "scan-close-banner",
+                role: phoneScan.pendingCloseCount > 0 ? "alert" : "status",
+                "aria-live": "polite",
+                style: { marginBottom: "14px" },
+              },
+              phoneScan.pendingCloseCount > 0 && phoneScan.closingPending
+                ? h(Alert, {
+                    type: "warning",
+                    showIcon: true,
+                    title: "Đã xóa dữ liệu lớp trên máy. Đang đóng phiên nhận ảnh trên máy chủ…",
+                  })
+                : phoneScan.pendingCloseCount > 0
+                  ? h(Alert, {
+                      type: "error",
+                      showIcon: true,
+                      title: (() => {
+                        const base = `Đã xóa dữ liệu lớp trên máy, nhưng chưa đóng được ${phoneScan.pendingCloseCount} phiên nhận ảnh. Điện thoại đã quét mã QR vẫn có thể gửi ảnh lên máy chủ. Ứng dụng sẽ tự thử lại, hoặc bấm "Thử đóng lại".`;
+                        if (!phoneScan.pendingCloseEndsAt) return base;
+                        const d = new Date(phoneScan.pendingCloseEndsAt);
+                        if (!Number.isFinite(d.getTime())) return base;
+                        const hh = String(d.getHours()).padStart(2, "0");
+                        const mm = String(d.getMinutes()).padStart(2, "0");
+                        return `${base} Tự hết hạn chậm nhất lúc ${hh}:${mm}.`;
+                      })(),
+                      action: h(
+                        Button,
+                        {
+                          size: "small",
+                          type: "primary",
+                          danger: true,
+                          "data-testid": "retry-close-scan-btn",
+                          loading: phoneScan.closingPending,
+                          onClick: () => void phoneScan.retryClosePending(),
+                        },
+                        "Thử đóng lại",
+                      ),
+                    })
+                  : h(Alert, {
+                      type: "success",
+                      showIcon: true,
+                      title: "Đã đóng mọi phiên nhận ảnh trên máy chủ.",
+                    }),
+            )
+          : null,
         oldSessionCount > 0
           ? h(
               "div",
@@ -1701,8 +1747,12 @@ export function TeacherApp() {
                           className: "btn btn-danger btn-sm",
                           onClick: () => {
                           void handleClassDataCleared()
-                            .then(() => {
-                              setOmrClassNotice("Đã xóa ảnh phiếu, danh sách lớp ở mọi kho và bảng bài giấy.");
+                            .then((res) => {
+                              if (res.pendingScanCloseCount === 0) {
+                                setOmrClassNotice("Đã xóa ảnh phiếu, danh sách lớp ở mọi kho và bảng bài giấy.");
+                              } else {
+                                setOmrClassNotice(null);
+                              }
                             })
                             .catch(() => {
                               // Lỗi đã được hiển thị qua banner class-data-error và đồng bộ lại từ IndexedDB.

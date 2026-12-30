@@ -315,17 +315,25 @@ test("r13 #3: relay treo ở /close thì Xóa dữ liệu lớp vẫn xóa ngay 
     await page.getByRole("button", { name: "Xóa dữ liệu lớp" }).click();
     await page.getByTestId("clear-class-dialog").getByRole("button", { name: "Xác nhận xóa dữ liệu lớp" }).click();
 
-    // Phải xóa xong và báo kết quả ngay, không chờ /close.
-    await expect(page.getByTestId("class-data-notice")).toBeVisible({ timeout: 5_000 });
+    // Phải xóa dữ liệu trên máy ngay, không báo thành công xanh khi /close treo, và hiện cảnh báo chờ đóng.
+    await expect(page.getByTestId("scan-close-banner")).toBeVisible({ timeout: 5_000 });
+    await expect(page.getByTestId("class-data-notice")).toHaveCount(0);
     const afterClear = await readOmrMeta(page);
     expect(afterClear.scanNames).toEqual([]);
     expect(afterClear.hasActiveSession).toBe(false);
+
+    await expect(page.getByTestId("scan-close-banner")).toContainText("chưa đóng được 1 phiên nhận ảnh", {
+      timeout: 8_000,
+    });
 
     await page.reload();
     await expect(page.getByTestId("scan-view").or(page.getByTestId("workflow-steps"))).toBeVisible();
     const afterReload = await readOmrMeta(page);
     expect(afterReload.scanNames).toEqual([]);
     expect(afterReload.hasActiveSession).toBe(false);
+    await expect(page.getByTestId("scan-close-banner")).toContainText("chưa đóng được 1 phiên nhận ảnh", {
+      timeout: 8_000,
+    });
 
     await phoneCtx.close();
   } finally {

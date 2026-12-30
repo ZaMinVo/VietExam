@@ -50,7 +50,7 @@ export interface LiveViewProps {
   onGoToImport: () => void;
   omrScanCount?: number;
   omrRosterBankCount?: number;
-  onClassDataCleared?: () => Promise<void> | void;
+  onClassDataCleared?: () => Promise<void | { pendingScanCloseCount?: number }> | void;
   onSessionsChange?: (sessions: StoredLiveSession[]) => void;
 }
 
@@ -567,8 +567,12 @@ export function LiveView(props: LiveViewProps) {
       }
 
       // 2. Hủy mọi lượt đọc/lưu OMR đang chạy và xóa ảnh phiếu + danh sách lớp trước, rồi xóa attempts/sessions.
+      let pendingScanCloseCount = 0;
       if (props.onClassDataCleared) {
-        await props.onClassDataCleared();
+        const cleared = await props.onClassDataCleared();
+        if (cleared && typeof cleared === "object" && typeof cleared.pendingScanCloseCount === "number") {
+          pendingScanCloseCount = cleared.pendingScanCloseCount;
+        }
       } else {
         await clearAllOmrClassData();
       }
@@ -594,7 +598,9 @@ export function LiveView(props: LiveViewProps) {
         setSseStatus("idle");
         setProjectorMode(false);
       }
-      if (resolution.notice) {
+      if (pendingScanCloseCount > 0) {
+        setNotice(null);
+      } else if (resolution.notice) {
         setNotice(resolution.notice);
       } else if (!resolution.error) {
         setNotice("Đã xóa toàn bộ dữ liệu lớp (phiên thi, bài làm, ảnh phiếu và danh sách lớp) trên máy.");
