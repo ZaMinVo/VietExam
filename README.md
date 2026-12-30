@@ -12,6 +12,10 @@ Bản thử nghiệm (0.1.x).
 - Desktop (Electron): **chưa ký số**, xem [apps/desktop/README.md](apps/desktop/README.md).
 - iOS (Capacitor): **chưa build lần nào**, xem [apps/mobile/README.md](apps/mobile/README.md).
 
+## Thi online bằng Netlify và Supabase (đang làm)
+
+Cách triển khai thứ hai, bên cạnh Docker. **Chưa triển khai và chưa thử trên nền tảng thật**; cổng Netlify chưa có trong repo. Thiết lập và vận hành: [docs/ops/thi-online.md](docs/ops/thi-online.md). Chạy phần máy chủ tại máy cần Docker, xem `tools/hosting/serve-local.sh`.
+
 ## Chạy thử
 
 Cần Node 24 trở lên.
@@ -49,6 +53,7 @@ npm --workspace=apps/web run test:e2e
 | `apps/relay` | Máy chủ trung gian, chỉ giữ bản mã |
 | `apps/desktop`, `apps/mobile` | Vỏ desktop và iOS của bản web |
 | `deploy` | Dockerfile, Compose, Caddy, script triển khai |
+| `supabase`, `tools/hosting` | Phần máy chủ thi trên Supabase và công cụ chạy tại máy |
 | `bench`, `tests`, `fixtures` | Đo hiệu năng, test chung, dữ liệu mẫu tự soạn |
 
 ## Tài liệu
