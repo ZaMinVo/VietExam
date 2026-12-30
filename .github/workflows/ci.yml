@@ -25,6 +25,9 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci --ignore-scripts
+      # Phần máy chủ Supabase có lockfile riêng; typecheck cần kiểu của thư viện postgres.
+      - run: npm ci --ignore-scripts
+        working-directory: tools/hosting
       - run: npm run typecheck
       - run: npm test
       - run: npm run lint
@@ -72,6 +75,69 @@ jobs:
             console.log(`| ${group} | ${cells.join(" | ")} |`);
           }
           EOF
+
+  # Phần máy chủ thi trên Supabase, chạy hoàn toàn tại máy của runner (Docker): không có khóa thật.
+  # Bộ hợp đồng tests/contract với RELAY_TARGET=supabase chưa có (task 2.4); khi có thì thêm một bước ở đây.
+  supabase:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: tools/hosting/package-lock.json
+      - run: npm ci --ignore-scripts
+        working-directory: tools/hosting
+      - name: Khởi động Supabase tại máy (áp migration)
+        run: tools/hosting/node_modules/.bin/supabase start
+      - name: Test quyền SQL và ghi đồng thời (pgTAP)
+        run: tools/hosting/node_modules/.bin/supabase test db
+      - name: Gọi thử /v1 qua cổng tại máy
+        run: |
+          tools/hosting/serve-local.sh > "$RUNNER_TEMP/functions.log" 2>&1 &
+          for _ in $(seq 60); do [ -f tools/hosting/.env.local ] && break; sleep 1; done
+          set -a; . tools/hosting/.env.local; set +a
+          node tools/hosting/local-gateway.ts > "$RUNNER_TEMP/gateway.log" 2>&1 &
+          node --input-type=module <<'EOF'
+          import assert from "node:assert/strict";
+          const gateway = "http://127.0.0.1:8790";
+          const call = (method, path, body, token) =>
+            fetch(gateway + path, {
+              method,
+              headers: { "content-type": "application/json", ...(token && { authorization: `Bearer ${token}` }) },
+              body: body && JSON.stringify(body),
+              signal: AbortSignal.timeout(20_000),
+            });
+          const session = () =>
+            call("POST", "/v1/sessions", { exam_ciphertext: "AAAA", ends_at: new Date(Date.now() + 600_000).toISOString() });
+          // Hàm cần thời gian khởi động: chờ tới khi tạo được phiên, tối đa khoảng 2 phút.
+          let created;
+          for (let i = 0; i < 60 && created?.status !== 200; i += 1) {
+            if (i) await new Promise((done) => setTimeout(done, 2000));
+            created = await session().catch(() => undefined);
+          }
+          assert.equal(created?.status, 200, "không tạo được phiên");
+          const { session_id, teacher_token } = await created.json();
+          const base = `/v1/sessions/${session_id}`;
+          const put = await call("PUT", `${base}/attempts/00000000-0000-4000-8000-000000000001`, { seq: 1, submitted: true, ciphertext: "AAAA" });
+          assert.equal(put.status, 200);
+          const list = await call("GET", `${base}/attempts`, undefined, teacher_token);
+          assert.equal(list.status, 200);
+          assert.equal((await list.json()).items.length, 1);
+          assert.ok((await call("DELETE", base, undefined, teacher_token)).ok);
+          assert.equal((await call("GET", base)).status, 404);
+          // Gọi thẳng hàm, không có chữ ký của cổng.
+          const unsigned = await fetch("http://127.0.0.1:54321/functions/v1/relay", { method: "POST" });
+          assert.equal(unsigned.status, 404);
+          console.log("Gọi thử /v1: đạt");
+          EOF
+      - name: Log khi hỏng
+        if: failure()
+        run: tail -n 50 "$RUNNER_TEMP"/*.log || true
 
   detect-web:
     runs-on: ubuntu-24.04

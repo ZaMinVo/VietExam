@@ -1,0 +1,40 @@
+# Supabase tại máy cho phần máy chủ thi (change add-netlify-supabase-hosting).
+# Chạy bằng tools/hosting/node_modules/.bin/supabase. Không chứa khóa hay mật khẩu.
+project_id = "vietexam-hosting"
+
+# Data API tắt hẳn: schema `relay` chỉ được dùng qua kết nối Postgres của vai trò relay_fn.
+[api]
+enabled = false
+
+[db]
+port = 54322
+shadow_port = 54320
+major_version = 17
+
+[db.seed]
+enabled = false
+
+[realtime]
+enabled = false
+
+[studio]
+enabled = false
+
+[local_smtp]
+enabled = false
+
+[storage]
+enabled = false
+
+[auth]
+enabled = false
+
+[edge_runtime]
+enabled = true
+
+# Chữ ký của cổng thay cho JWT (design D1): hàm tự từ chối yêu cầu không có chữ ký hợp lệ.
+[functions.relay]
+verify_jwt = false
+
+[analytics]
+enabled = false
