@@ -28,6 +28,7 @@ import {
 } from "./imageValidation";
 import type { LiveCounts } from "../live/types";
 import {
+  isScanSessionCloseRequested,
   loadActivePhoneScanSession,
   loadPendingScanSessionCloses,
   migrateLegacyActiveScanSession,
@@ -160,11 +161,11 @@ export function usePhoneScanSession(opts: UsePhoneScanSessionOptions): PhoneScan
   const closingPendingRef = useRef(false);
   sessionRef.current = session;
 
-  const persistSession = useCallback(async (next: StoredPhoneScanSession | null) => {
+  const persistSession = useCallback(async (next: StoredPhoneScanSession | null): Promise<boolean> => {
     if (!next) {
-      return;
+      return false;
     }
-    await saveActivePhoneScanSession(next).catch(() => {});
+    return saveActivePhoneScanSession(next).catch(() => true);
   }, []);
 
   const stopLocalSessionState = useCallback(() => {
@@ -304,6 +305,12 @@ export function usePhoneScanSession(opts: UsePhoneScanSessionOptions): PhoneScan
   const pullAndProcess = useCallback(async () => {
     const active = sessionRef.current;
     if (!active) return;
+    if (await isScanSessionCloseRequested(active.sessionId).catch(() => false)) {
+      if (sessionRef.current?.sessionId === active.sessionId) {
+        stopLocalSessionState();
+      }
+      return;
+    }
     if (pullingRef.current) {
       pullAgainRef.current = true;
       return;
@@ -323,6 +330,12 @@ export function usePhoneScanSession(opts: UsePhoneScanSessionOptions): PhoneScan
         return;
       }
       if (res.items.length === 0) {
+        if (await isScanSessionCloseRequested(active.sessionId).catch(() => false)) {
+          if (sessionRef.current?.sessionId === active.sessionId) {
+            stopLocalSessionState();
+          }
+          return;
+        }
         cursorRef.current = res.cursor;
         return;
       }
@@ -550,7 +563,11 @@ export function usePhoneScanSession(opts: UsePhoneScanSessionOptions): PhoneScan
       };
       sessionRef.current = updatedSession;
       setSession(updatedSession);
-      void persistSession(updatedSession);
+      const persisted = await persistSession(updatedSession);
+      if (!persisted && sessionRef.current?.sessionId === updatedSession.sessionId) {
+        stopLocalSessionState();
+        return;
+      }
 
       if (addedNow > 0) {
         setReceivedCount(nextReceived);
@@ -596,6 +613,7 @@ export function usePhoneScanSession(opts: UsePhoneScanSessionOptions): PhoneScan
     processDecryptedInBackground,
     receiveHandlerRef,
     recordErrorItem,
+    stopLocalSessionState,
   ]);
 
   // Khôi phục phiên scan từ IndexedDB khi mở lại tab giáo viên, đồng thời chuyển đổi khóa cũ và thử đóng các phiên chờ.

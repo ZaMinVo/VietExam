@@ -566,7 +566,12 @@ export function LiveView(props: LiveViewProps) {
         }
       }
 
-      // 2. Hủy mọi lượt đọc/lưu OMR đang chạy và xóa ảnh phiếu + danh sách lớp trước, rồi xóa attempts/sessions.
+      // 2. Xóa toàn bộ dữ liệu trên máy TRƯỚC khi chờ đóng phiên nhận ảnh trên máy chủ,
+      // để khi banner báo đã xóa trên máy thì tải lại trang không còn sót bài làm cũ.
+      await clearAllAttempts();
+      for (const id of deletedIds) {
+        await deleteLiveSessionRecord(id);
+      }
       let pendingScanCloseCount = 0;
       if (props.onClassDataCleared) {
         const cleared = await props.onClassDataCleared();
@@ -575,10 +580,6 @@ export function LiveView(props: LiveViewProps) {
         }
       } else {
         await clearAllOmrClassData();
-      }
-      await clearAllAttempts();
-      for (const id of deletedIds) {
-        await deleteLiveSessionRecord(id);
       }
 
       // 3. Xóa trạng thái trong bộ nhớ nhất quán (không đụng kho câu hỏi hay đề đã lưu).

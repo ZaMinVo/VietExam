@@ -708,9 +708,24 @@ export interface StoredPhoneScanSession {
   rejectedCount: number;
 }
 
-export async function saveActivePhoneScanSession(session: StoredPhoneScanSession): Promise<void> {
+export async function isScanSessionCloseRequested(sessionId: string): Promise<boolean> {
   const db = await getDb();
-  await db.put("meta", { key: ACTIVE_PHONE_SCAN_KEY, value: session });
+  const ledger = parseLedgerEntry((await db.get("meta", ledgerKey(sessionId)))?.value);
+  return !ledger || ledger.closeRequested;
+}
+
+export async function saveActivePhoneScanSession(session: StoredPhoneScanSession): Promise<boolean> {
+  const db = await getDb();
+  const tx = db.transaction("meta", "readwrite");
+  const ledger = parseLedgerEntry((await tx.store.get(ledgerKey(session.sessionId)))?.value);
+  // Không ghi lại khóa phiên nếu phiên đã bị xóa hoặc đánh dấu cần đóng ở tab khác.
+  if (!ledger || ledger.closeRequested) {
+    await tx.done;
+    return false;
+  }
+  await tx.store.put({ key: ACTIVE_PHONE_SCAN_KEY, value: session });
+  await tx.done;
+  return true;
 }
 
 export async function loadActivePhoneScanSession(): Promise<StoredPhoneScanSession | null> {
