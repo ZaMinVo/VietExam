@@ -130,10 +130,18 @@ test("P2 điểm 5: từ chối PNG giả JPEG và JPEG > 4000 px trước khi g
     await expect(bigRow).toContainText(/12000×12000 px/);
 
     // Đã ack cả 2 bản trên relay (không kéo lại mãi).
+    const secondPull = page.waitForResponse(
+      (res) => res.request().method() === "GET" && res.url().includes(`/v1/sessions/${encodeURIComponent(sessionId)}/attempts`),
+    );
     await page.getByTestId("phone-scan-pull-btn").click();
+    const secondRes = await secondPull;
+    expect(secondRes.ok()).toBe(true);
+    const secondBody = (await secondRes.json()) as { items: unknown[] };
+    expect(secondBody.items).toHaveLength(0);
     await expect(page.getByText("png-gia-jpeg.jpg")).toHaveCount(1);
     await expect(page.getByText("bom-pixel-12000.jpg")).toHaveCount(1);
   } finally {
+    await page.unrouteAll({ behavior: "ignoreErrors" });
     await relay.close();
   }
 });

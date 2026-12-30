@@ -29,6 +29,7 @@ import {
   loadLastImportMeta,
   loadLiveSessions,
   loadMixConfig,
+  loadOmrClearEpoch,
   loadOmrExamId,
   loadOmrRoster,
   loadOmrScans,
@@ -41,6 +42,7 @@ import {
   saveExam,
   saveLastImportMeta,
   saveMixConfig,
+  OmrClassDataClearedError,
   saveOmrExamId,
   saveOmrRoster,
   saveOmrScans,
@@ -141,6 +143,8 @@ export function TeacherApp() {
   const omrCacheRef = useRef<Map<string, ScannedItem[]>>(new Map());
   const omrQueueRef = useRef<Map<string, Promise<void>>>(new Map());
   const omrEpochRef = useRef(0);
+  // `__omrClearEpoch__` mà bản dữ liệu lớp trong bộ nhớ của thẻ này được đọc theo.
+  const omrSeenClearEpochRef = useRef<number | null>(null);
   const phoneScanReceiveRef = useRef<
     | ((
         targetBankId: string,
@@ -194,7 +198,33 @@ export function TeacherApp() {
     };
   }, []);
 
+  /** Thẻ khác đã xóa dữ liệu lớp: bỏ mọi bản đang giữ và các lượt ghi đang chờ của thẻ này. */
+  const discardClearedClassData = useCallback((clearEpoch: number) => {
+    const seen = omrSeenClearEpochRef.current;
+    if (seen !== null && clearEpoch <= seen) return;
+    omrSeenClearEpochRef.current = clearEpoch;
+    omrEpochRef.current += 1;
+    omrCacheRef.current.clear();
+    setOmrItems([]);
+    setOmrRosterText("");
+    setPaperImport(null);
+    setOmrClassError(null);
+    setOmrClassNotice(
+      "Dữ liệu lớp đã được xóa ở thẻ khác. Thay đổi vừa rồi ở thẻ này chưa được lưu; hãy nhập lại nếu cần.",
+    );
+    void countAllOmrClassData()
+      .then(setOmrClassCounts)
+      .catch(() => undefined);
+  }, []);
+
   const loadBankData = useCallback(async (bankId: string) => {
+    // Đọc mốc xóa trước dữ liệu: nếu có thẻ xóa xen giữa thì lượt ghi sau bị từ chối.
+    const storedClearEpoch = await loadOmrClearEpoch();
+    if (omrSeenClearEpochRef.current === null) {
+      omrSeenClearEpochRef.current = storedClearEpoch;
+    } else {
+      discardClearedClassData(storedClearEpoch);
+    }
     const readEpoch = omrEpochRef.current;
     const [
       loadedQuestions,
@@ -408,6 +438,7 @@ export function TeacherApp() {
       if (deletedBanksRef.current.has(targetBankId)) return false;
       if (expectedEpoch !== undefined && expectedEpoch !== omrEpochRef.current) return false;
       const writeEpoch = omrEpochRef.current;
+      const seenClearEpoch = omrSeenClearEpochRef.current ?? 0;
       const prevWrite = omrQueueRef.current.get(targetBankId) ?? Promise.resolve();
       const queued = prevWrite
         .then(async () => {
@@ -421,7 +452,7 @@ export function TeacherApp() {
             return;
           }
           const toSave = typeof updater === "function" ? updater(base) : updater;
-          const saved = await saveOmrScans(toSave, targetBankId);
+          const saved = await saveOmrScans(toSave, targetBankId, seenClearEpoch);
           if (writeEpoch !== omrEpochRef.current) {
             return;
           }
@@ -444,6 +475,10 @@ export function TeacherApp() {
           }
         })
         .catch((err) => {
+          if (err instanceof OmrClassDataClearedError) {
+            discardClearedClassData(err.clearEpoch);
+            return;
+          }
           // Không động tới bộ đệm hay UI vì lượt này chưa ghi thành công;
           // nhờ vậy mọi phiếu mà lượt khác vừa lưu vẫn còn nguyên.
           if (writeEpoch === omrEpochRef.current) {
@@ -464,6 +499,7 @@ export function TeacherApp() {
       if (deletedBanksRef.current.has(targetBankId) || expectedEpoch !== omrEpochRef.current) {
         return Promise.resolve("stale");
       }
+      const seenClearEpoch = omrSeenClearEpochRef.current ?? 0;
       const prevWrite = omrQueueRef.current.get(targetBankId) ?? Promise.resolve();
       const itemPromise = prevWrite.then(async (): Promise<SavePhoneItemResult> => {
         if (deletedBanksRef.current.has(targetBankId) || expectedEpoch !== omrEpochRef.current) {
@@ -477,7 +513,15 @@ export function TeacherApp() {
           return "duplicate";
         }
         const toSave = [item, ...base];
-        const saved = await saveOmrScans(toSave, targetBankId);
+        let saved: boolean;
+        try {
+          saved = await saveOmrScans(toSave, targetBankId, seenClearEpoch);
+        } catch (err) {
+          if (!(err instanceof OmrClassDataClearedError)) throw err;
+          // Tăng thế hệ nên lượt kéo này không ack: phiếu của phiên còn mở sẽ được kéo lại.
+          discardClearedClassData(err.clearEpoch);
+          return "stale";
+        }
         if (expectedEpoch !== omrEpochRef.current) {
           return "stale";
         }
@@ -527,7 +571,7 @@ export function TeacherApp() {
         setOmrClassError(null);
       }
       setOmrRosterText(text);
-      void saveOmrRoster(text, activeBankIdRef.current)
+      void saveOmrRoster(text, activeBankIdRef.current, omrSeenClearEpochRef.current ?? 0)
         .then(() => countAllOmrClassData())
         .then((counts) => {
           if (writeEpoch === omrEpochRef.current) {
@@ -535,6 +579,10 @@ export function TeacherApp() {
           }
         })
         .catch((err) => {
+          if (err instanceof OmrClassDataClearedError) {
+            discardClearedClassData(err.clearEpoch);
+            return;
+          }
           if (writeEpoch === omrEpochRef.current) {
             setOmrClassError(toUserMessage(err, "luu-danh-sach"));
           }
@@ -543,11 +591,9 @@ export function TeacherApp() {
     [],
   );
 
-  const handleClassDataCleared = useCallback(async () => {
+  const handleClassDataCleared = useCallback(async (): Promise<{ pendingScanCloseCount: number }> => {
     // Tăng thế hệ ngay lập tức để mọi lượt đọc/lưu OMR bắt đầu trước đó bị hủy/bỏ kết quả.
     const clearEpoch = ++omrEpochRef.current;
-    // Dừng SSE và xóa khóa/token phiên trên máy trước (không chờ mạng).
-    const sessionToClose = await phoneScan.closeLocalOnly();
     const pendingWrites = Array.from(omrQueueRef.current.values());
     setConfirmClearOmrClass(false);
     setOmrClassNotice(null);
@@ -555,13 +601,12 @@ export function TeacherApp() {
     if (pendingWrites.length > 0) {
       await Promise.allSettled(pendingWrites);
     }
+    let pendingToClose;
     try {
-      await clearAllOmrClassData();
+      pendingToClose = await clearAllOmrClassData();
+      // Chính thẻ này xóa: nhận mốc mới để lần nhập tiếp theo vẫn lưu được.
+      omrSeenClearEpochRef.current = await loadOmrClearEpoch();
     } catch (err) {
-      // Khóa trên máy đã bị xóa nên vẫn đóng phiên trên relay ở nền (có thời hạn).
-      if (sessionToClose) {
-        phoneScan.closeRemoteInBackground(sessionToClose);
-      }
       const bankId = activeBankIdRef.current;
       const [dbItems, dbRoster, omr, sessions] = await Promise.all([
         loadOmrScans<ScannedItem>(bankId).catch(() => omrCacheRef.current.get(bankId) ?? []),
@@ -582,21 +627,23 @@ export function TeacherApp() {
       }
       throw err;
     }
-    if (clearEpoch !== omrEpochRef.current) return;
-    omrCacheRef.current.clear();
-    setOmrItems([]);
-    setOmrRosterText("");
-    setPaperImport(null);
-    const [sessions, omr] = await Promise.all([loadLiveSessions(), countAllOmrClassData()]);
-    if (clearEpoch !== omrEpochRef.current) return;
-    setLiveSessionCount(sessions.length);
-    setOldSessionCount(findOldTeacherSessions(sessions).length);
-    setOmrClassCounts(omr);
-    // Đóng phiên trên relay ở nền (có thời hạn), lỗi mạng không chặn việc xóa.
-    if (sessionToClose) {
-      phoneScan.closeRemoteInBackground(sessionToClose);
+    // Luôn đóng mọi phiên nhận ảnh trên relay trước mọi lối thoát sớm theo epoch.
+    const closePromise = phoneScan.afterClassDataCleared(pendingToClose);
+    if (clearEpoch === omrEpochRef.current) {
+      omrCacheRef.current.clear();
+      setOmrItems([]);
+      setOmrRosterText("");
+      setPaperImport(null);
+      const [sessions, omr] = await Promise.all([loadLiveSessions(), countAllOmrClassData()]);
+      if (clearEpoch === omrEpochRef.current) {
+        setLiveSessionCount(sessions.length);
+        setOldSessionCount(findOldTeacherSessions(sessions).length);
+        setOmrClassCounts(omr);
+      }
     }
-  }, [phoneScan.closeLocalOnly, phoneScan.closeRemoteInBackground]);
+    const remaining = await closePromise;
+    return { pendingScanCloseCount: remaining };
+  }, [phoneScan.afterClassDataCleared]);
 
   const handleLiveSessionsChange = useCallback((sessions: StoredLiveSession[]) => {
     setLiveSessionCount(sessions.length);
@@ -1413,6 +1460,55 @@ export function TeacherApp() {
           { id: "main-content", className: "main-content ve-main-content" },
           !isStepsInHeader ? workflowStepsNav : null,
           isMobile ? bankSwitcherNode : null,
+        phoneScan.pendingCloseCount > 0 || phoneScan.closeAllDone
+          ? h(
+              "div",
+              {
+                className: "ve-retention-alert",
+                "data-testid": "scan-close-banner",
+                role: phoneScan.pendingCloseCount > 0 ? "alert" : "status",
+                "aria-live": "polite",
+                style: { marginBottom: "14px" },
+              },
+              phoneScan.pendingCloseCount > 0 && phoneScan.closingPending
+                ? h(Alert, {
+                    type: "warning",
+                    showIcon: true,
+                    title: "Đã xóa dữ liệu lớp trên máy. Đang đóng phiên nhận ảnh trên máy chủ…",
+                  })
+                : phoneScan.pendingCloseCount > 0
+                  ? h(Alert, {
+                      type: "error",
+                      showIcon: true,
+                      title: (() => {
+                        const base = `Đã xóa dữ liệu lớp trên máy, nhưng chưa đóng được ${phoneScan.pendingCloseCount} phiên nhận ảnh. Điện thoại đã quét mã QR vẫn có thể gửi ảnh lên máy chủ. Ứng dụng sẽ tự thử lại, hoặc bấm "Thử đóng lại".`;
+                        if (!phoneScan.pendingCloseEndsAt) return base;
+                        const d = new Date(phoneScan.pendingCloseEndsAt);
+                        if (!Number.isFinite(d.getTime())) return base;
+                        const hh = String(d.getHours()).padStart(2, "0");
+                        const mm = String(d.getMinutes()).padStart(2, "0");
+                        return `${base} Tự hết hạn chậm nhất lúc ${hh}:${mm}.`;
+                      })(),
+                      action: h(
+                        Button,
+                        {
+                          size: "small",
+                          type: "primary",
+                          danger: true,
+                          "data-testid": "retry-close-scan-btn",
+                          loading: phoneScan.closingPending,
+                          onClick: () => void phoneScan.retryClosePending(),
+                        },
+                        "Thử đóng lại",
+                      ),
+                    })
+                  : h(Alert, {
+                      type: "success",
+                      showIcon: true,
+                      title: "Đã đóng mọi phiên nhận ảnh trên máy chủ.",
+                    }),
+            )
+          : null,
         oldSessionCount > 0
           ? h(
               "div",
@@ -1701,8 +1797,12 @@ export function TeacherApp() {
                           className: "btn btn-danger btn-sm",
                           onClick: () => {
                           void handleClassDataCleared()
-                            .then(() => {
-                              setOmrClassNotice("Đã xóa ảnh phiếu, danh sách lớp ở mọi kho và bảng bài giấy.");
+                            .then((res) => {
+                              if (res.pendingScanCloseCount === 0) {
+                                setOmrClassNotice("Đã xóa ảnh phiếu, danh sách lớp ở mọi kho và bảng bài giấy.");
+                              } else {
+                                setOmrClassNotice(null);
+                              }
                             })
                             .catch(() => {
                               // Lỗi đã được hiển thị qua banner class-data-error và đồng bộ lại từ IndexedDB.

@@ -168,6 +168,21 @@ describe("relay: protocol", () => {
     expect((await put(timed.session_id, 1, 1)).status).toBe(409);
   });
 
+  it("allows closing a session repeatedly and returns 404 not_found for an unknown session", async () => {
+    const s = await createSession();
+    const first = await call("POST", `/sessions/${s.session_id}/close`, {}, s.teacher_token);
+    expect(first.status).toBe(200);
+    expect(await first.json()).toEqual({ status: "closed" });
+
+    const second = await call("POST", `/sessions/${s.session_id}/close`, {}, s.teacher_token);
+    expect(second.status).toBe(200);
+    expect(await second.json()).toEqual({ status: "closed" });
+
+    const missing = await call("POST", "/sessions/unknown-session-id/close", {}, s.teacher_token);
+    expect(missing.status).toBe(404);
+    expect(await missing.json()).toEqual({ error: "not_found" });
+  });
+
   it("deletes a whole session on request", async () => {
     const s = await createSession();
     await put(s.session_id, 1, 1);

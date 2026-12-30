@@ -266,6 +266,45 @@ export async function closeLiveSession(
   }
 }
 
+/**
+ * Đóng phiên nhận ảnh cho sổ phiên: chỉ coi là đã đóng khi HTTP 200
+ * hoặc HTTP 404 với thân JSON `{"error":"not_found"}`.
+ */
+export async function closeScanSessionForLedger(
+  relayBase: string,
+  sessionId: string,
+  teacherToken: string,
+  options?: { timeoutMs?: number },
+): Promise<"closed" | "not_found"> {
+  const timeoutMs = options?.timeoutMs ?? 4_000;
+  const controller = new AbortController();
+  const timer = globalThis.setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const res = await reach(buildUrl(relayBase, `/sessions/${encodeURIComponent(sessionId)}/close`), {
+      method: "POST",
+      headers: authHeaders(teacherToken),
+      cache: "no-store",
+      credentials: "omit",
+      signal: controller.signal,
+    });
+    if (res.status === 200) return "closed";
+    if (res.status === 404) {
+      try {
+        const body = (await res.json()) as { error?: unknown } | null;
+        if (body && typeof body === "object" && body.error === "not_found") {
+          return "not_found";
+        }
+      } catch {
+        // 404 không phải JSON {"error":"not_found"} (ví dụ trang HTML proxy) -> giữ dòng sổ để thử lại.
+      }
+      throw new RelayHttpError("Không xác nhận được trạng thái phiên (HTTP 404).", 404);
+    }
+    throw new RelayHttpError(`Không đóng được phiên (HTTP ${res.status}).`, res.status);
+  } finally {
+    globalThis.clearTimeout(timer);
+  }
+}
+
 export async function deleteLiveSession(
   relayBase: string,
   sessionId: string,
