@@ -78,7 +78,7 @@ openssl rand -hex 24
 
 | Tên | Giá trị |
 | --- | --- |
-| `RELAY_DB_URL` | Connect → **Transaction pooler**; đổi user thành `relay_fn.<project ref>`, mật khẩu ở 2.1. **Không** dùng user `postgres`. |
+| `RELAY_DB_URL` | Connect → **Transaction pooler**; đổi user thành `relay_fn.<project ref>`, mật khẩu ở 2.1; thêm `?sslmode=require` vào cuối chuỗi để kết nối được mã hóa (thư viện mặc định tắt SSL; **chưa thử trên Supabase thật**). **Không** dùng user `postgres`. |
 | `RELAY_GATEWAY_SECRET` | `openssl rand -hex 32` (tối thiểu 32 ký tự); cùng giá trị với Netlify |
 | `PUBLIC_WEB_URL` | `https://<tên>.netlify.app` |
 
