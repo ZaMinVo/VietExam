@@ -28,6 +28,8 @@ RELAY_DB_CONTAINER=supabase_db_vietexam-hosting RELAY_TARGET=supabase npx vitest
 
 Đích `supabase` kiểm cổng tại máy, không phải cổng Netlify thật (header, CORS, nối đoạn luồng đếm phải kiểm riêng).
 Cổng của Supabase khác mặc định thì đặt thêm `RELAY_FUNCTION_URL`.
+Vì đích này xóa dữ liệu, nó từ chối chạy khi Docker không ở máy này (`DOCKER_HOST` hoặc context không phải socket)
+hoặc khi `RELAY_DB_CONTAINER` không bắt đầu bằng `supabase_db_`.
 
 Thêm đích: viết một `TargetDriver` (`target.ts`) rồi ghi vào `DRIVERS`.
 

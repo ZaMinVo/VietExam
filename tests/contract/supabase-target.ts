@@ -28,8 +28,22 @@ const required = (name: string) => {
   return value;
 };
 
+const contextHost = async () =>
+  (await promisify(execFile)("docker", ["context", "inspect", "--format", "{{.Endpoints.docker.Host}}"])).stdout.trim();
+
+/** Tên container được phép xóa dữ liệu. Ném lỗi nếu Docker không ở máy này hoặc tên không phải database Supabase. */
+export async function assertLocalContainer(env: Record<string, string | undefined> = process.env, inspect = contextHost): Promise<string> {
+  // DOCKER_HOST thắng context. Chỉ nhận socket: tcp://127.0.0.1 có thể là đường hầm tới máy khác.
+  const host = env.DOCKER_HOST || (await inspect());
+  if (!/^(unix|npipe):\/\//.test(host)) throw new Error(`đích supabase xóa dữ liệu: từ chối vì Docker không ở máy này (${host})`);
+  const name = env.RELAY_DB_CONTAINER;
+  if (!name) throw new Error("đích supabase cần biến RELAY_DB_CONTAINER (xem tests/contract/README.md)");
+  if (!/^supabase_db_./.test(name)) throw new Error(`đích supabase xóa dữ liệu: RELAY_DB_CONTAINER phải bắt đầu bằng supabase_db_ (nhận "${name}")`);
+  return name;
+}
+
 async function sql(statement: string): Promise<string> {
-  const args = ["exec", required("RELAY_DB_CONTAINER"), "psql", "-U", "postgres", "-qtA", "-v", "ON_ERROR_STOP=1", "-c", statement];
+  const args = ["exec", await assertLocalContainer(), "psql", "-U", "postgres", "-qtA", "-v", "ON_ERROR_STOP=1", "-c", statement];
   return (await promisify(execFile)("docker", args, { maxBuffer: 64 * 1024 * 1024 })).stdout.trim();
 }
 
@@ -58,6 +72,7 @@ export const supabaseTarget: TargetDriver = {
   name: "supabase",
   capabilities: new Set(["limits", "clock", "inspect"]),
   async start(limits) {
+    await assertLocalContainer();
     const secret = required("RELAY_GATEWAY_SECRET");
     await setClock(0);
     const port = await freePort();
