@@ -1,6 +1,7 @@
 {
   "name": "@vietexam/hosting-tools",
   "private": true,
+  "type": "module",
   "description": "Công cụ cho cách triển khai Netlify + Supabase. Tách khỏi workspaces để npm ci ở gốc không tải Supabase CLI.",
   "devDependencies": {
     "postgres": "4.4.0",

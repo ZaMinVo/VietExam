@@ -1,6 +1,6 @@
 {
   "extends": "../../tsconfig.base.json",
   "compilerOptions": { "lib": ["ES2023", "DOM", "DOM.AsyncIterable"], "types": ["node"], "paths": { "postgres": ["./node_modules/postgres/types/index.d.ts"] } },
-  "include": ["**/*.ts", "../../supabase/functions/**/*.ts"],
+  "include": ["**/*.ts", "../../supabase/functions/**/*.ts", "../../netlify/**/*.ts"],
   "exclude": ["node_modules"]
 }
