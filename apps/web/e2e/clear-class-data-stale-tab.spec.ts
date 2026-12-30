@@ -84,7 +84,11 @@ async function setup(context: BrowserContext) {
 async function expectDiscarded(a: Page, b: Page) {
   await b.waitForTimeout(1500);
   expect(await dump(a)).toEqual({ scans: [], roster: "" });
-  await expect(b.getByTestId("class-data-notice")).toContainText(NOTICE);
+  const notice = b.getByTestId("class-data-notice");
+  await expect(notice).toContainText(NOTICE);
+  await expect(notice).toHaveClass(/\bbanner-warning\b/);
+  await expect(notice).not.toHaveClass(/\bbanner-success\b/);
+  await expect(notice).toBeInViewport();
   await expect(b.getByText("seed-1.png")).toHaveCount(0);
   await expect(b.getByText("seed-2.png")).toHaveCount(0);
   await expect(b.getByLabel("Danh sách SBD để đối chiếu")).toHaveValue("");
