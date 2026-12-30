@@ -11,6 +11,10 @@
 - **WHEN** giáo viên xác nhận xóa dữ liệu lớp
 - **THEN** một giao dịch IndexedDB xóa `*/omrScans`, `*/omrRoster`, nhận khóa cũ `__omrActiveScanSession__` vào sổ rồi xóa khóa cũ, đánh dấu `closeRequested: true` cho mọi dòng sổ và tăng `__omrClearEpoch__`; nếu giao dịch lỗi thì dữ liệu lớp và phiên đang mở vẫn còn và hiển thị lỗi.
 
+#### Scenario: Thẻ mở từ trước không ghi lại dữ liệu đã xóa
+- **WHEN** thẻ B còn giữ phiếu hoặc danh sách lớp đọc từ trước lúc thẻ A xóa dữ liệu lớp, rồi thẻ B ghi (xóa một phiếu, thêm ảnh, nhận phiếu điện thoại, sửa danh sách SBD)
+- **THEN** giao dịch ghi so `__omrClearEpoch__` với mốc thẻ B đã đọc và không ghi gì; thẻ B bỏ bản đang giữ, báo thay đổi vừa rồi chưa được lưu, và lần nhập sau đó lưu bình thường.
+
 #### Scenario: Đóng song song và điều kiện gỡ sổ
 - **WHEN** đóng các phiên cần đóng (hạn 4 giây mỗi phiên)
 - **THEN** chỉ gỡ dòng sổ khi relay trả HTTP `200`, hoặc HTTP `404` với JSON `{"error":"not_found"}`; phản hồi lỗi khác (500, 404 HTML, mất mạng, quá giờ) giữ nguyên dòng trong sổ để thử lại khi mở app, khi có mạng lại, mỗi 30 giây và khi bấm "Thử đóng lại".

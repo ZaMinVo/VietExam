@@ -414,9 +414,38 @@ export async function loadMixConfig(bankId: string = DEFAULT_BANK_ID): Promise<M
   return (await loadMeta<MixConfig>(bankId, "mixConfig")) ?? null;
 }
 
-export async function saveOmrScans(scans: unknown[], bankId: string = DEFAULT_BANK_ID): Promise<boolean> {
+/** Lượt ghi của một thẻ đang giữ bản dữ liệu lớp có từ trước lần xóa gần nhất. */
+export class OmrClassDataClearedError extends Error {
+  constructor(readonly clearEpoch: number) {
+    super("Dữ liệu lớp đã được xóa sau khi thẻ này đọc dữ liệu.");
+    this.name = "OmrClassDataClearedError";
+  }
+}
+
+function toClearEpoch(value: unknown): number {
+  return typeof value === "number" && Number.isFinite(value) ? value : 0;
+}
+
+export async function loadOmrClearEpoch(): Promise<number> {
+  const db = await getDb();
+  return toClearEpoch((await db.get("meta", OMR_CLEAR_EPOCH_KEY))?.value);
+}
+
+/** `expectedClearEpoch` phải đọc TRƯỚC dữ liệu đang giữ; nếu kho đã bị xóa từ đó thì không ghi gì. */
+export async function saveOmrScans(
+  scans: unknown[],
+  bankId: string = DEFAULT_BANK_ID,
+  expectedClearEpoch?: number,
+): Promise<boolean> {
   const db = await getDb();
   const tx = db.transaction(["banks", "meta"], "readwrite");
+  if (expectedClearEpoch !== undefined) {
+    const current = toClearEpoch((await tx.objectStore("meta").get(OMR_CLEAR_EPOCH_KEY))?.value);
+    if (current !== expectedClearEpoch) {
+      await tx.done;
+      throw new OmrClassDataClearedError(current);
+    }
+  }
   if (!(await tx.objectStore("banks").getKey(bankId))) {
     await tx.done;
     return false;
@@ -432,9 +461,22 @@ export async function loadOmrScans<T>(bankId: string = DEFAULT_BANK_ID): Promise
   return Array.isArray(value) ? (value as T[]) : [];
 }
 
-export async function saveOmrRoster(rosterText: string, bankId: string = DEFAULT_BANK_ID): Promise<void> {
+export async function saveOmrRoster(
+  rosterText: string,
+  bankId: string = DEFAULT_BANK_ID,
+  expectedClearEpoch?: number,
+): Promise<void> {
   const db = await getDb();
-  await db.put("meta", { key: `${bankId}/omrRoster`, value: rosterText });
+  const tx = db.transaction("meta", "readwrite");
+  if (expectedClearEpoch !== undefined) {
+    const current = toClearEpoch((await tx.store.get(OMR_CLEAR_EPOCH_KEY))?.value);
+    if (current !== expectedClearEpoch) {
+      await tx.done;
+      throw new OmrClassDataClearedError(current);
+    }
+  }
+  await tx.store.put({ key: `${bankId}/omrRoster`, value: rosterText });
+  await tx.done;
 }
 
 export async function countAllOmrClassData(): Promise<{ scanCount: number; rosterBankCount: number }> {

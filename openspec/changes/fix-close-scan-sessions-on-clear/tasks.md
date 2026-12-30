@@ -8,3 +8,4 @@
 - [x] Cập nhật `TeacherApp.ts` và `LiveView.ts` hiển thị cảnh báo không tắt được ở mọi mục và không báo thành công xanh khi còn phiên chờ.
 - [x] Cập nhật kỳ vọng test `apps/web/e2e/phone-scan-r13.spec.ts` ("r13 #3") theo thiết kế đã duyệt.
 - [ ] Chạy đủ kiểm tra (`typecheck`, `lint`, `test`, `spec:validate`, `test:e2e`) và kiểm tra CI trên PR.
+- [x] Chặn thẻ cũ ghi lại phiếu và danh sách lớp đã xóa (`apps/web/e2e/clear-class-data-stale-tab.spec.ts`).

@@ -8,3 +8,4 @@
 - Dùng `__omrClearEpoch__` trong `meta` (ngoài `omrEpochRef` trong bộ nhớ) để chống race giữa hai thẻ A/B khi tạo phiên và xóa dữ liệu lớp.
 - Khóa phiên để đóng được giữ trên máy cho tới khi relay xác nhận đã đóng, tối đa 25 giờ.
 - Khi xóa lớp vẫn dùng `/close` (không đổi mã relay); bản mã chưa kéo về có thể còn trên relay tới 24 giờ.
+- Mỗi thẻ nhớ `__omrClearEpoch__` đọc TRƯỚC dữ liệu lớp; `saveOmrScans` / `saveOmrRoster` so mốc này trong chính giao dịch ghi. Lệch thì không ghi, thẻ bỏ bản đang giữ (không tự áp lại thao tác vừa làm, vì có thể là việc chạy dở từ trước lúc xóa). `omrExamId` không thuộc dữ liệu bị xóa nên không chặn. Bài thi online không ghi lại từ bộ nhớ: mọi lượt ghi đều phải qua relay trước, mà phiên đã bị xóa trên relay.
