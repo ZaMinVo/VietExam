@@ -103,7 +103,7 @@ jobs:
       - name: Đưa hàm relay lên
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
-        run: tools/hosting/node_modules/.bin/supabase functions deploy relay --use-api
+        run: tools/hosting/node_modules/.bin/supabase functions deploy relay --use-api --yes
 
   # Netlify theo dõi nhánh `online` (design D8): đẩy nhánh đó tới commit đã duyệt, chỉ tiến, không ép.
   web:
