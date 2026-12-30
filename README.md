@@ -12,9 +12,9 @@ Bản thử nghiệm (0.1.x).
 - Desktop (Electron): **chưa ký số**, xem [apps/desktop/README.md](apps/desktop/README.md).
 - iOS (Capacitor): **chưa build lần nào**, xem [apps/mobile/README.md](apps/mobile/README.md).
 
-## Thi online bằng Netlify và Supabase (đang làm)
+## Thi online bằng Netlify và Supabase (chưa triển khai)
 
-Cách triển khai thứ hai, bên cạnh Docker. **Chưa triển khai và chưa thử trên nền tảng thật**; cần thêm cổng Netlify (task 5.1–5.2). Thiết lập và vận hành: [docs/ops/thi-online.md](docs/ops/thi-online.md). Chạy phần máy chủ tại máy cần Docker, xem `tools/hosting/serve-local.sh`.
+Cách triển khai thứ hai, bên cạnh Docker. Phần máy chủ, cổng Netlify và `netlify.toml` đã có trong repo, nhưng **chưa triển khai và chưa thử trên nền tảng thật**. Thiết lập và vận hành: [docs/ops/thi-online.md](docs/ops/thi-online.md). Chạy phần máy chủ tại máy cần Docker, xem `tools/hosting/serve-local.sh`.
 
 ## Chạy thử
 

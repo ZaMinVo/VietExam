@@ -1,9 +1,15 @@
+# Cài theo design D8: chỉ apps/web và packages/core, đúng lockfile, không chạy script cài của thư viện.
 [build]
-  command = "npm --workspace=apps/web run build"
+  command = "npm ci --ignore-scripts --workspace=apps/web --workspace=packages/core && npm --workspace=apps/web run build"
   publish = "apps/web/dist"
 
 [build.environment]
   NODE_VERSION = "24"
+  # Netlify tự chạy `npm install $NPM_FLAGS` trước lệnh build. "--version" khiến bước đó chỉ in phiên bản rồi thoát
+  # (cách cộng đồng dùng, không phải tùy chọn chính thức: https://answers.netlify.com/t/how-can-i-use-npm-ci-instead-of-npm-install/12570).
+  NPM_FLAGS = "--version"
+  # Chốt dự phòng: nếu mẹo trên hết tác dụng thì mọi lệnh npm vẫn không chạy script cài.
+  npm_config_ignore_scripts = "true"
 
 # Tắt Pretty URLs để /index.html và /privacy.html không bị chuyển hướng (design D8).
 [build.processing.html]

@@ -8,7 +8,9 @@ Change `add-netlify-supabase-hosting`. Người làm các bước có tài kho�
 ## Trước khi thi thật (bắt buộc cả hai)
 
 1. **Điền email liên hệ về quyền riêng tư** vào trang quyền riêng tư (`apps/web/public/privacy.html`).
-2. **Hỏi tư vấn luật** về việc đặt dữ liệu học sinh ở Singapore. Vùng này mới được duyệt cho bản thử.
+2. **Hỏi tư vấn luật**:
+   - việc đặt dữ liệu học sinh ở Singapore (vùng này mới được duyệt cho bản thử);
+   - nơi Netlify lưu nhật ký truy cập (có địa chỉ IP và URL có mã phiên). Nhật ký này không chỉ nằm ở Singapore.
 
 ## Chưa thử trên nền tảng thật
 
@@ -16,7 +18,8 @@ Mọi thứ dưới đây mới chạy với Supabase tại máy, hoặc chưa c
 
 - Workflow `Deploy online`, mọi bước trong tài liệu này trên dashboard thật (tên mục có thể khác).
 - Migration trên Supabase thật (tạo vai trò `relay_owner`, `relay_fn`, `pg_cron`, tắt ghi câu lệnh của `relay_fn`).
-- Cổng Netlify (PR #111, chưa merge) trên Netlify thật; `netlify.toml` (task 5.3) chưa có trong repo.
+- Cổng Netlify (`netlify/edge-functions/`) và `netlify.toml`: header, đường dẫn dự phòng, 404, Pretty URLs.
+- Lệnh cài lúc build trên Netlify (design D8). `netlify.toml` đặt `NPM_FLAGS = "--version"` để bỏ bước Netlify tự cài, rồi lệnh build chạy `npm ci --ignore-scripts` cho `apps/web` và `packages/core`; `npm_config_ignore_scripts = "true"` là chốt dự phòng. [Tài liệu Netlify](https://docs.netlify.com/build/configure-builds/manage-dependencies/) chỉ nói `NPM_FLAGS` là cờ cho `npm install`, **không có tùy chọn chính thức để bỏ bước cài**; `--version` là cách cộng đồng dùng ([diễn đàn Netlify](https://answers.netlify.com/t/how-can-i-use-npm-ci-instead-of-npm-install/12570)). Ở lần build đầu, mở nhật ký và kiểm: bước cài tự động chỉ in số phiên bản npm, không cài gói nào.
 - SSE 45 phút, cách cắt luồng, ngắt người đọc chậm, thân 2 MiB, IP, header, nhật ký, hạn CPU của hàm (task 1.3).
 - Tải 60 học sinh (7.1) và **mọi đường quay lui** (7.3).
 
@@ -48,11 +51,11 @@ Settings → Environments → tạo `online-production`:
 
 ### 1.3 Đưa cơ sở dữ liệu và hàm lên
 
-Sau khi mã đã ở `main` và CI xanh: Actions → **Deploy online** → Run workflow, chọn `part = all`, gõ `TRIEN KHAI`, rồi duyệt môi trường. Khi cổng Netlify chưa có trong repo, phần cơ sở dữ liệu và hàm vẫn chạy, phần web báo lỗi và không đẩy gì.
+Sau khi mã đã ở `main` và CI xanh: Actions → **Deploy online** → Run workflow, chọn `part = all`, gõ `TRIEN KHAI`, rồi duyệt môi trường. Lần chạy này đưa cơ sở dữ liệu và hàm lên, rồi tạo nhánh `online` cho Netlify ở 1.4. Hàm chưa phục vụ được cho tới khi đặt biến ở mục 2.
 
 ### 1.4 Netlify
 
-Làm khi `netlify.toml` đã ở `main` và lần chạy `all` đã tạo nhánh `online`.
+Làm sau khi lần chạy `all` ở 1.3 đã tạo nhánh `online`.
 
 1. Đăng ký ở <https://app.netlify.com>, Add new project → Import từ GitHub. Chỉ cấp cho app Netlify **một repo** VietExam.
 2. **Production branch: `online`** (không phải `main`: mỗi lần triển khai tốn credit).
@@ -91,9 +94,17 @@ openssl rand -hex 24
 | `ALLOWED_ORIGINS` | `https://<tên>.netlify.app,app://vietexam,capacitor://localhost` (không phải bí mật; ngăn bằng dấu phẩy; `*` và `null` bị bỏ qua) |
 | `RELAY_STREAM_MAX_SECONDS` | Tùy chọn: cắt luồng đếm trước khi Netlify tự cắt. **Để trống** tới khi thử trên project thử (task 1.3). |
 
-Thiếu `RELAY_FUNCTION_URL`, hoặc một trong hai khóa ngắn hơn 32 ký tự, thì mọi `/v1` trả 500. Tên biến theo `netlify/edge-functions/relay-gateway.ts` (PR #111).
+Thiếu `RELAY_FUNCTION_URL`, hoặc một trong hai khóa ngắn hơn 32 ký tự, thì mọi `/v1` trả 500. Tên biến theo `netlify/edge-functions/relay-gateway.ts`.
 
-Đổi biến ở Netlify thì phải triển khai lại mới có hiệu lực.
+Đổi biến ở Netlify thì phải triển khai lại mới có hiệu lực. Lần đầu: đặt xong biến thì vào Netlify → Deploys → **Trigger deploy** (bản build lúc import chưa có biến), rồi kiểm như ở mục 5.
+
+### 2.4 Giới hạn chờ 30 giây của cổng
+
+Cổng chờ Supabase trả lời tối đa **30 giây**, tính cả lúc gửi thân yêu cầu; quá hạn thì trả 500. Netlify tự cắt sau 40 giây nếu chưa có header.
+
+- Đề gần 2 MiB trên mạng chậm (đường lên dưới khoảng 0,56 Mbit/s) sẽ nhận 500.
+- Suy luận từ mã, **chưa thử**: nếu Supabase đã tạo phiên mà trả lời quá 30 giây, giáo viên thấy lỗi và bấm lại có thể sinh phiên thứ hai.
+- **Khi có site thật phải thử**: tạo phiên với đề gần 2 MiB trên mạng chậm, rồi kiểm có phiên thừa không.
 
 ## 3. Thay khóa
 
