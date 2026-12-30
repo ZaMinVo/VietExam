@@ -10,7 +10,24 @@ RELAY_TARGET=<đích> npx vitest run tests/contract
 | Đích | Trạng thái |
 |---|---|
 | `relay` | relay Node/SQLite chạy trong tiến trình |
-| `supabase`, `docker` | chưa có (task 2.4); đặt tên này thì bộ test báo lỗi |
+| `supabase` | Supabase tại máy qua `tools/hosting/local-gateway.ts`. **Xóa dữ liệu relay** trước mỗi kịch bản |
+| `docker` | ảnh từ `apps/relay/Dockerfile`, mỗi kịch bản một container; bỏ qua kịch bản cần `limits`, `clock`, `inspect` |
+
+```sh
+# Docker (cần Docker đang chạy)
+RELAY_TARGET=docker npx vitest run tests/contract --no-file-parallelism
+
+# Supabase tại máy: cửa sổ 1
+npm ci --ignore-scripts --prefix tools/hosting
+tools/hosting/node_modules/.bin/supabase start
+sh tools/hosting/serve-local.sh
+# cửa sổ 2
+set -a; . tools/hosting/.env.local; set +a
+RELAY_DB_CONTAINER=supabase_db_vietexam-hosting RELAY_TARGET=supabase npx vitest run tests/contract --no-file-parallelism
+```
+
+Đích `supabase` kiểm cổng tại máy, không phải cổng Netlify thật (header, CORS, nối đoạn luồng đếm phải kiểm riêng).
+Cổng của Supabase khác mặc định thì đặt thêm `RELAY_FUNCTION_URL`.
 
 Thêm đích: viết một `TargetDriver` (`target.ts`) rồi ghi vào `DRIVERS`.
 
