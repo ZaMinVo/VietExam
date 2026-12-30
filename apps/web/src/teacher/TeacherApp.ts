@@ -25,6 +25,8 @@ import {
   loadDuplicateDecisions,
   clearAllOmrClassData,
   countAllOmrClassData,
+  loadActivePhoneScanSession,
+  onClassDataCleared,
   loadExams,
   loadLastImportMeta,
   loadLiveSessions,
@@ -53,6 +55,7 @@ import {
   type LastImportMeta,
   type StoredExam,
   type StoredLiveSession,
+  type StoredPhoneScanSession,
   type StoredWarning,
 } from "./storage";
 import { mergeImported } from "./mergeImport";
@@ -171,6 +174,8 @@ export function TeacherApp() {
     scanCount: 0,
     rosterBankCount: 0,
   });
+  const [paperExamRefreshKey, setPaperExamRefreshKey] = useState(0);
+  const [paperExamClearKey, setPaperExamClearKey] = useState(0);
   const [confirmClearOmrClass, setConfirmClearOmrClass] = useState(false);
   const [omrClassNotice, setOmrClassNotice] = useState<string | null>(null);
   const [omrClassError, setOmrClassError] = useState<string | null>(null);
@@ -269,6 +274,7 @@ export function TeacherApp() {
         setLiveSessionCount(loadedSessions.length);
         setOldSessionCount(findOldTeacherSessions(loadedSessions).length);
         setOmrClassCounts(loadedOmrCounts);
+    setPaperExamRefreshKey((k) => k + 1);
 
         const resolvedBankId = visibleBanks.some((b) => b.id === activeBankId)
           ? activeBankId
@@ -376,6 +382,7 @@ export function TeacherApp() {
     setLiveSessionCount(loadedSessions.length);
     setOldSessionCount(findOldTeacherSessions(loadedSessions).length);
     setOmrClassCounts(loadedOmrCounts);
+    setPaperExamRefreshKey((k) => k + 1);
     const nextId = visibleBanks.some((b) => b.id === activeBankId) ? activeBankId : DEFAULT_BANK_ID;
     setActiveBankId(nextId);
     await loadBankData(nextId);
@@ -546,8 +553,14 @@ export function TeacherApp() {
   const handleClassDataCleared = useCallback(async () => {
     // Tăng thế hệ ngay lập tức để mọi lượt đọc/lưu OMR bắt đầu trước đó bị hủy/bỏ kết quả.
     const clearEpoch = ++omrEpochRef.current;
-    // Dừng SSE và xóa khóa/token phiên trên máy trước (không chờ mạng).
-    const sessionToClose = await phoneScan.closeLocalOnly();
+    // Đọc phiên đã lưu TRƯỚC khi closeLocalOnly() xóa khóa trong IndexedDB,
+    // để dù tab này mở trước khi tab kia tạo phiên thì vẫn gửi /close cho phiên đó.
+    const savedSession = await loadActivePhoneScanSession().catch(() => null);
+    const localSession = await phoneScan.closeLocalOnly();
+    const sessionsToClose = new Map<string, StoredPhoneScanSession>();
+    if (localSession) sessionsToClose.set(localSession.sessionId, localSession);
+    if (savedSession?.status === "open") sessionsToClose.set(savedSession.sessionId, savedSession);
+    const closingSessionIds = Array.from(sessionsToClose.keys());
     const pendingWrites = Array.from(omrQueueRef.current.values());
     setConfirmClearOmrClass(false);
     setOmrClassNotice(null);
@@ -556,11 +569,11 @@ export function TeacherApp() {
       await Promise.allSettled(pendingWrites);
     }
     try {
-      await clearAllOmrClassData();
+      await clearAllOmrClassData({ closingSessionIds });
     } catch (err) {
-      // Khóa trên máy đã bị xóa nên vẫn đóng phiên trên relay ở nền (có thời hạn).
-      if (sessionToClose) {
-        phoneScan.closeRemoteInBackground(sessionToClose);
+      // Khóa trên máy đã bị xóa nên vẫn đóng các phiên trên relay ở nền (có thời hạn).
+      for (const target of sessionsToClose.values()) {
+        phoneScan.closeRemoteInBackground(target);
       }
       const bankId = activeBankIdRef.current;
       const [dbItems, dbRoster, omr, sessions] = await Promise.all([
@@ -592,10 +605,38 @@ export function TeacherApp() {
     setLiveSessionCount(sessions.length);
     setOldSessionCount(findOldTeacherSessions(sessions).length);
     setOmrClassCounts(omr);
-    // Đóng phiên trên relay ở nền (có thời hạn), lỗi mạng không chặn việc xóa.
-    if (sessionToClose) {
-      phoneScan.closeRemoteInBackground(sessionToClose);
+    setPaperExamClearKey((k) => k + 1);
+    setPaperExamRefreshKey((k) => k + 1);
+    // Đóng mọi phiên đang biết trên relay ở nền (có thời hạn), lỗi mạng không chặn việc xóa.
+    for (const target of sessionsToClose.values()) {
+      phoneScan.closeRemoteInBackground(target);
     }
+  }, [phoneScan.closeLocalOnly, phoneScan.closeRemoteInBackground]);
+
+  useEffect(() => {
+    return onClassDataCleared(({ closingSessionIds }) => {
+      const closingIds = new Set(closingSessionIds);
+      omrEpochRef.current += 1;
+      // Mọi tab đang giữ phiên tự bỏ phiên cục bộ, và nếu tab bấm xóa chưa đóng phiên đó thì tự gửi /close lên relay.
+      void phoneScan.closeLocalOnly().then((active) => {
+        if (active && !closingIds.has(active.sessionId)) {
+          phoneScan.closeRemoteInBackground(active);
+        }
+      });
+      omrCacheRef.current.clear();
+      setOmrItems([]);
+      setOmrRosterText("");
+      setPaperImport(null);
+      setPaperExamClearKey((k) => k + 1);
+      setPaperExamRefreshKey((k) => k + 1);
+      void Promise.all([loadLiveSessions(), countAllOmrClassData()])
+        .then(([sessions, omr]) => {
+          setLiveSessionCount(sessions.length);
+          setOldSessionCount(findOldTeacherSessions(sessions).length);
+          setOmrClassCounts(omr);
+        })
+        .catch(() => undefined);
+    });
   }, [phoneScan.closeLocalOnly, phoneScan.closeRemoteInBackground]);
 
   const handleLiveSessionsChange = useCallback((sessions: StoredLiveSession[]) => {
@@ -1576,6 +1617,13 @@ export function TeacherApp() {
                   handleSelectTab("report");
                 },
                 onGoToImport: () => handleSelectTab("import"),
+                paperExamRefreshKey,
+                paperExamClearKey,
+                onPaperDataChanged: () => {
+                  void countAllOmrClassData()
+                    .then((counts) => setOmrClassCounts(counts))
+                    .catch(() => undefined);
+                },
               }),
             )
           : null,
@@ -1653,7 +1701,7 @@ export function TeacherApp() {
                   h(
                     "p",
                     { className: "page-desc", style: { margin: "2px 0 0" } },
-                    `Đang lưu ${omrClassCounts.scanCount} ảnh phiếu và ${omrClassCounts.rosterBankCount} danh sách lớp (mọi kho). Không đụng kho câu hỏi hay đề đã lưu.`,
+                    `Đang lưu ${omrClassCounts.scanCount} ảnh phiếu và điểm thi giấy, ${omrClassCounts.rosterBankCount} danh sách lớp (mọi kho). Không đụng kho câu hỏi, đề và đáp án đã lưu.`,
                   ),
                 ),
                 !confirmClearOmrClass
@@ -1682,7 +1730,7 @@ export function TeacherApp() {
                     h(
                       "p",
                       { style: { margin: "4px 0" } },
-                      `Sẽ xóa ${omrClassCounts.scanCount} ảnh phiếu, ${omrClassCounts.rosterBankCount} danh sách lớp ở mọi kho và bảng bài giấy trong Báo cáo. Kho câu hỏi và đề đã lưu sẽ được giữ nguyên.`,
+                      `Sẽ xóa ${omrClassCounts.scanCount} ảnh phiếu và điểm thi giấy, ${omrClassCounts.rosterBankCount} danh sách lớp ở mọi kho và bảng bài giấy trong Báo cáo. Kho câu hỏi, đề và đáp án đã lưu sẽ được giữ nguyên.`,
                     ),
                     liveSessionCount > 0
                       ? h(
@@ -1702,7 +1750,7 @@ export function TeacherApp() {
                           onClick: () => {
                           void handleClassDataCleared()
                             .then(() => {
-                              setOmrClassNotice("Đã xóa ảnh phiếu, danh sách lớp ở mọi kho và bảng bài giấy.");
+                              setOmrClassNotice("Đã xóa ảnh phiếu, điểm thi giấy, danh sách lớp ở mọi kho và bảng bài giấy.");
                             })
                             .catch(() => {
                               // Lỗi đã được hiển thị qua banner class-data-error và đồng bộ lại từ IndexedDB.

@@ -89,7 +89,7 @@ export interface ScannedSheet {
   corners: Point[];
 }
 
-export type ReadErrorCode = "BAD_IMAGE" | "MARKERS_NOT_FOUND" | "SHEET_NOT_FLAT" | "MULTIPLE_SHEETS";
+export type ReadErrorCode = "BAD_IMAGE" | "MARKERS_NOT_FOUND" | "SHEET_NOT_FLAT" | "MULTIPLE_SHEETS" | "WRONG_SHEET";
 
 export type ReadResult =
   | { ok: true; sheet: ScannedSheet }
@@ -102,4 +102,71 @@ export interface ConfirmedSheet {
   variantCode: string;
   /** Index 0 is question 1; null is blank. Length = the sheet's question count. */
   answers: (AnswerLabel | null)[];
+}
+
+// THPT and periodic-test sheets, templates 51–57 (openspec change add-thpt-answer-sheets).
+
+export type TrueFalse = "D" | "S";
+
+export interface Box extends Point {
+  width: number;
+  height: number;
+}
+
+export interface ExamTemplate {
+  id: number;
+  /** Printed title. */
+  name: string;
+  /** Question counts of parts I (A–D), II (Đ/S) and III (short answer). */
+  part1: number;
+  part2: number;
+  part3: number;
+  essay: boolean;
+}
+
+export interface ExamSheetLayout {
+  templateId: number;
+  page: SheetLayout["page"];
+  markers: SquareMark[];
+  checkMarks: SquareMark[];
+  codeCells: SheetLayout["codeCells"];
+  studentCode: Point[][];
+  variantCode: Point[][];
+  /** A–D. */
+  part1: { position: number; bubbles: Point[] }[];
+  /** Statements a–d, each [Đ, S]. */
+  part2: { position: number; rows: Point[][] }[];
+  /** Four columns; `chars[k]` belongs to `points[k]`. */
+  part3: { position: number; columns: { chars: string[]; points: Point[] }[] }[];
+  /** The teacher's essay mark: whole points 0–3, then 00, 25, 50, 75. */
+  essay: { whole: Point[]; frac: Point[] } | null;
+  bubbleRadius: number;
+  bubbleStroke: number;
+  texts: SheetText[];
+  boxes: Box[];
+  /** Where the student writes the digits by hand; the reader never samples them. */
+  writeBoxes: { student: Box[]; variant: Box[] };
+}
+
+/** "format": the filled bubbles do not make a number, or an essay mark above 3. */
+export type ExamDoubtReason = DoubtReason | "format";
+
+export interface ExamItem<T> {
+  value: T | null;
+  uncertain: boolean;
+  reason?: ExamDoubtReason;
+}
+
+export interface ScannedExamSheet {
+  templateId: number;
+  studentCode: CodeRead;
+  variantCode: CodeRead;
+  part1: (ExamItem<AnswerLabel> & { position: number })[];
+  part2: { position: number; statements: ExamItem<TrueFalse>[] }[];
+  part3: (ExamItem<string> & { position: number })[];
+  /** null for a template without an essay mark. */
+  essay: { points100: number | null; uncertain: boolean; reason?: ExamDoubtReason } | null;
+  /** SBD or mã đề is not certain. */
+  blocked: boolean;
+  corners: Point[];
 }

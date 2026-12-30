@@ -14,6 +14,7 @@ import {
 } from "./omrClient";
 import { answerNeedsReview, ScanReviewModal } from "./ScanReviewModal";
 import { SheetPrintModal } from "./SheetPrintModal";
+import { PaperExamSection } from "./PaperExamSection";
 import { PhoneScanPanel } from "./PhoneScanPanel";
 import type { PhoneScanController } from "./usePhoneScanSession";
 import type { ImageLike } from "@vietexam/core/omr/types";
@@ -83,6 +84,9 @@ export interface ScanViewProps {
   existingPaperImport: PaperImport | null;
   onApplyPaperImport: (paperImport: PaperImport) => void;
   onGoToImport: () => void;
+  paperExamRefreshKey?: number;
+  paperExamClearKey?: number;
+  onPaperDataChanged?: () => void;
 }
 
 interface SavedVariantEntry {
@@ -287,6 +291,8 @@ export function ScanView(props: ScanViewProps) {
 
   // Camera state
   const [cameraActive, setCameraActive] = useState(false);
+  const [printTemplateId, setPrintTemplateId] = useState<number | undefined>(undefined);
+  const [scanMode, setScanMode] = useState<"classic" | "paper">("classic");
   const [cameraStarting, setCameraStarting] = useState(false);
   const [cameraBlankWarning, setCameraBlankWarning] = useState(false);
   const [cameraError, setCameraError] = useState<string | null>(null);
@@ -1191,7 +1197,14 @@ export function ScanView(props: ScanViewProps) {
         { wrap: true },
         h(
           Button,
-          { onClick: () => setPrintOpen(true), style: { minHeight: 44 }, "data-testid": "omr-open-print-btn" },
+          {
+            onClick: () => {
+              setPrintTemplateId(undefined);
+              setPrintOpen(true);
+            },
+            style: { minHeight: 44 },
+            "data-testid": "omr-open-print-btn",
+          },
           "In phiếu A4",
         ),
         props.questions.length === 0
@@ -1203,6 +1216,38 @@ export function ScanView(props: ScanViewProps) {
           : null,
       ),
     ),
+
+    h(
+      "div",
+      { style: { marginBottom: 16 } },
+      h(
+        Radio.Group,
+        {
+          value: scanMode,
+          onChange: (e) => setScanMode(e.target.value as "classic" | "paper"),
+          optionType: "button",
+          buttonStyle: "solid",
+          "aria-label": "Loại phiếu trả lời",
+        },
+        h(Radio.Button, { value: "classic" }, "Phiếu 1–50 câu (ABCD)"),
+        h(Radio.Button, { value: "paper" }, "Phiếu THPT & định kỳ (thử nghiệm)"),
+      ),
+    ),
+
+    scanMode === "paper"
+      ? h(PaperExamSection, {
+          bankId: props.bankId,
+          refreshKey: props.paperExamRefreshKey,
+          clearKey: props.paperExamClearKey,
+          onOpenPrintTemplate: (templateId: number) => {
+            setPrintTemplateId(templateId);
+            setPrintOpen(true);
+          },
+          onDataChanged: props.onPaperDataChanged,
+        })
+      : h(
+          "div",
+          null,
 
     props.questions.length === 0
       ? h(Alert, {
@@ -1615,11 +1660,13 @@ export function ScanView(props: ScanViewProps) {
         ),
       ),
     ),
+    ),
 
     printOpen
       ? h(SheetPrintModal, {
           open: printOpen,
           defaultQuestionCount: defaultQuestionCount,
+          initialTemplateId: printTemplateId,
           onClose: () => setPrintOpen(false),
         })
       : null,
