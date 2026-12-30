@@ -153,9 +153,11 @@ Không nơi nào nhận khóa giải mã, vì trình duyệt không gửi phần
 | Đích | Cách chạy | Khi nào |
 |---|---|---|
 | Relay trong tiến trình | `startRelay` với `now` và `limits` | mọi `npm test` |
-| Relay trong Docker | dựng ảnh từ `apps/relay/Dockerfile`; bỏ nhóm cần đổi giờ | trước khi phát hành |
+| Relay trong Docker | dựng ảnh từ `apps/relay/Dockerfile`; bỏ nhóm cần đổi giờ, đổi hạn mức hoặc đọc kho | trước khi phát hành |
 | Supabase tại máy | `supabase start` + `supabase functions serve` + cổng chạy bằng Node | job CI riêng, trước khi gộp |
 | Netlify + Supabase thật (thử) | nhóm kiểm nhanh, không cần quyền quản trị | sau mỗi lần triển khai |
+
+Đích Docker chạy qua HTTP nên không đổi được hạn mức khi đang chạy (chỉ đặt được tổng byte lúc khởi chạy bằng `RELAY_MAX_STORED_BYTES`) và không đọc được kho. Task 2.4 phải ghi các kịch bản đó là bỏ qua ở đích này, kèm lý do.
 
 Đồng hồ của phần mới nằm trong hàm SQL `relay.clock()`. Test thay hàm này trong cơ sở dữ liệu tại máy. Bản thật không có cửa sau nào để đổi giờ.
 
@@ -166,8 +168,13 @@ Cần Docker và Supabase CLI. Không cần cài Deno riêng, vì CLI chạy Edg
 Web Netlify không đổi được địa chỉ relay của học sinh, vì học sinh luôn dùng cùng origin. Có ba mức:
 
 1. Lỗi do bản mới: chọn lại bản triển khai trước trong Netlify và triển khai lại hàm Supabase của phiên bản cũ. Lược đồ chỉ thêm, không xóa cột trong cùng một bản.
-2. Lỗi do nền tảng: chạy cách Docker hiện có và chuyển tên miền sang máy đó. Dùng tên miền riêng ngay từ đầu, vì bài chưa gửi nằm trong IndexedDB theo tên miền.
-3. Không có tên miền riêng: giáo viên mở địa chỉ Docker và tạo phiên mới.
+2. Lỗi do nền tảng: chạy cách Docker hiện có. Dự án không có tên miền riêng, nên bản Docker là một địa chỉ mới: giáo viên mở địa chỉ đó, tạo phiên mới và gửi link mới cho học sinh. Dữ liệu trong trình duyệt gắn với địa chỉ cũ, nên bài học sinh chưa gửi KHÔNG chuyển theo; kho câu hỏi và phiên của giáo viên cũng không tự xuất hiện ở địa chỉ mới.
+
+Việc nên làm trước khi chuyển (khi bản cũ còn mở được):
+
+- Giáo viên sao lưu kho ở địa chỉ cũ rồi khôi phục ở địa chỉ mới.
+- Nếu máy chủ cũ còn nhận bài: chờ học sinh thấy bài đã gửi, giáo viên kéo hết bài và xuất kết quả.
+- Dặn học sinh không xóa dữ liệu trình duyệt và giữ lại đáp án của bài chưa gửi (ví dụ chụp màn hình) để làm lại hoặc đối chiếu.
 
 Phiên đang mở không chuyển được giữa hai máy chủ. Không quay lui giữa giờ thi nếu còn cách khác.
 

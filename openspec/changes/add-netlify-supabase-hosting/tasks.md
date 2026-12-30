@@ -14,7 +14,7 @@ Chủ dự án duyệt ngày 30/12/2026. Mục 1.2 đến 1.4 cần tài khoản
 - [ ] 2.1 Bảo viết giao diện đích và đích relay trong tiến trình.
 - [ ] 2.2 Bảo viết kịch bản tạo phiên, nộp, đọc, kéo, ack, công bố, đóng, xóa.
 - [ ] 2.3 Bảo viết kịch bản giới hạn, dung lượng, CORS, SSE, hết hạn.
-- [ ] 2.4 Bảo thêm đích Supabase tại máy và đích ảnh Docker.
+- [ ] 2.4 Bảo thêm đích Supabase tại máy và đích ảnh Docker (đích Docker bỏ qua, có ghi lý do, các kịch bản cần đổi giờ, đổi hạn mức hoặc đọc kho).
 
 ## 3. Cơ sở dữ liệu
 

@@ -123,8 +123,8 @@ Cách chạy Docker trong `deploy/` và `apps/relay` SHALL tiếp tục chạy �
 - **THEN** tạo phiên, nộp bài và nhận bài được
 
 #### Scenario: Phiên đang mở lúc chuyển
-- **WHEN** chuyển tên miền sang bản Docker khi còn phiên ở Supabase
-- **THEN** phiên cũ trả 404 ở bản Docker; bài chưa gửi vẫn còn trên máy học sinh
+- **WHEN** chuyển sang bản Docker, ở một địa chỉ mới, khi còn phiên ở Supabase
+- **THEN** giáo viên tạo phiên mới và gửi link mới; bài chưa gửi vẫn nằm trong trình duyệt dưới địa chỉ cũ và không chuyển sang phiên mới
 
 #### Scenario: Test của relay
 - **WHEN** chạy bộ test hiện có của `apps/relay`

@@ -114,7 +114,7 @@ Tổng byte bản mã SHALL không vượt giá trị đã cấu hình, mặc đ
 - **THEN** nộp lại được
 
 ### Requirement: Đếm trực tiếp theo đoạn
-Luồng đếm SHALL gửi số đếm ngay khi nối và trong vòng 3 giây sau khi có bài được lưu; mỗi đoạn SHALL dừng trước giới hạn của nền tảng.
+Luồng đếm SHALL gửi số đếm ngay khi nối và trong vòng 3 giây sau khi có bài được lưu; mỗi đoạn SHALL dừng trước giới hạn của nền tảng. Như relay hiện tại, luồng đọc chậm (hơn 64 KiB chờ gửi) SHALL bị ngắt thay vì đệm thêm.
 
 Nhiều bài được lưu sát nhau có thể gộp thành một sự kiện. Dòng chú thích giữ kết nối không phải sự kiện.
 
@@ -125,6 +125,10 @@ Nhiều bài được lưu sát nhau có thể gộp thành một sự kiện. D
 #### Scenario: Bài đến giữa hai đoạn
 - **WHEN** bài được lưu sau khi đoạn trước dừng và trước khi đoạn sau bắt đầu
 - **THEN** đoạn sau gửi số đếm đã gồm bài đó
+
+#### Scenario: Người đọc ngừng đọc
+- **WHEN** hơn 64 KiB đang chờ gửi trên một luồng và có sự kiện mới
+- **THEN** luồng đó bị ngắt; các luồng khác vẫn nhận sự kiện
 
 #### Scenario: Luồng thứ sáu
 - **WHEN** phiên đang có 5 luồng còn hiệu lực
