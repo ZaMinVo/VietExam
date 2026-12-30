@@ -14,6 +14,7 @@ echo "alter role relay_fn password '$password'" | docker exec -i "$db" psql -U p
   umask 077
   cat > "$env" <<END
 RELAY_GATEWAY_SECRET=$secret
+RELAY_IP_HASH_KEY=$(openssl rand -hex 32)
 RELAY_DB_URL=postgres://relay_fn:$password@db:5432/postgres
 PUBLIC_WEB_URL=${PUBLIC_WEB_URL:-http://web.example.test}
 ALLOWED_ORIGINS=${ALLOWED_ORIGINS:-http://web.example.test,app://vietexam}
