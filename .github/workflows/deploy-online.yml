@@ -1,0 +1,136 @@
+# Triển khai thi online (Netlify + Supabase). CHỈ chạy tay: không có push, pull_request hay schedule.
+# Chủ dự án xác nhận bằng ba lớp: chỉ tài khoản chủ repo chạy được, phải gõ đúng "TRIEN KHAI", và
+# môi trường `online-production` (đặt người duyệt trong Settings, xem docs/ops/thi-online.md).
+name: Deploy online
+
+on:
+  workflow_dispatch:
+    inputs:
+      part:
+        description: 'all = cơ sở dữ liệu + hàm + web; function = chỉ hàm; web = chỉ web và cổng'
+        type: choice
+        options: [all, function, web]
+        required: true
+      confirm:
+        description: 'Gõ TRIEN KHAI để xác nhận'
+        type: string
+        required: true
+      commit:
+        description: 'Chỉ dùng với part=function để quay lui: SHA đầy đủ đã có trên main'
+        type: string
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-online
+  cancel-in-progress: false
+
+jobs:
+  gate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      checks: read
+    outputs:
+      sha: ${{ steps.gate.outputs.sha }}
+    steps:
+      - id: gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          REF: ${{ github.ref }}
+          HEAD_SHA: ${{ github.sha }}
+          OWNER: ${{ github.repository_owner }}
+          ACTOR: ${{ github.actor }}
+          TRIGGERING_ACTOR: ${{ github.triggering_actor }}
+          CONFIRM: ${{ inputs.confirm }}
+          PART: ${{ inputs.part }}
+          COMMIT: ${{ inputs.commit }}
+        run: |
+          fail() { echo "::error::$1"; exit 1; }
+          [ "$REF" = refs/heads/main ] || fail "Chỉ triển khai từ main."
+          [ "$ACTOR" = "$OWNER" ] && [ "$TRIGGERING_ACTOR" = "$OWNER" ] || fail "Chỉ chủ repo được chạy."
+          [ "$CONFIRM" = "TRIEN KHAI" ] || fail "Chưa gõ đúng TRIEN KHAI."
+          sha="$HEAD_SHA"
+          if [ -n "$COMMIT" ]; then
+            [ "$PART" = function ] || fail "commit chỉ dùng với part=function."
+            [[ "$COMMIT" =~ ^[0-9a-f]{40}$ ]] || fail "commit phải là SHA 40 ký tự."
+            status=$(gh api "repos/$REPO/compare/$COMMIT...$HEAD_SHA" --jq .status)
+            [ "$status" = ahead ] || [ "$status" = identical ] || fail "commit không nằm trên main."
+            sha="$COMMIT"
+          else
+            # CI của đúng commit này phải xanh.
+            for name in check e2e supabase; do
+              ok=$(gh api "repos/$REPO/commits/$sha/check-runs?check_name=$name" --jq '[.check_runs[] | select(.conclusion == "success")] | length')
+              [ "$ok" -gt 0 ] || fail "Check '$name' của $sha chưa đạt."
+            done
+          fi
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+
+  supabase:
+    needs: gate
+    if: inputs.part != 'web'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: online-production
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.gate.outputs.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: npm ci --ignore-scripts
+        working-directory: tools/hosting
+      - name: Liên kết project
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+          PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}
+        run: |
+          [ -n "$SUPABASE_ACCESS_TOKEN" ] && [ -n "$SUPABASE_DB_PASSWORD" ] && [ -n "$PROJECT_REF" ] || { echo "::error::Thiếu biến trong môi trường online-production."; exit 1; }
+          tools/hosting/node_modules/.bin/supabase link --project-ref "$PROJECT_REF"
+      - name: Áp migration (chỉ thêm)
+        if: inputs.part == 'all'
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+        run: tools/hosting/node_modules/.bin/supabase db push --remote --yes
+      - name: Đưa hàm relay lên
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+        run: tools/hosting/node_modules/.bin/supabase functions deploy relay --use-api
+
+  # Netlify theo dõi nhánh `online` (design D8): đẩy nhánh đó tới commit đã duyệt, chỉ tiến, không ép.
+  web:
+    needs: [gate, supabase]
+    if: >-
+      always() && needs.gate.result == 'success' && inputs.part != 'function' &&
+      (needs.supabase.result == 'success' || (inputs.part == 'web' && needs.supabase.result == 'skipped'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    environment: online-production
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.gate.outputs.sha }}
+          persist-credentials: false
+      - run: |
+          [ -f netlify.toml ] && [ -d netlify/edge-functions ] || { echo "::error::Chưa có netlify.toml hoặc cổng (task 5): không đẩy web."; exit 1; }
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ needs.gate.outputs.sha }}
+        run: |
+          if gh api "repos/$REPO/git/ref/heads/online" >/dev/null 2>&1; then
+            gh api -X PATCH "repos/$REPO/git/refs/heads/online" -f sha="$SHA" -F force=false >/dev/null
+          else
+            gh api -X POST "repos/$REPO/git/refs" -f ref=refs/heads/online -f sha="$SHA" >/dev/null
+          fi
+          echo "Nhánh online đã ở $SHA. Netlify tự build; kiểm trong dashboard."
