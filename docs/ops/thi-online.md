@@ -16,7 +16,7 @@ Mọi thứ dưới đây mới chạy với Supabase tại máy, hoặc chưa c
 
 - Workflow `Deploy online`, mọi bước trong tài liệu này trên dashboard thật (tên mục có thể khác).
 - Migration trên Supabase thật (tạo vai trò `relay_owner`, `relay_fn`, `pg_cron`, tắt ghi câu lệnh của `relay_fn`).
-- Cổng Netlify và `netlify.toml` (task 5, chưa có trong repo).
+- Cổng Netlify (PR #111, chưa merge) trên Netlify thật; `netlify.toml` (task 5.3) chưa có trong repo.
 - SSE 45 phút, cách cắt luồng, ngắt người đọc chậm, thân 2 MiB, IP, header, nhật ký, hạn CPU của hàm (task 1.3).
 - Tải 60 học sinh (7.1) và **mọi đường quay lui** (7.3).
 
@@ -86,10 +86,12 @@ openssl rand -hex 24
 | Tên | Giá trị |
 | --- | --- |
 | `RELAY_FUNCTION_URL` | `https://<project ref>.supabase.co/functions/v1/relay` |
-| `RELAY_GATEWAY_SECRET` | như ở Supabase |
-| `RELAY_IP_HASH_KEY` | `openssl rand -hex 32`, khác khóa trên |
+| `RELAY_GATEWAY_SECRET` | như ở Supabase (tối thiểu 32 ký tự) |
+| `RELAY_IP_HASH_KEY` | `openssl rand -hex 32`, khác khóa trên (tối thiểu 32 ký tự) |
+| `ALLOWED_ORIGINS` | `https://<tên>.netlify.app,app://vietexam,capacitor://localhost` (không phải bí mật; ngăn bằng dấu phẩy; `*` và `null` bị bỏ qua) |
+| `RELAY_STREAM_MAX_SECONDS` | Tùy chọn: cắt luồng đếm trước khi Netlify tự cắt. **Để trống** tới khi thử trên project thử (task 1.3). |
 
-> **Tên biến của Netlify chưa chốt**: mã cổng chưa có trong repo. `RELAY_FUNCTION_URL` và `RELAY_GATEWAY_SECRET` theo `tools/hosting/local-gateway.ts`; `RELAY_IP_HASH_KEY` là tên đề xuất. So lại với mã cổng trước khi đặt.
+Thiếu `RELAY_FUNCTION_URL`, hoặc một trong hai khóa ngắn hơn 32 ký tự, thì mọi `/v1` trả 500. Tên biến theo `netlify/edge-functions/relay-gateway.ts` (PR #111).
 
 Đổi biến ở Netlify thì phải triển khai lại mới có hiệu lực.
 

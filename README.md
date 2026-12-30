@@ -14,7 +14,7 @@ Bản thử nghiệm (0.1.x).
 
 ## Thi online bằng Netlify và Supabase (đang làm)
 
-Cách triển khai thứ hai, bên cạnh Docker. **Chưa triển khai và chưa thử trên nền tảng thật**; cổng Netlify chưa có trong repo. Thiết lập và vận hành: [docs/ops/thi-online.md](docs/ops/thi-online.md). Chạy phần máy chủ tại máy cần Docker, xem `tools/hosting/serve-local.sh`.
+Cách triển khai thứ hai, bên cạnh Docker. **Chưa triển khai và chưa thử trên nền tảng thật**; cần thêm cổng Netlify và `netlify.toml` (task 5). Thiết lập và vận hành: [docs/ops/thi-online.md](docs/ops/thi-online.md). Chạy phần máy chủ tại máy cần Docker, xem `tools/hosting/serve-local.sh`.
 
 ## Chạy thử
 
