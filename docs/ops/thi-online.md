@@ -19,7 +19,7 @@ Mọi thứ dưới đây mới chạy với Supabase tại máy, hoặc chưa c
 - Workflow `Deploy online`, mọi bước trong tài liệu này trên dashboard thật (tên mục có thể khác).
 - Migration trên Supabase thật (tạo vai trò `relay_owner`, `relay_fn`, `pg_cron`, tắt ghi câu lệnh của `relay_fn`).
 - Cổng Netlify (`netlify/edge-functions/`) và `netlify.toml`: header, đường dẫn dự phòng, 404, Pretty URLs.
-- Lệnh cài lúc build trên Netlify: design.md (D8) ghi `npm ci --ignore-scripts` cho `apps/web` và `packages/core`, nhưng `netlify.toml` **chưa đặt** lệnh này. Netlify sẽ cài theo mặc định, có thể chạy script cài của thư viện.
+- Lệnh cài lúc build trên Netlify (design D8). `netlify.toml` đặt `NPM_FLAGS = "--version"` để bỏ bước Netlify tự cài, rồi lệnh build chạy `npm ci --ignore-scripts` cho `apps/web` và `packages/core`; `npm_config_ignore_scripts = "true"` là chốt dự phòng. [Tài liệu Netlify](https://docs.netlify.com/build/configure-builds/manage-dependencies/) chỉ nói `NPM_FLAGS` là cờ cho `npm install`, **không có tùy chọn chính thức để bỏ bước cài**; `--version` là cách cộng đồng dùng ([diễn đàn Netlify](https://answers.netlify.com/t/how-can-i-use-npm-ci-instead-of-npm-install/12570)). Ở lần build đầu, mở nhật ký và kiểm: bước cài tự động chỉ in số phiên bản npm, không cài gói nào.
 - SSE 45 phút, cách cắt luồng, ngắt người đọc chậm, thân 2 MiB, IP, header, nhật ký, hạn CPU của hàm (task 1.3).
 - Tải 60 học sinh (7.1) và **mọi đường quay lui** (7.3).
 
