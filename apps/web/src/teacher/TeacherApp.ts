@@ -176,7 +176,14 @@ export function TeacherApp() {
     rosterBankCount: 0,
   });
   const [confirmClearOmrClass, setConfirmClearOmrClass] = useState(false);
-  const [omrClassNotice, setOmrClassNotice] = useState<string | null>(null);
+  const [omrClassNotice, setOmrClassNotice] = useState<{
+    text: string;
+    tone: "success" | "warning";
+  } | null>(null);
+  // Chỉ tự xóa thông báo thành công khi lưu mới; cảnh báo dữ liệu đã xóa chỉ tắt khi bấm ×.
+  const clearOmrSuccessNotice = useCallback(() => {
+    setOmrClassNotice((prev) => (prev?.tone === "success" ? null : prev));
+  }, []);
   const [omrClassError, setOmrClassError] = useState<string | null>(null);
   const [isOnline, setIsOnline] = useState<boolean>(() =>
     typeof navigator === "undefined" ? true : navigator.onLine,
@@ -209,9 +216,10 @@ export function TeacherApp() {
     setOmrRosterText("");
     setPaperImport(null);
     setOmrClassError(null);
-    setOmrClassNotice(
-      "Dữ liệu lớp đã được xóa ở thẻ khác. Thay đổi vừa rồi ở thẻ này chưa được lưu; hãy nhập lại nếu cần.",
-    );
+    setOmrClassNotice({
+      tone: "warning",
+      text: "Dữ liệu lớp đã được xóa ở thẻ khác. Thay đổi vừa rồi ở thẻ này chưa được lưu; hãy nhập lại nếu cần.",
+    });
     void countAllOmrClassData()
       .then(setOmrClassCounts)
       .catch(() => undefined);
@@ -463,7 +471,7 @@ export function TeacherApp() {
           }
           omrCacheRef.current.set(targetBankId, toSave);
           if (toSave.length > 0) {
-            setOmrClassNotice(null);
+            clearOmrSuccessNotice();
             setOmrClassError(null);
           }
           if (targetBankId === activeBankIdRef.current) {
@@ -531,7 +539,7 @@ export function TeacherApp() {
           return "stale";
         }
         omrCacheRef.current.set(targetBankId, toSave);
-        setOmrClassNotice(null);
+        clearOmrSuccessNotice();
         setOmrClassError(null);
         if (targetBankId === activeBankIdRef.current) {
           setOmrItems(toSave);
@@ -567,7 +575,7 @@ export function TeacherApp() {
     (text: string) => {
       const writeEpoch = omrEpochRef.current;
       if (text.trim().length > 0) {
-        setOmrClassNotice(null);
+        clearOmrSuccessNotice();
         setOmrClassError(null);
       }
       setOmrRosterText(text);
@@ -1551,6 +1559,34 @@ export function TeacherApp() {
               ),
             )
           : null,
+        (activeTab === "scan" || activeTab === "report") && omrClassNotice?.tone === "warning"
+          ? h(
+              "div",
+              {
+                className: "banner banner-warning",
+                role: "alert",
+                "data-testid": "class-data-notice",
+                style: {
+                  marginBottom: "14px",
+                  position: "sticky",
+                  top: "calc(66px + env(safe-area-inset-top, 0px))",
+                  zIndex: 19,
+                  boxShadow: "0 4px 12px rgba(15, 23, 42, 0.12)",
+                },
+              },
+              h("span", null, omrClassNotice.text),
+              h(
+                "button",
+                {
+                  type: "button",
+                  className: "btn btn-sm",
+                  "aria-label": "Đóng thông báo",
+                  onClick: () => setOmrClassNotice(null),
+                },
+                "×",
+              ),
+            )
+          : null,
         activeTab === "import"
           ? h(ImportView, {
               importing,
@@ -1709,7 +1745,7 @@ export function TeacherApp() {
               ),
             )
           : null,
-        (activeTab === "scan" || activeTab === "report") && omrClassNotice
+        (activeTab === "scan" || activeTab === "report") && omrClassNotice?.tone === "success"
           ? h(
               "div",
               {
@@ -1719,7 +1755,7 @@ export function TeacherApp() {
                 "data-testid": "class-data-notice",
                 style: { marginTop: "16px", marginBottom: 0 },
               },
-              h("span", null, omrClassNotice),
+              h("span", null, omrClassNotice.text),
               h(
                 "button",
                 {
@@ -1799,7 +1835,10 @@ export function TeacherApp() {
                           void handleClassDataCleared()
                             .then((res) => {
                               if (res.pendingScanCloseCount === 0) {
-                                setOmrClassNotice("Đã xóa ảnh phiếu, danh sách lớp ở mọi kho và bảng bài giấy.");
+                                setOmrClassNotice({
+                                  tone: "success",
+                                  text: "Đã xóa ảnh phiếu, danh sách lớp ở mọi kho và bảng bài giấy.",
+                                });
                               } else {
                                 setOmrClassNotice(null);
                               }

@@ -84,7 +84,11 @@ async function setup(context: BrowserContext) {
 async function expectDiscarded(a: Page, b: Page) {
   await b.waitForTimeout(1500);
   expect(await dump(a)).toEqual({ scans: [], roster: "" });
-  await expect(b.getByTestId("class-data-notice")).toContainText(NOTICE);
+  const notice = b.getByTestId("class-data-notice");
+  await expect(notice).toContainText(NOTICE);
+  await expect(notice).toHaveClass(/\bbanner-warning\b/);
+  await expect(notice).not.toHaveClass(/\bbanner-success\b/);
+  await expect(notice).toBeInViewport();
   await expect(b.getByText("seed-1.png")).toHaveCount(0);
   await expect(b.getByText("seed-2.png")).toHaveCount(0);
   await expect(b.getByLabel("Danh sách SBD để đối chiếu")).toHaveValue("");
@@ -118,4 +122,24 @@ test("thẻ cũ gõ ô SBD: danh sách cũ không sống lại, nhập mới v�
   await expectDiscarded(a, b);
   await box.fill("444");
   await expect.poll(() => dump(a)).toEqual({ scans: [], roster: "444" });
+});
+
+test("thẻ cũ gõ nhiều phím vào ô SBD: cảnh báo vẫn còn cho đến khi bấm ×", async ({ context }) => {
+  const { a, b } = await setup(context);
+  const box = b.getByLabel("Danh sách SBD để đối chiếu");
+  await box.press("End");
+  await box.pressSequentially("333, 444", { delay: 150 });
+  const notice = b.getByTestId("class-data-notice");
+  await expect(notice).toContainText(NOTICE);
+  await expect(notice).toHaveClass(/\bbanner-warning\b/);
+  await expect(notice).not.toHaveClass(/\bbanner-success\b/);
+  await expect(notice).toBeInViewport();
+  // Lần lưu thành công sau đó không được xóa cảnh báo.
+  await upload(b, "moi.png");
+  await expect.poll(async () => (await dump(a)).scans).toEqual(["moi.png"]);
+  await expect(notice).toBeVisible();
+  await expect(notice).toHaveClass(/\bbanner-warning\b/);
+  // Bấm × thì tắt được cảnh báo.
+  await notice.getByRole("button", { name: "Đóng thông báo" }).click();
+  await expect(notice).toHaveCount(0);
 });
