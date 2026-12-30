@@ -98,6 +98,16 @@ export function subscribeLiveCounts(
 ): () => void {
   const controller = new AbortController();
   let stopped = false;
+  let reconnectTimer: ReturnType<typeof globalThis.setTimeout> | null = null;
+
+  const scheduleReconnect = () => {
+    if (stopped || reconnectTimer !== null) return;
+    onStatus("reconnecting");
+    reconnectTimer = globalThis.setTimeout(() => {
+      reconnectTimer = null;
+      if (!stopped) void connect();
+    }, 1500);
+  };
 
   const connect = async () => {
     try {
@@ -108,6 +118,14 @@ export function subscribeLiveCounts(
         cache: "no-store",
         credentials: "omit",
       });
+      // Phiên không tồn tại hoặc mã giáo viên không hợp lệ thì dừng nối lại.
+      if (res.status === 401 || res.status === 404) {
+        if (!stopped) {
+          stopped = true;
+          onStatus("closed");
+        }
+        return;
+      }
       if (!res.ok || !res.body) {
         throw new Error(`HTTP ${res.status}`);
       }
@@ -141,13 +159,11 @@ export function subscribeLiveCounts(
           boundary = buffer.indexOf("\n\n");
         }
       }
-      if (!stopped) onStatus("closed");
+      // Luồng SSE kết thúc êm (ví dụ hết thời gian đoạn trên Netlify/Supabase) thì tự nối lại.
+      if (!stopped) scheduleReconnect();
     } catch {
       if (stopped) return;
-      onStatus("reconnecting");
-      window.setTimeout(() => {
-        if (!stopped) void connect();
-      }, 1500);
+      scheduleReconnect();
     }
   };
 
@@ -155,6 +171,10 @@ export function subscribeLiveCounts(
 
   return () => {
     stopped = true;
+    if (reconnectTimer !== null) {
+      globalThis.clearTimeout(reconnectTimer);
+      reconnectTimer = null;
+    }
     controller.abort();
   };
 }

@@ -1,0 +1,66 @@
+[build]
+  command = "npm --workspace=apps/web run build"
+  publish = "apps/web/dist"
+
+[build.environment]
+  NODE_VERSION = "24"
+
+# Tắt Pretty URLs để /index.html và /privacy.html không bị chuyển hướng (design D8).
+[build.processing.html]
+  pretty_urls = false
+
+# Header bảo mật chép nguyên văn từ deploy/Caddyfile (design D8).
+[[headers]]
+  for = "/*"
+  [headers.values]
+    Content-Security-Policy = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+    Strict-Transport-Security = "max-age=31536000"
+    X-Content-Type-Options = "nosniff"
+    Referrer-Policy = "no-referrer"
+    Permissions-Policy = "camera=(self), microphone=(), geolocation=()"
+
+[[headers]]
+  for = "/assets/*"
+  [headers.values]
+    Cache-Control = "public, max-age=31536000, immutable"
+
+[[headers]]
+  for = "/sw.js"
+  [headers.values]
+    Cache-Control = "no-cache"
+
+[[headers]]
+  for = "/index.html"
+  [headers.values]
+    Cache-Control = "no-cache"
+
+[[headers]]
+  for = "/privacy.html"
+  [headers.values]
+    Cache-Control = "no-cache"
+
+[[headers]]
+  for = "/terms.html"
+  [headers.values]
+    Cache-Control = "no-cache"
+
+# Tài nguyên thiếu trả 404 thay vì index.html.
+# Tuyến /v1/* do Netlify Edge Function chạy trước bước redirect nên không bị fallback chặn.
+[[redirects]]
+  from = "/assets/*"
+  to = "/assets/:splat"
+  status = 404
+  force = false
+
+[[redirects]]
+  from = "/icons/*"
+  to = "/icons/:splat"
+  status = 404
+  force = false
+
+# Đường dẫn ứng dụng khác (gồm /s/*, /c/*) về /index.html với mã 200 (design D8).
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200
+  force = false
