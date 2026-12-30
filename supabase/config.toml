@@ -30,7 +30,11 @@ enabled = false
 enabled = false
 
 [edge_runtime]
-enabled = false
+enabled = true
+
+# Chữ ký của cổng thay cho JWT (design D1): hàm tự từ chối yêu cầu không có chữ ký hợp lệ.
+[functions.relay]
+verify_jwt = false
 
 [analytics]
 enabled = false
