@@ -112,4 +112,70 @@ describe("subscribeLiveCounts", () => {
 
     stop();
   });
+
+  it("nhận HTTP 401 khi nối lại thì chuyển closed và ngừng thử", async () => {
+    vi.useFakeTimers();
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(sseResponse([{ joined: 1, submitted: 0 }]))
+      .mockResolvedValueOnce(new Response("unauthorized", { status: 401 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const statuses: string[] = [];
+    const stop = subscribeLiveCounts(
+      "https://exam.example.com",
+      "sess-401",
+      "tok-bad",
+      () => {},
+      (s) => statuses.push(s),
+    );
+
+    await vi.waitFor(() => {
+      expect(statuses).toContain("reconnecting");
+    });
+
+    await vi.advanceTimersByTimeAsync(1500);
+    await vi.waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+      expect(statuses).toContain("closed");
+    });
+
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(statuses.at(-1)).toBe("closed");
+    stop();
+  });
+
+  it("nhận HTTP 404 khi nối lại thì chuyển closed và ngừng thử", async () => {
+    vi.useFakeTimers();
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(sseResponse([{ joined: 2, submitted: 1 }]))
+      .mockResolvedValueOnce(new Response("not found", { status: 404 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const statuses: string[] = [];
+    const stop = subscribeLiveCounts(
+      "https://exam.example.com",
+      "sess-404",
+      "tok-1",
+      () => {},
+      (s) => statuses.push(s),
+    );
+
+    await vi.waitFor(() => {
+      expect(statuses).toContain("reconnecting");
+    });
+
+    await vi.advanceTimersByTimeAsync(1500);
+    await vi.waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+      expect(statuses).toContain("closed");
+    });
+
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(statuses.at(-1)).toBe("closed");
+    stop();
+  });
 });

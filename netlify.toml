@@ -5,16 +5,19 @@
 [build.environment]
   NODE_VERSION = "24"
 
-# Header bảo mật và cache dùng chung trên Netlify.
-# CSP khớp bản build (connect-src 'self' https:); HSTS khớp deploy/Caddyfile.
+# Tắt Pretty URLs để /index.html và /privacy.html không bị chuyển hướng (design D8).
+[build.processing.html]
+  pretty_urls = false
+
+# Header bảo mật chép nguyên văn từ deploy/Caddyfile (design D8).
 [[headers]]
   for = "/*"
   [headers.values]
+    Content-Security-Policy = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
     Strict-Transport-Security = "max-age=31536000"
     X-Content-Type-Options = "nosniff"
     Referrer-Policy = "no-referrer"
-    X-Frame-Options = "DENY"
-    Content-Security-Policy = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+    Permissions-Policy = "camera=(self), microphone=(), geolocation=()"
 
 [[headers]]
   for = "/assets/*"
@@ -41,8 +44,8 @@
   [headers.values]
     Cache-Control = "no-cache"
 
-# Không chặn /v1/* — tuyến /v1/* do Netlify Edge Function xử lý riêng.
 # Tài nguyên thiếu trả 404 thay vì index.html.
+# Tuyến /v1/* do Netlify Edge Function chạy trước bước redirect nên không bị fallback chặn.
 [[redirects]]
   from = "/assets/*"
   to = "/assets/:splat"
@@ -55,13 +58,9 @@
   status = 404
   force = false
 
-# Đường dẫn dự phòng cho học sinh (/s/*) và điện thoại chụp phiếu (/c/*).
+# Đường dẫn ứng dụng khác (gồm /s/*, /c/*) về /index.html với mã 200 (design D8).
 [[redirects]]
-  from = "/s/*"
+  from = "/*"
   to = "/index.html"
   status = 200
-
-[[redirects]]
-  from = "/c/*"
-  to = "/index.html"
-  status = 200
+  force = false

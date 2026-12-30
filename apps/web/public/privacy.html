@@ -108,7 +108,8 @@
 
         <div class="callout">
           <strong>Tóm tắt ngắn gọn:</strong> VietExam lưu đề thi và bài làm ngay trên thiết bị của giáo viên và học sinh.
-          Không có tài khoản đăng nhập, không theo dõi hành vi (no telemetry), không quảng cáo và không bán hay chia sẻ dữ liệu cho bên thứ ba.
+          Không có tài khoản đăng nhập, không theo dõi hành vi (no telemetry), không quảng cáo và không bán dữ liệu.
+          Khi dùng bản thử Netlify + Supabase, hai nền tảng hạ tầng này xử lý và lưu nhật ký kỹ thuật (gồm địa chỉ IP) theo mục 2b.
         </div>
 
         <h2>1. Phạm vi và người dùng dưới 18 tuổi</h2>
@@ -151,6 +152,7 @@
         <h2>2b. Lưu trữ và nhật ký trên bản dùng thử Netlify + Supabase</h2>
         <ul>
           <li><strong>Nhật ký truy cập của Netlify:</strong> nền tảng Netlify tự động lưu <strong>địa chỉ IP</strong> và <strong>URL có mã phiên / mã lượt làm</strong> trong nhật ký truy cập (<strong>30 ngày</strong>; bản lưu trữ có thể tới <strong>13 tháng</strong>). Nhật ký này không chứa khóa giải mã (phần <code>#k=</code>), họ tên, mã học sinh hay đáp án.</li>
+          <li><strong>Nhật ký vận hành của Supabase:</strong> nền tảng Supabase lưu nhật ký hàm và cơ sở dữ liệu trong <strong>1 ngày</strong> ở gói Free. Mã của VietExam không chủ động ghi nội dung bài làm hay khóa vào nhật ký.</li>
           <li><strong>Vị trí lưu dữ liệu:</strong> trên bản dùng thử, máy chủ và cơ sở dữ liệu đặt tại <strong>Singapore (ngoài Việt Nam)</strong>. Đơn vị vận hành <strong>bắt buộc phải hỏi tư vấn luật và nhà trường trước khi sử dụng cho kỳ thi thật</strong>.</li>
           <li><strong>Xóa dữ liệu trên bản dùng thử:</strong> bản mã được xóa khỏi bảng đúng hạn 24 giờ, nhưng dấu vết bản mã có thể còn một thời gian ngắn trong tệp nội bộ của Postgres.</li>
         </ul>

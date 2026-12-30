@@ -118,6 +118,14 @@ export function subscribeLiveCounts(
         cache: "no-store",
         credentials: "omit",
       });
+      // Phiên không tồn tại hoặc mã giáo viên không hợp lệ thì dừng nối lại.
+      if (res.status === 401 || res.status === 404) {
+        if (!stopped) {
+          stopped = true;
+          onStatus("closed");
+        }
+        return;
+      }
       if (!res.ok || !res.body) {
         throw new Error(`HTTP ${res.status}`);
       }
