@@ -3,6 +3,7 @@
   "private": true,
   "description": "Công cụ cho cách triển khai Netlify + Supabase. Tách khỏi workspaces để npm ci ở gốc không tải Supabase CLI.",
   "devDependencies": {
+    "postgres": "4.4.0",
     "supabase": "3.8.0"
   }
 }
