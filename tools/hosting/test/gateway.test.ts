@@ -1,5 +1,5 @@
 import { createHmac } from "node:crypto";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import gateway, { config, createGateway, type GatewayOptions } from "../../../netlify/edge-functions/relay-gateway.ts";
 import { HEADER, verify } from "../../../supabase/functions/relay/signature.ts";
 
@@ -212,6 +212,56 @@ describe("cổng: nối đoạn SSE", () => {
   it("lỗi 429 ở đoạn đầu trả nguyên dạng JSON", async () => {
     const res = await live(make([json(429, { error: "rate_limited" })]));
     expect([res.status, await res.json()]).toEqual([429, { error: "rate_limited" }]);
+  });
+});
+
+describe("cổng: Supabase không trả lời", () => {
+  it.each(["GET", "PUT"])("%s treo: 500 internal kèm đủ CORS trước hạn 40 giây của Netlify", async (method) => {
+    vi.useFakeTimers();
+    try {
+      let started!: () => void;
+      const calling = new Promise<void>((resolve) => (started = resolve));
+      // Như fetch thật: chỉ kết thúc khi bị hủy.
+      const t = make([(call) => {
+        started();
+        return new Promise<Response>((_, reject) => call.signal!.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError"))));
+      }]);
+      let res: Response | undefined;
+      void t.send(`/v1/sessions/${ID}`, { method, headers: { origin: SITE }, ...(method === "PUT" && { body: "{}" }) }).then((r) => (res = r));
+      await calling;
+      await vi.advanceTimersByTimeAsync(39_000);
+      expect(res?.status).toBe(500);
+      expect(await res!.json()).toEqual({ error: "internal" });
+      expect(Object.fromEntries(res!.headers)).toMatchObject({
+        "access-control-allow-origin": SITE, "access-control-allow-methods": "GET, POST, PUT, DELETE",
+        "access-control-allow-headers": "authorization, content-type", "access-control-max-age": "600",
+        "cache-control": "no-store", "x-content-type-options": "nosniff", vary: "origin",
+      });
+      expect(t.logs).toEqual(["relay-gateway: request failed: AbortError"]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+  it("luồng đã mở sống lâu hơn thời hạn vẫn nhận sự kiện", async () => {
+    const late = (call: Call) => {
+      const body = new ReadableStream<Uint8Array>({
+        start(out) {
+          out.enqueue(encoder.encode(`: rev 1\n\n${A}\n\n`));
+          const timer = setTimeout(() => {
+            out.enqueue(encoder.encode(`: rev 2\n\n${B}\n\n: session-gone\n\n`));
+            out.close();
+          }, 80);
+          // Như fetch thật: hủy yêu cầu thì thân đang đọc cũng đứt.
+          call.signal!.addEventListener("abort", () => {
+            clearTimeout(timer);
+            try { out.error(new Error("aborted")); } catch { /* đã đóng */ }
+          });
+        },
+      });
+      return new Response(body, { headers: { "content-type": "text/event-stream", "x-relay": "1" } });
+    };
+    const t = make([late], { responseTimeoutMs: 20 });
+    expect(await drain(await live(t))).toEqual({ events: [A, B], end: "close" });
   });
 });
 

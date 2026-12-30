@@ -25,6 +25,8 @@ export interface GatewayOptions {
   fetch?: typeof fetch;
   now?: () => number;
   log?: (line: string) => void;
+  /** Thời hạn chờ header phản hồi của hàm ở lời gọi đầu. Netlify cắt Edge Function sau 40 giây không có header. */
+  responseTimeoutMs?: number;
   /** Thời hạn nối một đoạn SSE mới. */
   joinTimeoutMs?: number;
   /** Cắt luồng đếm bằng lỗi trước khi Netlify tự cắt. Để trống: không cắt. */
@@ -36,7 +38,7 @@ const sse = (block: string) => encoder.encode(`${block}\n\n`);
 const REV = COMMENT.rev(0).slice(0, -1);
 
 export function createGateway(options: GatewayOptions): (request: Request, ip: string) => Promise<Response> {
-  const { functionUrl, secret, ipHashKey, joinTimeoutMs = 10_000, maxStreamMs } = options;
+  const { functionUrl, secret, ipHashKey, responseTimeoutMs = 30_000, joinTimeoutMs = 10_000, maxStreamMs } = options;
   const send = options.fetch ?? fetch;
   const now = options.now ?? Date.now;
   const log = options.log ?? ((line: string) => console.error(line));
@@ -153,7 +155,9 @@ export function createGateway(options: GatewayOptions): (request: Request, ip: s
     request.signal?.addEventListener("abort", () => abort.abort());
     const hashed = await hashIp(ip);
     const hasBody = request.method === "POST" || request.method === "PUT";
-    const upstream = await call(request, hashed, "", abort, hasBody ? request.body : null);
+    // Chỉ chờ header: hủy hẹn giờ ngay khi có, để không cắt thân hay luồng đã mở.
+    const deadline = setTimeout(() => abort.abort(), responseTimeoutMs);
+    const upstream = await call(request, hashed, "", abort, hasBody ? request.body : null).finally(() => clearTimeout(deadline));
     if (!upstream) return reply(500, { error: "internal" });
     const headers = new Headers();
     for (const name of ["content-type", "x-accel-buffering"]) {
