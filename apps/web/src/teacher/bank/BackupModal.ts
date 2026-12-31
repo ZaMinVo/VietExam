@@ -8,12 +8,14 @@ import {
   restoreBackup,
   type Backup,
   type BackupSummary,
+  type RestoreResult,
 } from "../backup";
 
 export interface BackupModalProps {
   open: boolean;
   onClose: () => void;
-  onRestored: () => Promise<void>;
+  /** Runs the restore between the pending sheet writes and the reload. */
+  onRestore: (restore: () => Promise<RestoreResult>) => Promise<void>;
 }
 
 export const DESKTOP_SAVE_NOTICE = "Đã tạo tệp. Chọn nơi lưu trong hộp thoại.";
@@ -86,8 +88,7 @@ export function BackupModal(props: BackupModalProps) {
     setError(null);
     setNotice(null);
     try {
-      await restoreBackup(pendingBackup.backup, restoreMode);
-      await props.onRestored();
+      await props.onRestore(() => restoreBackup(pendingBackup.backup, restoreMode));
       setNotice(
         restoreMode === "merge"
           ? "Đã gộp dữ liệu từ bản sao lưu vào máy."
@@ -117,7 +118,7 @@ export function BackupModal(props: BackupModalProps) {
     h(
       Typography.Paragraph,
       { type: "secondary", style: { fontSize: 13.5, marginBottom: 8 } },
-      "Tệp nén gồm toàn bộ kho môn, câu hỏi, hình ảnh và đề đã tạo. Khóa phiên thi trực tiếp không bao giờ được đưa vào bản sao lưu.",
+      "Tệp nén gồm toàn bộ kho môn, câu hỏi, hình ảnh và đề đã tạo; kết quả của học sinh chỉ có khi thầy cô chọn kèm. Khóa phiên thi trực tiếp không bao giờ được đưa vào bản sao lưu.",
     ),
     h(
       Space,
@@ -130,6 +131,19 @@ export function BackupModal(props: BackupModalProps) {
         },
         "Kèm kết quả bài làm của học sinh (mặc định tắt)",
       ),
+      includeResults
+        ? h(
+            "div",
+            { "data-testid": "backup-student-data-warning" },
+            h(Alert, {
+              type: "warning",
+              showIcon: true,
+              title: "Tệp sẽ có dữ liệu học sinh và không được mã hóa",
+              description:
+                "Gồm bài làm, phiếu giấy đã quét (kèm ảnh thu nhỏ) và danh sách lớp. Ai có tệp đều đọc được: hãy giữ kín, không gửi qua nhóm chung.",
+            }),
+          )
+        : null,
       h(
         Button,
         { type: "primary", loading: busy, onClick: () => void handleExport() },
@@ -176,6 +190,12 @@ export function BackupModal(props: BackupModalProps) {
             h("li", null, `Số câu hỏi: ${pendingBackup.summary.questions}`),
             h("li", null, `Số đề đã tạo: ${pendingBackup.summary.exams}`),
             h("li", null, `Phiên thi kèm theo: ${pendingBackup.summary.sessions} (${pendingBackup.summary.attempts} bài)`),
+            pendingBackup.summary.scans === undefined
+              ? null
+              : h("li", null, `Phiếu giấy đã quét: ${pendingBackup.summary.scans}`),
+            pendingBackup.summary.rosters === undefined
+              ? null
+              : h("li", null, `Danh sách lớp: ${pendingBackup.summary.rosters}`),
           ),
           h(
             Radio.Group,
