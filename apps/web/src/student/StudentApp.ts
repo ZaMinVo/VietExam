@@ -580,7 +580,7 @@ export function StudentApp() {
     h(
       "footer",
       { className: "ve-legal-footer", "data-testid": "student-legal-footer" },
-      h("span", null, "VietExam · Dữ liệu lưu trên máy bạn · "),
+      h("span", null, "VietExam · "),
       h(
         "a",
         { href: "/privacy.html", target: "_blank", rel: "noopener noreferrer" },

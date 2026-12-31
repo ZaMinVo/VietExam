@@ -662,7 +662,7 @@ export function ScannerApp() {
     h(
       "footer",
       { className: "ve-legal-footer", "data-testid": "scanner-legal-footer" },
-      h("span", null, "VietExam · Dữ liệu lưu trên máy bạn · "),
+      h("span", null, "VietExam · "),
       h(
         "a",
         { href: "/privacy.html", target: "_blank", rel: "noopener noreferrer" },

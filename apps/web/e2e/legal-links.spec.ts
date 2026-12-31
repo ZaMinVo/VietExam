@@ -11,6 +11,8 @@ test.describe("Liên kết quyền riêng tư và điều khoản trên khổ đ
       await page.goto(route.path);
       const footer = page.getByTestId(route.footerId);
       await expect(footer).toBeVisible();
+      await expect(footer).toContainText("VietExam · ");
+      await expect(footer).not.toContainText("Dữ liệu lưu trên máy bạn");
 
       const privacyLink = footer.getByRole("link", { name: /Chính sách quyền riêng tư/ });
       const termsLink = footer.getByRole("link", { name: /Điều khoản sử dụng/ });
