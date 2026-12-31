@@ -24,5 +24,11 @@ Dự án iOS đã đủ cấu hình nhưng **chưa build lần nào** vì máy c
 
 ## Còn trong mã web
 
-Web chưa gọi plugin camera/filesystem/share. Trong app không suy ra được địa chỉ relay, nên ô
-địa chỉ mặc định để trống và giáo viên tự nhập.
+Web chưa gọi plugin camera/filesystem/share.
+
+## Địa chỉ máy chủ thi
+
+`sync` điền sẵn `https://vietexam-web.netlify.app` (máy chủ bản thử, chỉ dùng dữ liệu giả)
+vào ô địa chỉ máy chủ; giáo viên vẫn sửa được. Muốn địa chỉ khác, đặt
+`VITE_DEFAULT_RELAY_URL` trước khi chạy `sync`; đặt chuỗi rỗng thì ô để trống.
+Trên Windows, `set VITE_DEFAULT_RELAY_URL=` là xóa biến chứ không đặt rỗng.

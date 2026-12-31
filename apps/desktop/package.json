@@ -8,7 +8,7 @@
   "author": "VietExam",
   "main": "dist/main.js",
   "scripts": {
-    "build": "npm --prefix ../web run build && tsc -p tsconfig.build.json",
+    "build": "node -e \"process.env.VITE_DEFAULT_RELAY_URL??='https://vietexam-web.netlify.app';require('node:child_process').execSync('npm --prefix ../web run build',{stdio:'inherit'})\" && tsc -p tsconfig.build.json",
     "start": "npm run build && electron .",
     "pack:mac": "npm run build && electron-builder --config electron-builder.yml --mac dir --arm64 --publish never",
     "pack:sandbox": "rm -rf release/mas-arm64 && npm run build && (electron-builder --config electron-builder.yml --mac mas --arm64 --publish never || test -d release/mas-arm64/VietExam.app) && sh scripts/sign-adhoc.sh release/mas-arm64/VietExam.app",
