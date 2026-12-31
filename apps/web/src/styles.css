@@ -3249,6 +3249,28 @@ details[open] > .details-summary::before {
   color: var(--ink, #171a1f);
 }
 
+.ve-legal-footer {
+  border-top: 1px solid var(--border, #a9cbd9);
+  padding: 14px 20px calc(14px + env(safe-area-inset-bottom, 0px));
+  text-align: center;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--text-muted, #3f5a67);
+  margin-top: auto;
+}
+
+.ve-legal-footer a {
+  color: var(--accent, #0f4c6b);
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.ve-legal-footer a:hover,
+.ve-legal-footer a:focus-visible {
+  text-decoration: underline;
+}
+
 .scanner-header {
   display: flex;
   flex-direction: column;
