@@ -28,8 +28,11 @@ bộ đệm npm; máy mới sẽ chậm hơn.
 ## Chuẩn bị Supabase tại máy riêng cho buổi tập (đường 1–3)
 
 Nếu máy đã có dữ liệu `vietexam-hosting`, đừng dùng lại: bộ test và `rollback.sql` xóa dữ liệu. Tạo worktree riêng,
-rồi sửa `supabase/config.toml` trong worktree đó (**không commit**): `project_id = "vexdrill-supa"`, `[api] port = 55321`,
-`[db] port = 55322`, `shadow_port = 55320`.
+rồi sửa `supabase/config.toml` trong worktree đó (**không commit**):
+
+- đổi `project_id` thành `"vexdrill-supa"`;
+- **thêm** dòng `port = 55321` vào mục `[api]` (mục này chưa có dòng `port`);
+- trong `[db]`, đổi `port` thành `55322` và `shadow_port` thành `55320`.
 
 ```sh
 npm ci
@@ -75,7 +78,25 @@ npm --workspace=apps/web run build
 | Đoạn khói qua `local-gateway.ts`, hàm và cơ sở dữ liệu mới | đạt |
 | Mở web mới, nhập mẫu, khôi phục 1 phiếu giả và danh sách lớp; đổi sang web cũ cùng địa chỉ; đổi lại | 10 câu, phiếu, danh sách lớp còn nguyên cả ba lần; không lỗi trang; 4 giây |
 
-Kịch bản trình duyệt ở dòng cuối là script chạy một lần, không có trong repo. **Cách trở lại:** phục vụ lại bản
+Tập lại phép kiểm trình duyệt ở dòng cuối (script `webdata.mjs` ở phụ lục), chạy ở gốc một bản sao repo mới:
+
+```sh
+R=$(pwd); D=$(mktemp -d)       # D: chỗ để script, ngoài repo
+awk '$0=="## Phụ lục: `webdata.mjs`"{h=1;next} h&&$0=="```js"{c=1;next} c&&$0=="```"{exit} c' docs/ops/tap-quay-lui.md > "$D/webdata.mjs"
+export VITE_DEFAULT_RELAY_URL=http://127.0.0.1:9    # buổi tập không trỏ vào nền thật
+npm ci
+npx playwright install chromium
+npm --workspace=apps/web run build
+git worktree add --detach "$D/web-truoc" ce1edd3
+(cd "$D/web-truoc" && npm ci --ignore-scripts --workspace=apps/web --workspace=packages/core && npm --workspace=apps/web run build)
+node "$D/webdata.mjs" "$R" "$R/apps/web/dist" "$D/web-truoc/apps/web/dist"
+git worktree remove --force "$D/web-truoc" && rm -rf "$D"
+```
+
+Đạt khi: ba dòng `web mới`, `web cũ`, `trở lại web mới` cùng có `"questions":10`, `"roster":"111, 222"`,
+`"scans":["tu-tep.png"]`; `web cũ: phiếu hiện true`; `lỗi trang []`; dòng cuối `XONG`.
+
+**Cách trở lại:** phục vụ lại bản
 `apps/web/dist` mới (trên Netlify: Publish deploy bản mới).
 
 Chưa kiểm: header, chuyển hướng và Edge Function thật của Netlify; giao diện web cũ tạo phiên thi qua cổng; service worker
@@ -151,7 +172,27 @@ Chưa tập: bản mới không healthy
 ## 5. App desktop: quay về 0.2.0
 
 Cách tập: tạo hồ sơ riêng bằng bản `main` (10 câu mẫu, 1 phiếu giả, danh sách lớp `111, 222`), chép hồ sơ, mở **bản
-sao** bằng 0.2.0, rồi mở lại bằng `main`. Script chạy một lần, không có trong repo.
+sao** bằng 0.2.0, rồi mở lại bằng `main`. Script là `desk.mjs` ở phụ lục.
+
+Tập lại (macOS arm64, có cửa sổ app hiện lên; chạy ở gốc một bản sao repo mới):
+
+```sh
+unset ELECTRON_RUN_AS_NODE    # nếu còn biến này, Electron chạy như Node và app không mở
+export VITE_DEFAULT_RELAY_URL=http://127.0.0.1:9    # buổi tập không trỏ vào nền thật
+R=$(pwd); D=$(mktemp -d)       # D: chỗ để script và bản 0.2.0, ngoài repo
+awk '$0=="## Phụ lục: `desk.mjs`"{h=1;next} h&&$0=="```js"{c=1;next} c&&$0=="```"{exit} c' docs/ops/tap-quay-lui.md > "$D/desk.mjs"
+npm ci
+npm --workspace=apps/desktop run build
+git worktree add --detach "$D/ma-020" v0.2.0
+(cd "$D/ma-020" && npm ci && npm --workspace=apps/desktop run build)
+U=https://github.com/ZaMinVo/VietExam/releases/download/v0.2.0
+(cd "$D" && curl -fsSLO "$U/VietExam-0.2.0-arm64-mac.zip" && curl -fsSLO "$U/SHA256SUMS" \
+  && shasum -a 256 -c --ignore-missing SHA256SUMS && ditto -x -k VietExam-0.2.0-arm64-mac.zip ban-020)
+node "$D/desk.mjs" "$R" "$D/ban-020/VietExam.app" "$D/ma-020"
+git worktree remove --force "$D/ma-020" && rm -rf "$D"
+```
+
+Đạt khi các dòng in ra khớp bảng dưới (`class_data` của tệp 0.2.0 xuất là `null`) và dòng cuối là `XONG`.
 
 Bản phát hành 0.2.0 cố ý không chạy với cờ gỡ lỗi nên không điều khiển tự động được. Vì vậy phần đọc dữ liệu dùng **mã
 nguồn tag `v0.2.0`** (`f152cdc`) chạy chưa đóng gói. Tệp `VietExam-0.2.0-arm64-mac.zip` từ GitHub (khớp `SHA256SUMS`)
@@ -203,4 +244,227 @@ const read = async (s) => {
 if (mode === "create") { const s = await create(); await read(s); writeFileSync(file, JSON.stringify(s), { mode: 0o600 }); console.log("tạo + đọc: ĐẠT"); }
 else { await read(JSON.parse(readFileSync(file))); const s = await create(); await read(s);
   need(await call("DELETE", s.path, { token: s.token }), 204, "xóa"); console.log("phiên cũ còn đọc được; tạo/nộp/kéo/xóa phiên mới: ĐẠT"); }
+```
+
+## Phụ lục: `webdata.mjs`
+
+```js
+// Mở web cũ trên dữ liệu do web mới tạo (cùng origin, cùng hồ sơ trình duyệt). Dữ liệu giả.
+import { createRequire } from "node:module";
+import { createServer } from "node:http";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, extname, normalize, resolve } from "node:path";
+const [repo, newDist, oldDist] = process.argv.slice(2).map((p) => resolve(p));
+const { chromium } = createRequire(join(repo, "apps/web/package.json"))("@playwright/test");
+let dir = newDist;
+const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".svg": "image/svg+xml", ".png": "image/png" };
+const server = createServer((q, r) => {
+  const p = normalize(new URL(q.url, "http://x").pathname);
+  let body, ext = extname(p);
+  try { body = readFileSync(join(dir, p === "/" ? "index.html" : p)); if (p === "/") ext = ".html"; }
+  catch { r.writeHead(404); return r.end(); }
+  r.writeHead(200, { "content-type": types[ext] ?? "application/octet-stream", "cache-control": "no-store" }); r.end(body);
+});
+await new Promise((ok) => server.listen(0, "127.0.0.1", ok));
+const url = "http://127.0.0.1:" + server.address().port + "/";
+const dump = (page) => page.evaluate(async () => {
+  const db = await new Promise((r) => { const q = indexedDB.open("vietexam-teacher-db"); q.onsuccess = () => r(q.result); });
+  const all = (s) => new Promise((r) => { const q = db.transaction(s).objectStore(s).getAll(); q.onsuccess = () => r(q.result); });
+  const out = { dbVersion: db.version, questions: (await all("bank_questions")).length };
+  for (const row of await all("meta")) {
+    if (row.key.endsWith("/omrScans")) out.scans = row.value.map((s) => s.fileName);
+    if (row.key.endsWith("/omrRoster")) out.roster = row.value;
+  }
+  db.close();
+  return out;
+});
+const openScanTab = async (page) => {
+  await page.getByRole("button", { name: /Thi giấy:/ }).click();
+  await page.getByRole("button", { name: "In & chấm phiếu" }).click();
+  await page.getByTestId("phone-scan-panel").waitFor();
+};
+const scanShown = async (page) => { await openScanTab(page); await page.getByText("tu-tep.png").first().waitFor(); return true; };
+const gz = (page, text) => page.evaluate(async (json) => [...new Uint8Array(await new Response(new Blob([json]).stream().pipeThrough(new CompressionStream("gzip"))).arrayBuffer())], text).then((a) => Buffer.from(a));
+const fake = JSON.stringify({ format: "vietexam-backup", version: 1, created_at: "2026-01-01T00:00:00.000Z",
+  banks: [{ id: "default", subject: "Kho", grade: "chung", school_year: "2026", name: "Kho chung", created_at: "2026-01-01T00:00:00.000Z", archived: false }],
+  questions: [], exams: [], media: {}, meta: [], warnings: [], sessions: [], attempts: [],
+  class_data: [{ bank_id: "default", roster: "111, 222", scans: [{ id: "tu-tep", fileName: "tu-tep.png", source: "file", status: "needs_review", elapsedMs: 1, thumbnailUrl: "data:image/jpeg;base64,/9j/4AAQSkZJRg==", sheet: null, confirmed: null, errorCode: null, errorMessage: null }] }] });
+async function restore(page, buffer) {
+  await page.getByRole("button", { name: "Sao lưu / Khôi phục" }).click();
+  await page.locator("#backup-file-upload").setInputFiles({ name: "gia.vietexam", mimeType: "application/gzip", buffer });
+  const preview = await page.getByTestId("backup-preview").innerText();
+  await page.getByRole("dialog").getByRole("button", { name: "Khôi phục (Gộp)" }).click();
+  await page.getByRole("dialog").getByText(/Đã gộp dữ liệu/).waitFor();
+  await page.locator(".ant-modal-footer").getByRole("button", { name: "Đóng" }).click();
+  return preview.replace(/\n+/g, " | ");
+}
+async function exportBackup(page) {
+  await page.evaluate(() => {
+    const make = URL.createObjectURL.bind(URL);
+    URL.createObjectURL = (b) => { window.__blob = b; return make(b); };
+    HTMLAnchorElement.prototype.click = function () {};
+  });
+  await page.getByRole("button", { name: "Sao lưu / Khôi phục" }).click();
+  await page.getByRole("dialog").getByText(/Kèm kết quả/).click();
+  await page.getByRole("button", { name: /Tải tệp sao lưu/ }).click();
+  await page.waitForFunction(() => window.__blob);
+  return page.evaluate(async () => JSON.parse(await new Response(window.__blob.stream().pipeThrough(new DecompressionStream("gzip"))).text()));
+}
+const log = (n, v) => console.log(n, JSON.stringify(v));
+const profile = mkdtempSync(join(tmpdir(), "vexdrill-web-"));
+const context = await chromium.launchPersistentContext(profile, { serviceWorkers: "block" });
+try {
+  const page = await context.newPage();
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  const open = async () => { await page.goto(url); await page.getByRole("button", { name: /^Kho câu hỏi/ }).waitFor(); return page.evaluate(() => document.querySelector("script[src*=assets]")?.getAttribute("src")); };
+  log("web mới: gói", await open());
+  await page.getByRole("button", { name: "Nhập dữ liệu mẫu" }).click();
+  await page.getByText(/Đã nhập 10 câu/).waitFor();
+  await restore(page, await gz(page, fake));
+  log("web mới", await dump(page));
+  dir = oldDist;
+  log("web cũ: gói", await open());
+  log("web cũ", await dump(page));
+  log("web cũ: phiếu hiện", await scanShown(page));
+  dir = newDist;
+  log("trở lại web mới: gói", await open());
+  log("trở lại web mới", await dump(page));
+  log("lỗi trang", errors);
+  console.log("XONG");
+} finally {
+  await context.close(); server.close(); rmSync(profile, { recursive: true, force: true });
+}
+```
+
+## Phụ lục: `desk.mjs`
+
+```js
+// Tập quay lui app desktop: bản main -> 0.2.0 -> bản main, trên bản sao hồ sơ có dữ liệu giả.
+import { createRequire } from "node:module";
+import { spawn } from "node:child_process";
+import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+const [repo, oldApp, oldRepo] = process.argv.slice(2).map((p) => resolve(p));
+const req = createRequire(join(repo, "apps/desktop/package.json"));
+const { chromium } = req("@playwright/test");
+const newBin = req("electron");
+const root = mkdtempSync(join(tmpdir(), "vexdrill-desk-"));
+const children = new Set(); // chỉ các tiến trình script này mở
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+async function launch(bin, args, profile) {
+  rmSync(join(profile, "DevToolsActivePort"), { force: true });
+  const t = Date.now();
+  const child = spawn(bin, [...args, `--user-data-dir=${profile}`, "--remote-debugging-port=0"], { stdio: "ignore" });
+  children.add(child);
+  const exited = new Promise((r) => child.once("exit", r));
+  const file = join(profile, "DevToolsActivePort");
+  for (let i = 0; i < 900 && !existsSync(file); i++) await sleep(100);
+  await sleep(200);
+  const browser = await chromium.connectOverCDP(`http://127.0.0.1:${readFileSync(file, "utf8").split("\n")[0]}`);
+  const context = browser.contexts()[0];
+  const page = context.pages()[0] ?? (await context.waitForEvent("page"));
+  await page.waitForLoadState();
+  page.setDefaultTimeout(20000);
+  await page.getByRole("button", { name: /^Kho câu hỏi/ }).waitFor();
+  const ms = Date.now() - t;
+  // Chỉ tắt đúng tiến trình do script này mở.
+  const close = async () => { await sleep(800); child.kill("SIGTERM"); await exited; await browser.close().catch(() => {}); };
+  return { page, close, ms };
+}
+const dump = (page) => page.evaluate(async () => {
+  const db = await new Promise((r) => { const q = indexedDB.open("vietexam-teacher-db"); q.onsuccess = () => r(q.result); });
+  const all = (s) => new Promise((r) => { const q = db.transaction(s).objectStore(s).getAll(); q.onsuccess = () => r(q.result); });
+  const out = { dbVersion: db.version, questions: (await all("bank_questions")).length };
+  for (const row of await all("meta")) {
+    if (row.key.endsWith("/omrScans")) out.scans = row.value.map((s) => s.fileName);
+    if (row.key.endsWith("/omrRoster")) out.roster = row.value;
+  }
+  db.close();
+  return out;
+});
+const openScanTab = async (page) => {
+  await page.getByRole("button", { name: /Thi giấy:/ }).click();
+  await page.getByRole("button", { name: "In & chấm phiếu" }).click();
+  await page.getByTestId("phone-scan-panel").waitFor();
+};
+const scanShown = async (page) => { await openScanTab(page); await page.getByText("tu-tep.png").first().waitFor(); return true; };
+const gz = (page, text) => page.evaluate(async (json) => [...new Uint8Array(await new Response(new Blob([json]).stream().pipeThrough(new CompressionStream("gzip"))).arrayBuffer())], text).then((a) => Buffer.from(a));
+const fake = JSON.stringify({ format: "vietexam-backup", version: 1, created_at: "2026-01-01T00:00:00.000Z",
+  banks: [{ id: "default", subject: "Kho", grade: "chung", school_year: "2026", name: "Kho chung", created_at: "2026-01-01T00:00:00.000Z", archived: false }],
+  questions: [], exams: [], media: {}, meta: [], warnings: [], sessions: [], attempts: [],
+  class_data: [{ bank_id: "default", roster: "111, 222", scans: [{ id: "tu-tep", fileName: "tu-tep.png", source: "file", status: "needs_review", elapsedMs: 1, thumbnailUrl: "data:image/jpeg;base64,/9j/4AAQSkZJRg==", sheet: null, confirmed: null, errorCode: null, errorMessage: null }] }] });
+async function restore(page, buffer) {
+  await page.getByRole("button", { name: "Sao lưu / Khôi phục" }).click();
+  await page.locator("#backup-file-upload").setInputFiles({ name: "gia.vietexam", mimeType: "application/gzip", buffer });
+  const preview = await page.getByTestId("backup-preview").innerText();
+  await page.getByRole("dialog").getByRole("button", { name: "Khôi phục (Gộp)" }).click();
+  await page.getByRole("dialog").getByText(/Đã gộp dữ liệu/).waitFor();
+  await page.locator(".ant-modal-footer").getByRole("button", { name: "Đóng" }).click();
+  return preview.replace(/\n+/g, " | ");
+}
+async function exportBackup(page) {
+  await page.evaluate(() => {
+    const make = URL.createObjectURL.bind(URL);
+    URL.createObjectURL = (b) => { window.__blob = b; return make(b); };
+    HTMLAnchorElement.prototype.click = function () {};
+  });
+  await page.getByRole("button", { name: "Sao lưu / Khôi phục" }).click();
+  await page.getByRole("dialog").getByText(/Kèm kết quả/).click();
+  await page.getByRole("button", { name: /Tải tệp sao lưu/ }).click();
+  await page.waitForFunction(() => window.__blob);
+  return page.evaluate(async () => JSON.parse(await new Response(window.__blob.stream().pipeThrough(new DecompressionStream("gzip"))).text()));
+}
+const log = (name, value) => console.log(name, JSON.stringify(value));
+const released = join(oldApp, "Contents/MacOS/VietExam");
+const oldBin = createRequire(join(oldRepo, "apps/desktop/package.json"))("electron");
+const oldArgs = [join(oldRepo, "apps/desktop")];
+const newArgs = [join(repo, "apps/desktop")];
+try {
+  const original = join(root, "goc"), copy = join(root, "sao"), empty = join(root, "trong");
+  let app = await launch(newBin, newArgs, original);
+  await app.page.getByRole("button", { name: "Nhập dữ liệu mẫu" }).click();
+  await app.page.getByText(/Đã nhập 10 câu/).waitFor();
+  await restore(app.page, await gz(app.page, fake));
+  const newFile = await exportBackup(app.page);
+  log("main: hồ sơ gốc", await dump(app.page));
+  log("main: tệp xuất có class_data", newFile.class_data?.map((c) => ({ scans: c.scans.length, roster: c.roster })) ?? null);
+  const buffer = await gz(app.page, JSON.stringify(newFile));
+  await app.close();
+  cpSync(original, copy, { recursive: true });
+
+  app = await launch(oldBin, oldArgs, copy);
+  log("0.2.0: mở sau (ms)", app.ms);
+  log("0.2.0: trên bản sao", await dump(app.page));
+  log("0.2.0: phiếu hiện trên màn hình", await scanShown(app.page));
+  await app.page.reload();
+  const oldFile = await exportBackup(app.page);
+  log("0.2.0: tệp xuất", { questions: oldFile.questions.length, banks: oldFile.banks.length, class_data: oldFile.class_data ?? null });
+  await app.close();
+
+  app = await launch(oldBin, oldArgs, empty);
+  log("0.2.0 máy trống: xem trước tệp của main", await restore(app.page, buffer));
+  log("0.2.0 máy trống: sau khôi phục", await dump(app.page));
+  await app.close();
+
+  const rel = spawn(released, [`--user-data-dir=${copy}`], { stdio: "ignore" });
+  children.add(rel);
+  let relExit = null;
+  const relDone = new Promise((r) => rel.once("exit", (code, signal) => { relExit = { code, signal }; r(); }));
+  await sleep(20000);
+  log("bản phát hành 0.2.0 trên bản sao: còn chạy sau 20 giây", relExit === null);
+  rel.kill("SIGTERM");
+  await relDone;
+  app = await launch(newBin, newArgs, copy);
+  log("trở lại main: mở sau (ms)", app.ms);
+  log("trở lại main: trên bản sao", await dump(app.page));
+  log("trở lại main: phiếu hiện trên màn hình", await scanShown(app.page));
+  await app.close();
+  console.log("XONG");
+} finally {
+  for (const c of children) c.kill("SIGTERM"); // còn sót khi script lỗi giữa chừng
+  rmSync(root, { recursive: true, force: true });
+}
 ```
