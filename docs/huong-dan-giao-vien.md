@@ -72,7 +72,7 @@ Dữ liệu nằm trên máy của thầy cô. Mất máy hoặc xóa dữ liệ
 
 ## 8. Xóa dữ liệu lớp
 
-Sau khi đã xuất báo cáo và không cần giữ bài nữa, bấm **Xóa dữ liệu lớp** → **Xác nhận xóa dữ liệu lớp**. Thi giấy: nút nằm ở **Thi giấy → In & chấm phiếu**. Thi online: ở **Mở phiên (QR)**. Kho câu hỏi và đề được giữ lại. App nhắc khi có phiên thi lưu quá 180 ngày.
+Sau khi đã xuất báo cáo và không cần giữ bài nữa, bấm **Xóa dữ liệu lớp** → **Xác nhận xóa dữ liệu lớp**. Hai nút xóa phạm vi khác nhau: nút ở **Thi giấy → In & chấm phiếu** chỉ xóa phiếu đã quét và danh sách lớp, **không** xóa phiên và bài thi online. Muốn xóa cả bài thi online, bấm nút ở **Mở phiên (QR)**; nút này xóa cả phiếu đã quét. Nếu app báo chưa xóa được trên máy chủ thì làm lại khi có mạng. Kho câu hỏi và đề được giữ lại. App nhắc khi có phiên thi lưu quá 180 ngày.
 
 ## 9. Cập nhật app
 
