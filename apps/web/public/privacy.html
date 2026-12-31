@@ -169,6 +169,7 @@
           <li>Không sử dụng cookie quảng cáo, mạng quảng cáo hay công cụ phân tích bên thứ ba.</li>
           <li>Không gửi số liệu sử dụng (telemetry), báo lỗi tự động hay nội dung đề thi lên máy chủ bên ngoài.</li>
           <li>Service Worker chỉ lưu vỏ ứng dụng (HTML, JS, CSS, biểu tượng) để chạy ngoại tuyến; <strong>không</strong> lưu phản hồi từ máy chủ trung chuyển (<code>/v1/</code>) hay dữ liệu học sinh.</li>
+          <li><strong>Kiểm tra bản mới (chỉ app desktop):</strong> khi mở app (tối đa mỗi ngày một lần) và khi giáo viên bấm <em>"Trợ giúp → Kiểm tra bản mới…"</em>, app gọi GitHub để đọc danh sách bản phát hành công khai và báo khi có bản mới (không tự tải hay cài). Yêu cầu không kèm dữ liệu giáo viên, dữ liệu học sinh, mã máy, token hay cookie, nhưng GitHub thấy <strong>địa chỉ IP</strong> và thông tin kết nối thông thường. Bản web, iOS và Mac App Store không thực hiện kiểm tra này.</li>
         </ul>
 
         <h2>5. Quyền xóa dữ liệu và lưu ý ngoài phạm vi</h2>
