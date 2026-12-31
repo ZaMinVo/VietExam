@@ -137,3 +137,34 @@ test("lượt ghi còn chờ lúc khôi phục không bị mất và không đè
   await expect(page.getByText("tu-tep.png")).toBeVisible();
   await expect(page.getByText("dang-cho.png")).toBeVisible();
 });
+
+test("phiếu nhận trong lúc đang khôi phục được chờ rồi ghi thêm, không đè phiếu trong tệp", async ({ page }) => {
+  await openScanTab(page);
+  // Giữ một giao dịch ghi trên store meta để khôi phục đứng chờ cho tới khi thả.
+  await page.evaluate(async () => {
+    const db = await new Promise<IDBDatabase>((resolve) => {
+      const request = indexedDB.open("vietexam-teacher-db");
+      request.onsuccess = () => resolve(request.result);
+    });
+    const store = db.transaction("meta", "readwrite").objectStore("meta");
+    const held = window as unknown as { releaseLock?: boolean };
+    const spin = () => {
+      const request = store.get("x");
+      request.onsuccess = () => (held.releaseLock ? db.close() : spin());
+    };
+    spin();
+  });
+  await page.getByRole("button", { name: "Sao lưu / Khôi phục" }).click();
+  const buffer = await gzip(page, BACKUP_JSON);
+  await page.locator("#backup-file-upload").setInputFiles({ name: "gia.vietexam", mimeType: "application/gzip", buffer });
+  await page.getByRole("dialog").getByRole("button", { name: "Khôi phục (Gộp)" }).click();
+  // Chờ có chủ đích: chưa có dấu hiệu nào trên màn hình khi khôi phục và lượt ghi còn đứng sau khóa.
+  await page.waitForTimeout(500);
+  await upload(page, "trong-luc.png");
+  await page.waitForTimeout(1500);
+  await page.evaluate(() => {
+    (window as unknown as { releaseLock?: boolean }).releaseLock = true;
+  });
+  await expect(page.getByRole("dialog").getByText(/Đã gộp dữ liệu/)).toBeVisible();
+  await expect.poll(() => storedNames(page)).toEqual(["trong-luc.png", "tu-tep.png"]);
+});
