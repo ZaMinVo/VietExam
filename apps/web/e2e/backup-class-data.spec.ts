@@ -99,8 +99,23 @@ test("cảnh báo nằm cạnh nút xuất khi chọn kèm kết quả và còn 
   await expect(warning).toContainText("danh sách lớp");
   await expect(warning).toContainText("không được mã hóa");
   const button = page.getByRole("button", { name: "Tải tệp sao lưu (.vietexam)" });
-  const [warningBox, buttonBox] = [await warning.boundingBox(), await button.boundingBox()];
-  expect(buttonBox!.y - (warningBox!.y + warningBox!.height)).toBeLessThan(24);
+  const modal = page.locator(".ant-modal");
+  // Chờ hiệu ứng mở hộp thoại (ant-zoom-appear) kết thúc trước khi đo vị trí.
+  await expect(modal).toHaveCSS("opacity", "1");
+  await expect(modal).toHaveCSS("transform", "none");
+  await expect(modal).not.toHaveClass(/ant-zoom/);
+  const gap = await page.evaluate(() => {
+    const w = document.querySelector('[data-testid="backup-student-data-warning"]');
+    const b = [...document.querySelectorAll(".ant-modal button")].find((el) =>
+      el.textContent?.includes("Tải tệp sao lưu (.vietexam)"),
+    );
+    if (!w || !b) return null;
+    const warningBox = w.getBoundingClientRect();
+    const buttonBox = b.getBoundingClientRect();
+    return buttonBox.y - (warningBox.y + warningBox.height);
+  });
+  expect(gap).not.toBeNull();
+  expect(gap!).toBeLessThan(24);
   const download = page.waitForEvent("download");
   await button.click();
   await download;
