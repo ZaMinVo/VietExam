@@ -576,6 +576,26 @@ export function StudentApp() {
     );
   }
 
+  const renderLegalFooter = () =>
+    h(
+      "footer",
+      { className: "ve-legal-footer", "data-testid": "student-legal-footer" },
+      h("span", null, "VietExam · Dữ liệu lưu trên máy bạn · "),
+      h(
+        "a",
+        { href: "/privacy.html", target: "_blank", rel: "noopener noreferrer" },
+        "Chính sách quyền riêng tư",
+        h("span", { className: "sr-only" }, " (mở thẻ mới)"),
+      ),
+      h("span", null, " · "),
+      h(
+        "a",
+        { href: "/terms.html", target: "_blank", rel: "noopener noreferrer" },
+        "Điều khoản sử dụng",
+        h("span", { className: "sr-only" }, " (mở thẻ mới)"),
+      ),
+    );
+
   if (loadError && !exam) {
     return h(
       "div",
@@ -604,6 +624,7 @@ export function StudentApp() {
             : null,
         ),
       ),
+      renderLegalFooter(),
     );
   }
 
@@ -1048,5 +1069,6 @@ export function StudentApp() {
               );
             })(),
     ),
+    renderLegalFooter(),
   );
 }

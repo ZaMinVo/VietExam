@@ -659,5 +659,23 @@ export function ScannerApp() {
                   ),
             ),
           ),
+    h(
+      "footer",
+      { className: "ve-legal-footer", "data-testid": "scanner-legal-footer" },
+      h("span", null, "VietExam · Dữ liệu lưu trên máy bạn · "),
+      h(
+        "a",
+        { href: "/privacy.html", target: "_blank", rel: "noopener noreferrer" },
+        "Chính sách quyền riêng tư",
+        h("span", { className: "sr-only" }, " (mở thẻ mới)"),
+      ),
+      h("span", null, " · "),
+      h(
+        "a",
+        { href: "/terms.html", target: "_blank", rel: "noopener noreferrer" },
+        "Điều khoản sử dụng",
+        h("span", { className: "sr-only" }, " (mở thẻ mới)"),
+      ),
+    ),
   );
 }
