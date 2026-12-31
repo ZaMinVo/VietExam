@@ -21,7 +21,7 @@ Mọi thứ dưới đây mới chạy với Supabase tại máy, hoặc chưa c
 - Cổng Netlify (`netlify/edge-functions/`) và `netlify.toml`: header, đường dẫn dự phòng, 404, Pretty URLs.
 - Lệnh cài lúc build trên Netlify (design D8). `netlify.toml` đặt `NPM_FLAGS = "--version"` để bỏ bước Netlify tự cài, rồi lệnh build chạy `npm ci --ignore-scripts` cho `apps/web` và `packages/core`; `npm_config_ignore_scripts = "true"` là chốt dự phòng. [Tài liệu Netlify](https://docs.netlify.com/build/configure-builds/manage-dependencies/) chỉ nói `NPM_FLAGS` là cờ cho `npm install`, **không có tùy chọn chính thức để bỏ bước cài**; `--version` là cách cộng đồng dùng ([diễn đàn Netlify](https://answers.netlify.com/t/how-can-i-use-npm-ci-instead-of-npm-install/12570)). Ở lần build đầu, mở nhật ký và kiểm: bước cài tự động chỉ in số phiên bản npm, không cài gói nào.
 - SSE 45 phút, cách cắt luồng, ngắt người đọc chậm, thân 2 MiB, IP, header, nhật ký, hạn CPU của hàm (task 1.3).
-- Tải 60 học sinh (7.1) và **mọi đường quay lui** (7.3).
+- Tải 60 học sinh (7.1) và **mọi đường quay lui** (7.3; phần tại máy đã tập, xem [tap-quay-lui.md](tap-quay-lui.md)).
 
 ## 1. Tạo tài khoản và project thử (task 1.2)
 
@@ -153,13 +153,13 @@ Một lớp 60 học sinh (ước lượng trong design.md): khoảng 3.200 yêu
 
 Sau khi triển khai, kiểm: `curl -I https://<tên>.netlify.app/` có đủ header bảo mật; tạo phiên, nộp, kéo bài, xóa phiên; gọi thẳng `RELAY_FUNCTION_URL` phải nhận 404.
 
-## 6. Quay lui (chưa tập lần nào)
+## 6. Quay lui (đã tập tại máy, chưa tập trên nền thật)
 
-Không quay lui giữa giờ thi nếu còn cách khác.
+Lệnh, thời gian đo được và cách trở lại: [tap-quay-lui.md](tap-quay-lui.md). Không quay lui giữa giờ thi nếu còn cách khác.
 
 **a. Lỗi do bản web/cổng mới:** Netlify → Deploys → chọn bản trước → **Publish deploy**, rồi khóa tự xuất bản (Lock) tới khi sửa xong.
 
-**b. Lỗi do bản hàm mới:** Deploy online với `part = function`, `commit = <SHA tốt, đủ 40 ký tự, đã có trên main>`. Cơ sở dữ liệu giữ nguyên.
+**b. Lỗi do bản hàm mới:** Deploy online với `part = function`, `commit = <SHA tốt, đủ 40 ký tự, đã có trên main>`. Cơ sở dữ liệu giữ nguyên. **Không chọn SHA trước `bebfb56`** (chưa bắt buộc TLS có kiểm chứng chỉ).
 
 **c. Lỗi do nền tảng:** chạy cách Docker trong [deploy/README.md](../../deploy/README.md). Bản Docker là **địa chỉ mới**: giáo viên tạo phiên mới và gửi link mới; bài học sinh chưa gửi **không** chuyển theo. Trước khi chuyển (khi bản cũ còn mở được):
 
