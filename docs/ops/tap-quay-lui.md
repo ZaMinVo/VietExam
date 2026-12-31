@@ -6,6 +6,9 @@ Chỉ dùng dữ liệu giả. Máy tập: macOS arm64, Node 24.10.0, Docker 28.
 Mã "mới" là `95655b6`. Mã "trước" ghi ở từng đường. Thời gian là một lần đo trên máy tập, đã có sẵn ảnh Docker nền và
 bộ đệm npm; máy mới sẽ chậm hơn.
 
+Các khối lệnh có chú thích sau dấu `#`. Dán vào zsh (mặc định trên macOS) thì chạy `setopt interactivecomments` trước,
+nếu không biến như `D` sẽ bị rỗng.
+
 ## Kết quả
 
 | Đường lui | Tại máy | Trên nền thật |
