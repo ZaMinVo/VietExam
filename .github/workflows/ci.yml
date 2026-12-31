@@ -87,7 +87,7 @@ jobs:
           EOF
 
   # Phần máy chủ thi trên Supabase, chạy hoàn toàn tại máy của runner (Docker): không có khóa thật.
-  # Bộ hợp đồng tests/contract với RELAY_TARGET=supabase chưa có (task 2.4); khi có thì thêm một bước ở đây.
+  # Job check chạy tests/contract với đích relay (mặc định); job này chạy lại đúng bộ đó với đích Supabase.
   supabase:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -99,7 +99,11 @@ jobs:
         with:
           node-version: 24
           cache: npm
-          cache-dependency-path: tools/hosting/package-lock.json
+          cache-dependency-path: |
+            package-lock.json
+            tools/hosting/package-lock.json
+      # vitest và apps/relay cho bộ hợp đồng.
+      - run: npm ci --ignore-scripts
       - run: npm ci --ignore-scripts
         working-directory: tools/hosting
       - name: Khởi động Supabase tại máy (áp migration)
@@ -145,6 +149,15 @@ jobs:
           assert.equal(unsigned.status, 404);
           console.log("Gọi thử /v1: đạt");
           EOF
+      # Dùng hàm mà bước trên để chạy nền; đích này tự mở cổng riêng và xóa dữ liệu relay trước mỗi kịch bản.
+      - name: Test hợp đồng /v1 với đích Supabase tại máy
+        env:
+          RELAY_TARGET: supabase
+          RELAY_DB_CONTAINER: supabase_db_vietexam-hosting
+        run: |
+          set -a; . tools/hosting/.env.local; set +a
+          echo "RELAY_TARGET=$RELAY_TARGET"
+          npx --no-install vitest run tests/contract --no-file-parallelism --reporter=verbose
       - name: Log khi hỏng
         if: failure()
         run: tail -n 50 "$RUNNER_TEMP"/*.log || true
