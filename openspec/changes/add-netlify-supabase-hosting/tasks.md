@@ -51,7 +51,7 @@ Chủ dự án duyệt ngày 30/12/2026. Mục 1.2 đến 1.4 cần tài khoản
 - [x] 5.4 Trang sửa `subscribeLiveCounts` để nối lại sau khi luồng kết thúc êm.
   - Bằng chứng: PR #113, `apps/web/test/liveCountsReconnect.test.ts` đạt.
 - [x] 5.5 Trang cập nhật trang quyền riêng tư; An cập nhật `SECURITY.md` và `README.md`.
-  - Bằng chứng: PR #113: `privacy.html` mục 2b, `SECURITY.md`, `README.md`. Email liên hệ thuộc task 6.4.
+  - Bằng chứng: PR #113: `privacy.html` mục 2b, `README.md`; PR #110 (commit 3261334): `SECURITY.md`. Email liên hệ thuộc task 6.4.
 
 ## 6. Triển khai và quay lui
 
