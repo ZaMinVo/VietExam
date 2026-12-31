@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "sync": "npm --prefix ../web run build && cap sync ios && find ios/App/App/public -name '*.map' -delete"
+    "sync": "node -e \"process.env.VITE_DEFAULT_RELAY_URL??='https://vietexam-web.netlify.app';require('node:child_process').execSync('npm --prefix ../web run build',{stdio:'inherit'})\" && cap sync ios && find ios/App/App/public -name '*.map' -delete"
   },
   "dependencies": {
     "@capacitor/camera": "9.0.0",
