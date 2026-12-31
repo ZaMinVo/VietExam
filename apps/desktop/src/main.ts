@@ -1,4 +1,4 @@
-import { app, BrowserWindow, Menu, net, protocol, session, shell } from "electron";
+import { app, BrowserWindow, dialog, Menu, net, protocol, session, shell } from "electron";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import {
@@ -11,6 +11,7 @@ import {
   refusesToStart,
   resolveAppFile,
 } from "./policy.js";
+import { createUpdateChecker, UPDATE_TEXT } from "./updateCheck.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const webRoot = join(here, app.isPackaged ? "../web" : "../../web/dist");
@@ -83,6 +84,22 @@ function createWindow(): void {
   void window.loadURL(`${APP_ORIGIN}/`);
 }
 
+function updateChecker() {
+  return createUpdateChecker({
+    currentVersion: app.getVersion(),
+    platform: process.platform,
+    stateFile: join(app.getPath("userData"), "update-check.json"),
+    now: Date.now,
+    fetch: (url, init) => net.fetch(url, init),
+    showMessage: (message) => {
+      const options = { type: "info" as const, ...message };
+      const [window] = BrowserWindow.getAllWindows();
+      return window ? dialog.showMessageBox(window, options) : dialog.showMessageBox(options);
+    },
+    openExternal: (url) => shell.openExternal(url),
+  });
+}
+
 if (refusesToStart(app.isPackaged, (name) => app.commandLine.hasSwitch(name))) {
   app.exit(1);
 } else if (!app.requestSingleInstanceLock()) {
@@ -96,6 +113,8 @@ if (refusesToStart(app.isPackaged, (name) => app.commandLine.hasSwitch(name))) {
   void app.whenReady().then(() => {
     serveWebApp();
     restrictPermissions();
+    // Bản Mac App Store cập nhật qua store nên không tự kiểm và không có mục menu.
+    const updates = process.mas ? null : updateChecker();
     Menu.setApplicationMenu(
       Menu.buildFromTemplate([
         ...(process.platform === "darwin" ? [{ role: "appMenu" as const }] : []),
@@ -103,9 +122,13 @@ if (refusesToStart(app.isPackaged, (name) => app.commandLine.hasSwitch(name))) {
         { role: "editMenu" },
         { label: "View", submenu: [{ role: "resetZoom" }, { role: "zoomIn" }, { role: "zoomOut" }, { role: "togglefullscreen" }] },
         { role: "windowMenu" },
+        ...(updates
+          ? [{ role: "help" as const, label: UPDATE_TEXT.helpMenu, submenu: [{ label: UPDATE_TEXT.checkItem, click: () => void updates.checkNow() }] }]
+          : []),
       ]),
     );
     createWindow();
+    if (app.isPackaged) void updates?.checkOnStart();
     app.on("activate", () => {
       if (BrowserWindow.getAllWindows().length === 0) createWindow();
     });
