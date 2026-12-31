@@ -68,10 +68,11 @@ Dữ liệu nằm trên máy của thầy cô. Mất máy hoặc xóa dữ liệ
 - Tệp có kèm kết quả chứa dữ liệu học sinh và **không được mã hóa**. Ai có tệp đều đọc được: giữ kín, không gửi qua nhóm chung.
 - Ảnh phiếu trong tệp chỉ là ảnh thu nhỏ, không có ảnh gốc.
 - **App 0.2.0 trở về trước mở tệp sao lưu mới sẽ bỏ phiếu đã quét và danh sách lớp mà không báo gì.** Cập nhật app ở máy nhận trước khi khôi phục.
+- Tệp sao lưu **tạo bằng** 0.2.0 cũng không có phiếu đã quét và danh sách lớp. Sau khi nâng lên 0.3.0, hãy sao lưu lại.
 
 ## 8. Xóa dữ liệu lớp
 
-Sau khi đã xuất báo cáo và không cần giữ bài nữa, vào **Quản lý dữ liệu lớp** → **Xóa dữ liệu lớp**. Kho câu hỏi và đề được giữ lại. App nhắc khi có phiên thi lưu quá 180 ngày.
+Sau khi đã xuất báo cáo và không cần giữ bài nữa, bấm **Xóa dữ liệu lớp** → **Xác nhận xóa dữ liệu lớp**. Thi giấy: nút nằm ở **Thi giấy → In & chấm phiếu**. Thi online: ở **Mở phiên (QR)**. Kho câu hỏi và đề được giữ lại. App nhắc khi có phiên thi lưu quá 180 ngày.
 
 ## 9. Cập nhật app
 
