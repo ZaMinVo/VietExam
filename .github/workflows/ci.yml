@@ -29,7 +29,17 @@ jobs:
       - run: npm ci --ignore-scripts
         working-directory: tools/hosting
       - run: npm run typecheck
+      # Test IndexedDB và khôi phục (tests/scenario) cần Chromium thật.
+      - id: playwright
+        run: echo "version=$(npx --no-install playwright --version | awk '{print $2}')" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ steps.playwright.outputs.version }}
+      - run: npx --no-install playwright install --with-deps chromium
       - run: npm test
+        env:
+          REQUIRE_CHROMIUM: "1"
       - run: npm run lint
       - run: npm run spec:validate
         env:

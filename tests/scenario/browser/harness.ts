@@ -5,6 +5,10 @@ import { build } from "vite";
 
 /** IndexedDB chỉ có trong trình duyệt: máy không có Chromium của Playwright thì bỏ qua nhóm này. */
 export const HAS_CHROMIUM = existsSync(chromium.executablePath());
+// CI đặt REQUIRE_CHROMIUM: thiếu Chromium thì đỏ, không được lặng lẽ bỏ qua.
+if (!HAS_CHROMIUM && process.env.REQUIRE_CHROMIUM) {
+  throw new Error("REQUIRE_CHROMIUM đã đặt nhưng chưa cài Chromium của Playwright");
+}
 const ORIGIN = "https://vietexam.test/";
 
 export async function startBrowser(): Promise<{ openPage: () => Promise<Page>; close: () => Promise<void> }> {
