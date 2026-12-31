@@ -6,15 +6,15 @@ Công cụ cho giáo viên: soạn ngân hàng câu hỏi, trộn mã đề, ch�
 
 ## Trạng thái
 
-Bản thử nghiệm (0.1.x).
+**0.3.0 thử nghiệm.** Thi online bằng Netlify và Supabase **chưa dùng cho thi thật**. Thay đổi: [ghi chú 0.3.0](docs/releases/0.3.0.md); cách dùng: [hướng dẫn giáo viên](docs/huong-dan-giao-vien.md).
 
 - Web: chạy được tại máy; `deploy/` là mẫu triển khai Docker + Caddy, xem [deploy/README.md](deploy/README.md).
 - Desktop (Electron): **chưa ký số**, xem [apps/desktop/README.md](apps/desktop/README.md).
 - iOS (Capacitor): **chưa build lần nào**, xem [apps/mobile/README.md](apps/mobile/README.md).
 
-## Thi online bằng Netlify và Supabase (chưa triển khai)
+## Thi online bằng Netlify và Supabase (thử nghiệm, chưa dùng cho thi thật)
 
-Cách triển khai thứ hai, bên cạnh Docker. Phần máy chủ, cổng Netlify và `netlify.toml` đã có trong repo, nhưng **chưa triển khai và chưa thử trên nền tảng thật**. Thiết lập và vận hành: [docs/ops/thi-online.md](docs/ops/thi-online.md). Chạy phần máy chủ tại máy cần Docker, xem `tools/hosting/serve-local.sh`.
+Cách triển khai thứ hai, bên cạnh Docker. Phần máy chủ, cổng Netlify và `netlify.toml` đã có trong repo và được kiểm tại máy, trong CI. Workflow `Deploy online` đã chạy thành công một lần, nhưng **đường `/v1`, giới hạn, tải và quay lui chưa được kiểm trên nền tảng thật**. Việc còn lại: [tasks của change](openspec/changes/add-netlify-supabase-hosting/tasks.md). Thiết lập và vận hành: [docs/ops/thi-online.md](docs/ops/thi-online.md). Chạy phần máy chủ tại máy cần Docker, xem `tools/hosting/serve-local.sh`.
 
 ## Chạy thử
 
