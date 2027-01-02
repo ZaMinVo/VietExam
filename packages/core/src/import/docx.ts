@@ -36,7 +36,7 @@ export interface DocxImportResult extends ImportResult {
 /** The only parts that are kept with their bytes and can be written into an exported .docx. */
 export const MEDIA_PART = /^word\/(media\/[^/]+\.(png|jpe?g|gif|bmp|tiff?|emf|wmf|svg)|embeddings\/[^/]+\.bin)$/i;
 
-const unreadable = () => new DocxError("UNKNOWN_FORMAT", "File .docx bị hỏng hoặc không đúng định dạng.");
+const unreadable = () => new DocxError("UNKNOWN_FORMAT", "File .docx bị hỏng hoặc không đúng định dạng");
 
 const children = (node: Element): Element[] => {
   const out: Element[] = [];
@@ -64,7 +64,7 @@ function parseXml(pack: Package, name: string): Document {
     throw error instanceof DocxError ? error : unreadable();
   }
   // No DTD means no entity definitions.
-  if (/<!DOCTYPE/i.test(text)) throw new DocxError("UNKNOWN_FORMAT", "File chứa khai báo DTD không được phép.");
+  if (/<!DOCTYPE/i.test(text)) throw new DocxError("UNKNOWN_FORMAT", "File chứa khai báo DTD không được phép");
   checkXmlSize(text);
   let document: Document;
   try {
@@ -79,7 +79,7 @@ function parseXml(pack: Package, name: string): Document {
   if (!root) throw unreadable();
   const stack: [Element, number][] = [[root, 1]];
   for (let item = stack.pop(); item; item = stack.pop()) {
-    if (item[1] > MAX_XML_DEPTH) throw new DocxError("UNKNOWN_FORMAT", "Cấu trúc XML lồng quá sâu.");
+    if (item[1] > MAX_XML_DEPTH) throw new DocxError("UNKNOWN_FORMAT", "Cấu trúc XML lồng quá sâu");
     for (const c of children(item[0])) stack.push([c, item[1] + 1]);
   }
   return document;
@@ -824,20 +824,20 @@ function parse(bytes: Uint8Array, name: string): DocxImportResult {
   // Ada's decision: keep the copy with the most underlined answers. Several exam codes are not supported.
   const score = (c: Copy) => c.drafts.filter((d) => d.options.some((o) => o.underlined)).length;
   let chosen = copies[0];
-  if (examCodes.size > 1) fileWarn("MULTIPLE_VARIANTS", "File có nhiều mã đề; chỉ nhập mã đề đầu tiên.");
+  if (examCodes.size > 1) fileWarn("MULTIPLE_VARIANTS", "File có nhiều mã đề; chỉ nhập mã đề đầu tiên");
   else if (copies.length > 1) {
     chosen = copies.reduce((best, c) => (score(c) > score(best) ? c : best));
-    fileWarn("DUPLICATE_EXAM_COPY", `File có ${copies.length} bản lặp của đề, đã dùng bản có đáp án.`);
+    fileWarn("DUPLICATE_EXAM_COPY", `File có ${copies.length} bản lặp của đề, đã dùng bản có đáp án`);
   }
   if (!chosen) {
-    if (!warnings.length) fileWarn("UNKNOWN_FORMAT", "Không tìm thấy câu hỏi nào dạng “Câu 1.”.");
+    if (!warnings.length) fileWarn("UNKNOWN_FORMAT", "Không tìm thấy câu hỏi nào dạng “Câu 1.”");
     return { questions: [], warnings, media: {} };
   }
 
   for (const [block, message] of tableProblems) context.warn("ANSWER_TABLE_MISMATCH", block, message);
   const numbers = new Set(chosen.drafts.map((d) => d.number));
   const extra = [...table.keys()].filter((n) => !numbers.has(n));
-  if (extra.length) fileWarn("ANSWER_TABLE_MISMATCH", `Bảng đáp án có câu không có trong đề: ${extra.join(", ")}.`);
+  if (extra.length) fileWarn("ANSWER_TABLE_MISMATCH", `Bảng đáp án có câu không có trong đề: ${extra.join(", ")}`);
 
   const seen = new Map<string, number>();
   const questions = chosen.drafts.flatMap((d) => build(context, d, table.get(d.number), name, seen) ?? []);

@@ -17,7 +17,7 @@ self.addEventListener("message", (event: MessageEvent<DocxWorkerRequest>) => {
     const reply: DocxWorkerResponse = { id, ok: true, result };
     self.postMessage(reply);
   } catch (err) {
-    const error = err instanceof Error ? err.message : "Lỗi không xác định khi đọc tệp .docx.";
+    const error = err instanceof Error ? err.message : "Lỗi không xác định khi đọc tệp .docx";
     const reply: DocxWorkerResponse = { id, ok: false, error };
     self.postMessage(reply);
   }

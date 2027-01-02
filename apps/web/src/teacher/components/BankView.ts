@@ -483,6 +483,7 @@ export function BankView(props: BankViewProps) {
                                   h(
                                     Popconfirm,
                                     {
+                                      icon: renderIcon("warning", { size: 16 }),
                                       title: "Xóa câu hỏi này?",
                                       description: "Câu hỏi sẽ bị xóa khỏi kho. Bấm Hủy nếu thầy cô chưa muốn xóa.",
                                       okText: "Xóa câu",

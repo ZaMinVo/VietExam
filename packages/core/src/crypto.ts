@@ -23,7 +23,7 @@ export type SessionKey = object;
 /** Wrong key, changed data, wrong context or not one of our bodies. The message never carries content. */
 export class DecryptError extends Error {
   constructor() {
-    super("Không giải mã được dữ liệu: sai khóa hoặc dữ liệu đã bị thay đổi.");
+    super("Không giải mã được dữ liệu: sai khóa hoặc dữ liệu đã bị thay đổi");
     this.name = "DecryptError";
   }
 }
@@ -44,13 +44,13 @@ export type BodyContext =
 function additionalData(context: BodyContext): Uint8Array {
   const id = (value: string) => {
     // "|" would let two different contexts give the same bytes.
-    if (!value || value.includes("|")) throw new RangeError("Mã phiên hoặc mã bài không hợp lệ.");
+    if (!value || value.includes("|")) throw new RangeError("Mã phiên hoặc mã bài không hợp lệ");
     return value;
   };
   const session = context.field === "exam" ? "" : id(context.sessionId);
   let attempt = "";
   if (context.field === "attempt") {
-    if (!Number.isSafeInteger(context.seq) || context.seq < 0) throw new RangeError("Số thứ tự bài làm không hợp lệ.");
+    if (!Number.isSafeInteger(context.seq) || context.seq < 0) throw new RangeError("Số thứ tự bài làm không hợp lệ");
     attempt = `${id(context.attemptId)}|${context.seq}`;
   }
   return new TextEncoder().encode(`vietexam/v1|${session}|${context.field}|${attempt}`);
@@ -60,7 +60,7 @@ function webCrypto() {
   const { crypto } = globalThis as unknown as {
     crypto?: { getRandomValues: (a: Uint8Array) => Uint8Array; subtle?: Subtle };
   };
-  if (!crypto?.subtle) throw new Error("Trình duyệt chỉ cho mã hóa trên HTTPS hoặc localhost.");
+  if (!crypto?.subtle) throw new Error("Trình duyệt chỉ cho mã hóa trên HTTPS hoặc localhost");
   return { random: (n: number) => crypto.getRandomValues(new Uint8Array(n)), subtle: crypto.subtle };
 }
 
@@ -78,7 +78,7 @@ export function generateKey(): string {
 }
 
 export async function importKey(key: string): Promise<SessionKey> {
-  if (!KEY_PATTERN.test(key)) throw new RangeError("Khóa phiên không hợp lệ.");
+  if (!KEY_PATTERN.test(key)) throw new RangeError("Khóa phiên không hợp lệ");
   const raw = fromBase64(`${key.replace(/-/g, "+").replace(/_/g, "/")}=`);
   return webCrypto().subtle.importKey("raw", raw, "AES-GCM", false, ["encrypt", "decrypt"]);
 }
@@ -114,7 +114,7 @@ export async function decryptBody(key: SessionKey, body: string, context: BodyCo
 }
 
 export function joinUrl(joinUrlBase: string, key: string): string {
-  if (joinUrlBase.includes("#") || !KEY_PATTERN.test(key)) throw new RangeError("Không tạo được link tham gia.");
+  if (joinUrlBase.includes("#") || !KEY_PATTERN.test(key)) throw new RangeError("Không tạo được link tham gia");
   return `${joinUrlBase}#k=${key}`;
 }
 

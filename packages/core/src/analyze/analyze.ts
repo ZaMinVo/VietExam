@@ -126,15 +126,15 @@ function collect(
       warnings.push({ code, attempt_id, question_id, message });
 
     if (!question) {
-      warn("UNKNOWN_QUESTION", "Câu hỏi không có trong ngân hàng đề; bỏ qua câu trả lời.");
+      warn("UNKNOWN_QUESTION", "Câu hỏi không có trong ngân hàng đề; bỏ qua câu trả lời");
       continue;
     }
     if (!Object.hasOwn(answerKey.variants, variant_code)) {
-      warn("UNKNOWN_VARIANT", "Mã đề không có trong đáp án; bỏ qua câu trả lời.");
+      warn("UNKNOWN_VARIANT", "Mã đề không có trong đáp án; bỏ qua câu trả lời");
       continue;
     }
     if (sheets && !sheets.get(variant_code)!.items.some((item) => item.question_id === question_id)) {
-      warn("UNKNOWN_QUESTION", "Câu hỏi không có trong mã đề này; bỏ qua câu trả lời.");
+      warn("UNKNOWN_QUESTION", "Câu hỏi không có trong mã đề này; bỏ qua câu trả lời");
       continue;
     }
     let attempt = attempts.get(attempt_id);
@@ -143,11 +143,11 @@ function collect(
       attempts.set(attempt_id, attempt);
     }
     if (attempt.answers.has(question_id)) {
-      warn("DUPLICATE_ANSWER", "Một câu được trả lời nhiều lần; lấy lần sau cùng.");
+      warn("DUPLICATE_ANSWER", "Một câu được trả lời nhiều lần; lấy lần sau cùng");
     }
     let selected = event.selected;
     if (selected !== null && !question.options.some((o) => o.id === selected)) {
-      warn("INVALID_SELECTION", "Lựa chọn không thuộc câu hỏi; tính là bỏ trống.");
+      warn("INVALID_SELECTION", "Lựa chọn không thuộc câu hỏi; tính là bỏ trống");
       selected = null;
     }
     const ms = event.time_spent_ms;
@@ -221,25 +221,25 @@ export function analyze(
       warnings.push({
         code: "ZERO_VARIANCE",
         question_id,
-        message: "Mọi học sinh cùng đúng hoặc cùng sai; không tính được độ phân biệt.",
+        message: "Mọi học sinh cùng đúng hoặc cùng sai; không tính được độ phân biệt",
       });
     }
 
     const flags: ItemFlag[] = report.flags;
     if (p < o.lowPFactor / question.options.length) {
-      flags.push({ code: "LOW_P", reason: `Tỉ lệ đúng ${Math.round(p * 100)}%, gần mức chọn ngẫu nhiên.` });
+      flags.push({ code: "LOW_P", reason: `Tỉ lệ đúng ${Math.round(p * 100)}%, gần mức chọn ngẫu nhiên` });
     }
     if (r !== null && r < 0) {
       flags.push({
         code: "NEGATIVE_RPB",
-        reason: "Học sinh làm tốt các câu còn lại lại sai câu này nhiều hơn.",
+        reason: "Học sinh làm tốt các câu còn lại lại sai câu này nhiều hơn",
       });
     }
     const over = question.options.filter((option) => option.id !== key && counts.get(option.id)! > correct);
     if (over.length > 0) {
       flags.push({
         code: "DISTRACTOR_OVER_KEY",
-        reason: `Phương án ${over.map((option) => option.id).join(", ")} được chọn nhiều hơn đáp án ${key} (ký hiệu theo ngân hàng đề); nên kiểm tra đáp án.`,
+        reason: `Phương án ${over.map((option) => option.id).join(", ")} được chọn nhiều hơn đáp án ${key} (ký hiệu theo ngân hàng đề); nên kiểm tra đáp án`,
       });
     }
     return report;
@@ -272,13 +272,13 @@ export function analyze(
     if (h_t.value !== null && h_t.value < o.htThreshold) {
       reasons.push({
         code: "LOW_HT",
-        reason: "Kiểu đúng sai khác nhiều so với cả lớp (đúng câu khó, sai câu dễ).",
+        reason: "Kiểu đúng sai khác nhiều so với cả lớp (đúng câu khó, sai câu dễ)",
       });
     }
     if (enoughStudents && rapid_share.value !== null && rapid_share.value >= o.rapidShare) {
       reasons.push({
         code: "RAPID_ANSWERS",
-        reason: `${rapid}/${ids.length} câu được trả lời rất nhanh so với thời gian trung bình.`,
+        reason: `${rapid}/${ids.length} câu được trả lời rất nhanh so với thời gian trung bình`,
       });
     }
     return {

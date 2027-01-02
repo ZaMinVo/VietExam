@@ -9,7 +9,7 @@ function createTooLargeResult(byteLength: number, name: string): DocxImportResul
     code: "FILE_TOO_LARGE",
     severity: "error",
     locator: name,
-    message: `Tệp .docx vượt giới hạn 20 MB (${(byteLength / (1024 * 1024)).toFixed(1)} MB).`,
+    message: `Tệp .docx vượt giới hạn 20 MB (${(byteLength / (1024 * 1024)).toFixed(1)} MB)`,
   };
   return { questions: [], warnings: [warning], media: {} };
 }
@@ -44,12 +44,12 @@ export function importDocxInWorker(bytes: Uint8Array, name: string): Promise<Doc
 
     worker.addEventListener("error", (event: ErrorEvent) => {
       cleanup();
-      reject(new Error(event.message || "Không thể khởi chạy tiến trình xử lý .docx."));
+      reject(new Error(event.message || "Không thể khởi chạy tiến trình xử lý .docx"));
     });
 
     worker.addEventListener("messageerror", () => {
       cleanup();
-      reject(new Error("Không thể nhận kết quả từ tiến trình xử lý .docx."));
+      reject(new Error("Không thể nhận kết quả từ tiến trình xử lý .docx"));
     });
 
     const isExactView = bytes.byteOffset === 0 && bytes.byteLength === bytes.buffer.byteLength;

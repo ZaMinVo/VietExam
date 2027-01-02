@@ -915,7 +915,7 @@ export function TeacherApp() {
             pairs: [],
             scanning: false,
             scanned: false,
-            error: err instanceof Error ? err.message : "Không thể quét câu gần trùng.",
+            error: err instanceof Error ? err.message : "Không thể quét câu gần trùng",
           });
         }
       }, 0);
@@ -1882,7 +1882,7 @@ export function TeacherApp() {
                       ? h(
                           "p",
                           { style: { margin: "4px 0" } },
-                          `Hiện còn ${liveSessionCount} phiên thi trực tiếp — để xóa cả phiên trên relay, vui lòng mở mục Trực tiếp.`,
+                          `Hiện còn ${liveSessionCount} phiên thi trực tiếp — để xóa cả phiên trên relay, vui lòng mở mục Trực tiếp`,
                         )
                       : null,
                     h(
@@ -1899,7 +1899,7 @@ export function TeacherApp() {
                               if (res.pendingScanCloseCount === 0) {
                                 setOmrClassNotice({
                                   tone: "success",
-                                  text: "Đã xóa ảnh phiếu, danh sách lớp ở mọi kho và bảng bài giấy.",
+                                  text: "Đã xóa ảnh phiếu, danh sách lớp ở mọi kho và bảng bài giấy",
                                 });
                               } else {
                                 setOmrClassNotice(null);

@@ -84,10 +84,10 @@ export async function fetchSession(
       timeoutMs,
     );
   } catch (cause) {
-    throw new RelayNetworkError("Kiểm tra mạng.", { cause });
+    throw new RelayNetworkError("Kiểm tra mạng", { cause });
   }
   if (!res.ok) {
-    throw new RelayHttpError(`Không tải được phiên thi (HTTP ${res.status}).`, res.status);
+    throw new RelayHttpError(`Không tải được phiên thi (HTTP ${res.status})`, res.status);
   }
   return (await res.json()) as RelaySessionResponse;
 }
@@ -110,7 +110,7 @@ export async function putAttemptSnapshot(
       ok: false,
       status: 413,
       closed: false,
-      message: `Bản ghi vượt giới hạn 64 KB (${Math.ceil(byteSize / 1024)} KB).`,
+      message: `Bản ghi vượt giới hạn 64 KB (${Math.ceil(byteSize / 1024)} KB)`,
     };
   }
 
@@ -134,8 +134,8 @@ export async function putAttemptSnapshot(
       status: 0,
       closed: false,
       message: isAbort
-        ? "Gửi bài quá thời gian chờ — bài làm đã lưu trên máy và sẽ tự gửi lại."
-        : "Đang ngoại tuyến — bài làm đã lưu trên máy và sẽ tự gửi khi có mạng.",
+        ? "Gửi bài quá thời gian chờ — bài làm đã lưu trên máy và sẽ tự gửi lại"
+        : "Đang ngoại tuyến — bài làm đã lưu trên máy và sẽ tự gửi khi có mạng",
     };
   }
 
@@ -144,7 +144,7 @@ export async function putAttemptSnapshot(
       ok: false,
       status: 409,
       closed: true,
-      message: "Phiên thi đã đóng nhận bài.",
+      message: "Phiên thi đã đóng nhận bài",
     };
   }
 

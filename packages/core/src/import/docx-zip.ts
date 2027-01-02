@@ -15,8 +15,8 @@ export class DocxError extends Error {
     super(message);
   }
 }
-const bad = (message = "File .docx bị hỏng hoặc không đúng định dạng.") => new DocxError("UNKNOWN_FORMAT", message);
-const bomb = (message = "Nội dung giải nén của file vượt giới hạn an toàn.") => new DocxError("ZIP_BOMB", message);
+const bad = (message = "File .docx bị hỏng hoặc không đúng định dạng") => new DocxError("UNKNOWN_FORMAT", message);
+const bomb = (message = "Nội dung giải nén của file vượt giới hạn an toàn") => new DocxError("ZIP_BOMB", message);
 
 interface Entry {
   method: number;
@@ -38,7 +38,7 @@ function safeName(name: string): boolean {
 }
 
 export function openPackage(bytes: Uint8Array): Package {
-  if (bytes.byteLength > MAX_DOCX_BYTES) throw new DocxError("FILE_TOO_LARGE", "File .docx lớn hơn 20 MB.");
+  if (bytes.byteLength > MAX_DOCX_BYTES) throw new DocxError("FILE_TOO_LARGE", "File .docx lớn hơn 20 MB");
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const u16 = (at: number) => view.getUint16(at, true);
   const u32 = (at: number) => view.getUint32(at, true);
@@ -52,7 +52,7 @@ export function openPackage(bytes: Uint8Array): Package {
   if (end < 0 || u32(end) !== 0x06054b50) throw bad();
 
   const count = u16(end + 10);
-  if (count > MAX_DOCX_ENTRIES) throw bomb("File có quá nhiều mục bên trong (tối đa 2.000).");
+  if (count > MAX_DOCX_ENTRIES) throw bomb("File có quá nhiều mục bên trong (tối đa 2.000)");
 
   const entries = new Map<string, Entry>();
   const seen = new Set<string>();
@@ -70,12 +70,12 @@ export function openPackage(bytes: Uint8Array): Package {
     const name = utf8.decode(bytes.subarray(at + 46, at + 46 + nameLength));
     at += 46 + nameLength + u16(at + 30) + u16(at + 32);
 
-    if (!safeName(name)) throw bad("File chứa đường dẫn bất thường bên trong.");
-    if (seen.has(name.toLowerCase())) throw bad("File có hai mục trùng tên bên trong.");
+    if (!safeName(name)) throw bad("File chứa đường dẫn bất thường bên trong");
+    if (seen.has(name.toLowerCase())) throw bad("File có hai mục trùng tên bên trong");
     seen.add(name.toLowerCase());
     total += size;
     if (total > MAX_DOCX_UNZIPPED_BYTES) throw bomb();
-    if (flags & 1 || (method !== 0 && method !== 8)) throw bad("File được mã hóa hoặc nén kiểu không hỗ trợ.");
+    if (flags & 1 || (method !== 0 && method !== 8)) throw bad("File được mã hóa hoặc nén kiểu không hỗ trợ");
 
     if (local + 30 > bytes.byteLength || u32(local) !== 0x04034b50) throw bad();
     const start = local + 30 + u16(local + 26) + u16(local + 28);

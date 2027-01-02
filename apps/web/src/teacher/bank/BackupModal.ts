@@ -213,6 +213,7 @@ export function BackupModal(props: BackupModalProps) {
             ? h(
                 Popconfirm,
                 {
+                  icon: renderIcon("warning", { size: 16 }),
                   title: "Xác nhận thay thế dữ liệu?",
                   description: "Mọi kho môn, câu hỏi và đề hiện tại sẽ bị thay bằng bản sao lưu. Phiên thi đang có vẫn được giữ.",
                   okText: "Thay thế ngay",

@@ -29,9 +29,9 @@ describe("getReportExportNotice", () => {
   });
 
   it("trên web giữ nguyên câu báo cũ", () => {
-    expect(getReportExportNotice("csv-items", "https:")).toBe("Đã tải tệp CSV (theo câu).");
-    expect(getReportExportNotice("csv-attempts", "http:")).toBe("Đã tải tệp CSV (theo học sinh).");
-    expect(getReportExportNotice("html", "https:")).toBe("Đã tải tệp HTML tự chứa.");
+    expect(getReportExportNotice("csv-items", "https:")).toBe("Đã tải tệp CSV (theo câu)");
+    expect(getReportExportNotice("csv-attempts", "http:")).toBe("Đã tải tệp CSV (theo học sinh)");
+    expect(getReportExportNotice("html", "https:")).toBe("Đã tải tệp HTML tự chứa");
   });
 });
 

@@ -37,7 +37,7 @@ export function toAttemptEvents(
     const { studentCode, variantCode, answers } = sheet;
     const known = (a: unknown) => a === null || (ANSWER_LABELS as readonly unknown[]).includes(a);
     if (!DIGITS.test(studentCode) || !DIGITS.test(variantCode) || !answers.every(known)) {
-      return warn(index, "Số báo danh, mã đề hoặc đáp án không hợp lệ; bỏ qua phiếu.");
+      return warn(index, "Số báo danh, mã đề hoặc đáp án không hợp lệ; bỏ qua phiếu");
     }
     if (answers.length < (lengths.get(variantCode) ?? 0)) {
       return warn(index, "Phiếu in ít câu hơn mã đề; kiểm tra lại mã đề. Bỏ qua phiếu.");
@@ -46,7 +46,7 @@ export function toAttemptEvents(
       return warn(index, "Có câu trả lời vượt quá số câu của mã đề; kiểm tra lại mã đề. Bỏ qua phiếu.");
     }
     if (latest.has(studentCode)) {
-      warn(index, `Số báo danh ${studentCode} được chấm lại; dùng phiếu quét sau cùng.`);
+      warn(index, `Số báo danh ${studentCode} được chấm lại; dùng phiếu quét sau cùng`);
       latest.delete(studentCode);
     }
     const cells = Array.from({ length: longest }, (_, i) => answers[i] ?? "");

@@ -271,7 +271,7 @@ export function ScannerApp() {
     };
     const onOffline = () => {
       setOnline(false);
-      setNotice("Đang ngoại tuyến — ảnh chụp vẫn được lưu trên máy và sẽ tự gửi khi có mạng.");
+      setNotice("Đang ngoại tuyến — ảnh chụp vẫn được lưu trên máy và sẽ tự gửi khi có mạng");
     };
     window.addEventListener("online", onOnline);
     window.addEventListener("offline", onOffline);
@@ -360,18 +360,18 @@ export function ScannerApp() {
         lastError: oversized
           ? `Ảnh sau nén và mã hóa vẫn vượt 128 KB (${Math.ceil(byteLength / 1024)} KB). Hãy chụp gần và rõ hơn.`
           : sessionClosedRef.current
-            ? "Phiên nhận ảnh đã đóng."
+            ? "Phiên nhận ảnh đã đóng"
             : undefined,
       };
       await saveQueueItem(item);
       setQueue((prev) => [item, ...prev]);
 
       if (oversized) {
-        setActionError(item.lastError ?? "Ảnh vượt quá giới hạn 128 KB.");
+        setActionError(item.lastError ?? "Ảnh vượt quá giới hạn 128 KB");
         return;
       }
       if (sessionClosedRef.current) {
-        setActionError("Phiên nhận ảnh đã đóng.");
+        setActionError("Phiên nhận ảnh đã đóng");
         return;
       }
       setNotice(`Đã mã hóa và xếp hàng "${payload.fileName}" (${Math.ceil(byteLength / 1024)} KB)`);
@@ -458,7 +458,7 @@ export function ScannerApp() {
         { className: "scanner-subtitle" },
         sessionMeta?.title
           ? `${sessionMeta.title} · Mã hóa đầu cuối trên điện thoại`
-          : "Ảnh được nén và mã hóa trên điện thoại trước khi gửi lên máy tính giáo viên.",
+          : "Ảnh được nén và mã hóa trên điện thoại trước khi gửi lên máy tính giáo viên",
       ),
       h(
         "div",

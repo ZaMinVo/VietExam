@@ -194,7 +194,7 @@ const MAX_BANK_FIELD = 40;
 function bankFields(details: BankDetails): BankDetails & { name: string } {
   const [subject, grade, school_year] = [details.subject, details.grade, details.school_year].map((value) => {
     const text = value.trim();
-    if (!text || text.length > MAX_BANK_FIELD) throw new Error("Môn, lớp và năm học phải có từ 1 đến 40 ký tự.");
+    if (!text || text.length > MAX_BANK_FIELD) throw new Error("Môn, lớp và năm học phải có từ 1 đến 40 ký tự");
     return text;
   }) as [string, string, string];
   return { subject, grade, school_year, name: `${subject} ${grade} · ${school_year}` };
@@ -222,7 +222,7 @@ export async function createBank(details: BankDetails): Promise<Bank> {
 export async function updateBank(bankId: string, changes: Partial<BankDetails> & { archived?: boolean }): Promise<Bank> {
   const db = await getDb();
   const current = await db.get("banks", bankId);
-  if (!current) throw new Error("Không tìm thấy kho câu hỏi.");
+  if (!current) throw new Error("Không tìm thấy kho câu hỏi");
   const renamed = changes.subject !== undefined || changes.grade !== undefined || changes.school_year !== undefined;
   const next: Bank = {
     ...current,
@@ -235,7 +235,7 @@ export async function updateBank(bankId: string, changes: Partial<BankDetails> &
 
 /** Xóa một kho câu hỏi cùng toàn bộ câu, cảnh báo, đề thi và cấu hình riêng của kho đó (không cho xóa Kho chung). */
 export async function deleteBank(bankId: string): Promise<void> {
-  if (bankId === DEFAULT_BANK_ID) throw new Error("Không thể xóa Kho chung.");
+  if (bankId === DEFAULT_BANK_ID) throw new Error("Không thể xóa Kho chung");
   const db = await getDb();
   const tx = db.transaction(["banks", "bank_questions", "exams", "warnings", "meta"], "readwrite");
   await tx.objectStore("banks").delete(bankId);
@@ -270,7 +270,7 @@ export async function loadAllQuestions(bankId: string = DEFAULT_BANK_ID): Promis
 async function writeQuestions(questions: Question[], bankId: string, replace: boolean): Promise<void> {
   const db = await getDb();
   const tx = db.transaction(["banks", "bank_questions"], "readwrite");
-  if (!(await tx.objectStore("banks").getKey(bankId))) throw new Error("Không tìm thấy kho câu hỏi.");
+  if (!(await tx.objectStore("banks").getKey(bankId))) throw new Error("Không tìm thấy kho câu hỏi");
   const store = tx.objectStore("bank_questions");
   if (replace) {
     for (const key of await store.index("by-bank").getAllKeys(bankId)) {
@@ -417,7 +417,7 @@ export async function loadMixConfig(bankId: string = DEFAULT_BANK_ID): Promise<M
 /** Lượt ghi của một thẻ đang giữ bản dữ liệu lớp có từ trước lần xóa gần nhất. */
 export class OmrClassDataClearedError extends Error {
   constructor(readonly clearEpoch: number) {
-    super("Dữ liệu lớp đã được xóa sau khi thẻ này đọc dữ liệu.");
+    super("Dữ liệu lớp đã được xóa sau khi thẻ này đọc dữ liệu");
     this.name = "OmrClassDataClearedError";
   }
 }
@@ -834,7 +834,7 @@ export async function saveExam(exam: StoredExam): Promise<void> {
   const tx = db.transaction(["banks", "exams"], "readwrite");
   try {
     if (!(await tx.objectStore("banks").getKey(exam.bank_id))) {
-      throw new Error("Không tìm thấy kho câu hỏi.");
+      throw new Error("Không tìm thấy kho câu hỏi");
     }
     await tx.objectStore("exams").put(exam);
     await tx.done;

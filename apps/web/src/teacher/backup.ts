@@ -71,8 +71,8 @@ export class BackupError extends Error {
   override name = "BackupError";
 }
 
-const tooLarge = () => new BackupError("Dữ liệu vượt quá 200 MB, không sao lưu hoặc khôi phục được.");
-const invalid = () => new BackupError("Tệp sao lưu bị hỏng hoặc không phải của VietExam.");
+const tooLarge = () => new BackupError("Dữ liệu vượt quá 200 MB, không sao lưu hoặc khôi phục được");
+const invalid = () => new BackupError("Tệp sao lưu bị hỏng hoặc không phải của VietExam");
 
 function toBase64(bytes: Uint8Array): string {
   let binary = "";

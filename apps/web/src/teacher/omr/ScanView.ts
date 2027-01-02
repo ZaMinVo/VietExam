@@ -1410,7 +1410,7 @@ export function ScanView(props: ScanViewProps) {
                 type: "warning",
                 showIcon: true,
                 icon: renderIcon("warning", { size: 16 }),
-                title: `Có đề mới cùng mã ${newerOverlappingExam.overlapCodes.join(", ")}: ${newerOverlappingExam.newer.title} — đang chấm theo ${newerOverlappingExam.selected.title}.`,
+                title: `Có đề mới cùng mã ${newerOverlappingExam.overlapCodes.join(", ")}: ${newerOverlappingExam.newer.title} — đang chấm theo ${newerOverlappingExam.selected.title}`,
                 action: items.some((i) => i.awaitingExamConfirm && canAutoSettleForExam(i))
                   ? h(
                       Button,

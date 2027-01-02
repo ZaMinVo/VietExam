@@ -295,7 +295,7 @@ export function LiveView(props: LiveViewProps) {
 
     const base = relayBase.trim().replace(/\/+$/, "");
     if (!base) {
-      setError("Vui lòng nhập địa chỉ máy chủ thi.");
+      setError("Vui lòng nhập địa chỉ máy chủ thi");
       return;
     }
 
@@ -449,7 +449,7 @@ export function LiveView(props: LiveViewProps) {
 
       if (decryptFailures > 0) {
         setCorruptWarning(
-          `Phát hiện ${decryptFailures} bài bị lỗi — đã giữ lại trên máy chủ để kiểm tra.`,
+          `Phát hiện ${decryptFailures} bài bị lỗi — đã giữ lại trên máy chủ để kiểm tra`,
         );
       }
       setNotice(`Đã nhận và lưu ${nextList.length} bài trên máy (máy chủ đã xóa ${deletedCount} bản tạm)`);
@@ -529,7 +529,7 @@ export function LiveView(props: LiveViewProps) {
         setProjectorMode(false);
         setConfirmDelete(false);
         setCorruptWarning(null);
-        setNotice("Đã xóa dữ liệu lớp trên máy và trên máy chủ (kho đề được giữ nguyên).");
+        setNotice("Đã xóa dữ liệu lớp trên máy và trên máy chủ (kho đề được giữ nguyên)");
       } else {
         setPulled([]);
         setConfirmDelete(false);
@@ -604,7 +604,7 @@ export function LiveView(props: LiveViewProps) {
       } else if (resolution.notice) {
         setNotice(resolution.notice);
       } else if (!resolution.error) {
-        setNotice("Đã xóa toàn bộ dữ liệu lớp (phiên thi, bài làm, ảnh phiếu và danh sách lớp) trên máy.");
+        setNotice("Đã xóa toàn bộ dữ liệu lớp (phiên thi, bài làm, ảnh phiếu và danh sách lớp) trên máy");
       }
       if (resolution.error) setError(resolution.error);
     } catch (err) {
@@ -657,7 +657,7 @@ export function LiveView(props: LiveViewProps) {
                 alt: "Mã QR tham gia bài kiểm tra",
                 className: "live-qr-img live-qr-img-lg",
               })
-            : h("p", { className: "page-desc" }, "Link quá dài để tạo mã QR v1–v8."),
+            : h("p", { className: "page-desc" }, "Link quá dài để tạo mã QR v1–v8"),
           h("p", { className: "mono live-link-text" }, session.joinLink),
         ),
         h(
@@ -684,7 +684,7 @@ export function LiveView(props: LiveViewProps) {
             { style: { marginTop: "16px" } },
             h("strong", { style: { fontSize: "14px" } }, "Mã học sinh đã nhận:"),
             uniqueStudentCodes.length === 0
-              ? h("p", { className: "page-desc", style: { marginTop: "8px" } }, "Chưa kéo bài nào về máy.")
+              ? h("p", { className: "page-desc", style: { marginTop: "8px" } }, "Chưa kéo bài nào về máy")
               : h(
                   "ul",
                   { className: "live-code-grid", "data-testid": "projector-student-codes" },
@@ -821,7 +821,7 @@ export function LiveView(props: LiveViewProps) {
                 "div",
                 { className: "empty-state" },
                 h("p", { className: "empty-state-title" }, "Chưa có câu hỏi để tạo phiên"),
-                h("p", { className: "empty-state-desc" }, "Hãy nhập tệp CSV hoặc .docx trước khi phát đề trực tiếp."),
+                h("p", { className: "empty-state-desc" }, "Hãy nhập tệp CSV hoặc .docx trước khi phát đề trực tiếp"),
                 h("button", { type: "button", className: "btn btn-primary", onClick: props.onGoToImport }, "Đi tới Nhập tệp"),
                 error ? h("div", { className: "banner banner-error", role: "alert", style: { marginTop: "12px", marginBottom: 0 } }, h("span", null, error)) : null,
               )
@@ -954,7 +954,7 @@ export function LiveView(props: LiveViewProps) {
                       alt: "Mã QR tham gia bài kiểm tra",
                       className: "live-qr-img",
                     })
-                  : h("p", { className: "page-desc" }, "Link quá dài để tạo mã QR v1–v8."),
+                  : h("p", { className: "page-desc" }, "Link quá dài để tạo mã QR v1–v8"),
                 h("p", { className: "mono live-link-text", "data-testid": "live-join-link" }, session.joinLink),
               ),
               h(

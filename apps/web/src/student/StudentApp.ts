@@ -433,7 +433,7 @@ export function StudentApp() {
     setJoinError(null);
     const trimmed = studentCodeInput.trim();
     if (!trimmed) {
-      setJoinError("Vui lòng nhập mã học sinh trước khi bắt đầu.");
+      setJoinError("Vui lòng nhập mã học sinh trước khi bắt đầu");
       return;
     }
     if (!exam || !link) return;
@@ -512,9 +512,9 @@ export function StudentApp() {
         sessionId: link.sessionId,
       })) as StudentRevealPayload;
       setReveal(parsed);
-      setRevealNotice("Đã cập nhật đáp án từ giáo viên.");
+      setRevealNotice("Đã cập nhật đáp án từ giáo viên");
     } catch {
-      setRevealNotice("Chưa kiểm tra được đáp án (đang ngoại tuyến hoặc lỗi kết nối).");
+      setRevealNotice("Chưa kiểm tra được đáp án (đang ngoại tuyến hoặc lỗi kết nối)");
     } finally {
       setCheckingReveal(false);
     }
@@ -530,7 +530,7 @@ export function StudentApp() {
     setStudentCodeInput("");
     setCurrentIndex(0);
     setConfirmClearPending(false);
-    setRevealNotice("Đã xóa toàn bộ dữ liệu bài làm trên máy này.");
+    setRevealNotice("Đã xóa toàn bộ dữ liệu bài làm trên máy này");
   };
 
   const handleClearDeviceData = async () => {
@@ -700,7 +700,7 @@ export function StudentApp() {
             ),
             joinError ? h("div", { className: "banner banner-error", role: "alert", style: { marginTop: "12px" } }, joinError) : null,
             sessionStatus === "closed"
-              ? h("div", { className: "banner banner-warning", role: "status", style: { marginTop: "12px" } }, "Phiên thi hiện đã đóng nhận bài.")
+              ? h("div", { className: "banner banner-warning", role: "status", style: { marginTop: "12px" } }, "Phiên thi hiện đã đóng nhận bài")
               : null,
             h(
               "div",

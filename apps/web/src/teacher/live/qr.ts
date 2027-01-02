@@ -89,7 +89,7 @@ function pickVersion(byteLength: number): VersionSpec {
   for (const spec of VERSION_SPECS) {
     if (byteLength <= spec.byteCapacity) return spec;
   }
-  throw new RangeError(`Nội dung QR quá dài (${byteLength} byte, tối đa 192 byte).`);
+  throw new RangeError(`Nội dung QR quá dài (${byteLength} byte, tối đa 192 byte)`);
 }
 
 function pushBits(bits: number[], value: number, count: number): void {

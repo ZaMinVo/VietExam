@@ -24,8 +24,8 @@ const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
 const NOW = Date.UTC(2026, 0, 31);
 const ago = (ms: number) => new Date(NOW - ms).toISOString();
-const BROKEN = "Tệp sao lưu bị hỏng hoặc không phải của VietExam.";
-const TOO_BIG = "Dữ liệu vượt quá 200 MB, không sao lưu hoặc khôi phục được.";
+const BROKEN = "Tệp sao lưu bị hỏng hoặc không phải của VietExam";
+const TOO_BIG = "Dữ liệu vượt quá 200 MB, không sao lưu hoặc khôi phục được";
 
 type Attempt = Parameters<typeof shouldDeleteStudentAttempt>[0];
 function attempt(over: Record<string, unknown> = {}): Attempt {
