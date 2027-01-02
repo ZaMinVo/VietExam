@@ -393,7 +393,7 @@ export function MixView(props: MixViewProps) {
                   style: {
                     minWidth: "76px",
                     justifyContent: "center",
-                    fontWeight: selected ? 700 : 500,
+                    fontWeight: selected ? 600 : 500,
                     borderColor: selected ? "var(--accent)" : undefined,
                     background: selected ? "var(--accent-soft)" : undefined,
                     color: selected ? "var(--accent-strong, var(--accent))" : undefined,

@@ -268,7 +268,7 @@ export function BankView(props: BankViewProps) {
                   h(
                     "div",
                     { className: "ve-search-inline" },
-                    renderIcon("search", { size: 15, className: "ve-search-icon" }),
+                    renderIcon("search", { size: 16, className: "ve-search-icon" }),
                     h("input", {
                       id: "bank-search",
                       type: "search",
@@ -477,7 +477,7 @@ export function BankView(props: BankViewProps) {
                                       className: "ve-link-btn",
                                       onClick: () => void props.onToggleKeepOrder(q.id),
                                     },
-                                    renderIcon("edit", { size: 13 }),
+                                    renderIcon("edit", { size: 16 }),
                                     q.keep_option_order ? "Cho đảo" : "Khóa thứ tự",
                                   ),
                                   h(

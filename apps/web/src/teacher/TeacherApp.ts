@@ -1284,10 +1284,10 @@ export function TeacherApp() {
               "span",
               { className: "ve-step-icon", "aria-hidden": "true" },
               item.status === "finish" && activeSection !== item.id
-                ? renderIcon("check", { size: isMobile ? 16 : isStepsInHeader ? 15 : 21 })
+                ? renderIcon("check", { size: 16 })
                 : item.status === "error"
-                  ? renderIcon("warning", { size: isMobile ? 16 : isStepsInHeader ? 15 : 21 })
-                  : renderIcon(item.icon, { size: isMobile ? 17 : isStepsInHeader ? 16 : 22 }),
+                  ? renderIcon("warning", { size: 16 })
+                  : renderIcon(item.icon, { size: 16 }),
             ),
             h(
               "span",
@@ -1468,7 +1468,7 @@ export function TeacherApp() {
                     "aria-expanded": drawerOpen,
                     onClick: () => setDrawerOpen(true),
                   },
-                  renderIcon("menu", { size: 21 }),
+                  renderIcon("menu", { size: 16 }),
                 )
               : null,
           ),
@@ -1955,7 +1955,7 @@ export function TeacherApp() {
                   "aria-current": activeSection === item.id ? "page" : undefined,
                   onClick: () => handleSectionChange(item.id),
                 },
-                renderIcon(item.icon, { size: 20 }),
+                renderIcon(item.icon, { size: 16 }),
                 h("span", null, item.shortTitle),
               ),
             ),

@@ -753,7 +753,6 @@ export function StudentApp() {
                     h("polyline", { points: "9.5 9 11.2 10.7 14.5 7.5" }),
                   ),
                 ),
-                h("p", { className: "ve-student-kicker" }, "Em đã nộp bài xong"),
                 h("h1", { className: "ve-student-title" }, "Đã nộp bài"),
                 h(
                   "p",
@@ -777,7 +776,7 @@ export function StudentApp() {
                   ? h(
                       "div",
                       { className: "ve-student-saved", role: "status" },
-                      "Thầy cô đã nhận bài của em.",
+                      "Thầy cô đã nhận bài của em",
                     )
                   : null,
               attempt.last_error && !attempt.pending_seq
@@ -966,7 +965,7 @@ export function StudentApp() {
                       `Đã ghi ${formatDuration(activeEvent?.time_spent_ms ?? 0)}`,
                     ),
                   ),
-                  h("p", { className: "question-stem", style: { fontSize: "16px", margin: "10px 0 16px" } }, renderBlocks(activeQuestion.stem)),
+                  h("p", { className: "question-stem", style: { fontSize: "16px", margin: "12px 0 16px" } }, renderBlocks(activeQuestion.stem)),
                   h(
                     "div",
                     { className: "student-options", role: "radiogroup", "aria-label": `Đáp án câu ${activeQuestion.position}` },
