@@ -113,7 +113,7 @@ export function importCsv(bytes: Uint8Array, name: string): ImportResult {
           code: "UNKNOWN_FORMAT",
           severity: "info",
           locator: "row 1",
-          message: `Bỏ qua cột không nhận ra: “${title.slice(0, 80)}”.`,
+          message: `Bỏ qua cột không nhận ra: “${title.slice(0, 80)}”`,
         });
       }
     } else if (at.has(column)) {
@@ -147,7 +147,7 @@ export function importCsv(bytes: Uint8Array, name: string): ImportResult {
     }
     const type = fold(cell("type"));
     if (type !== "" && type !== "single") {
-      skip("UNSUPPORTED_TYPE", "Chỉ hỗ trợ câu một đáp án đúng.");
+      skip("UNSUPPORTED_TYPE", "Chỉ hỗ trợ câu một đáp án đúng");
       continue;
     }
 
@@ -159,14 +159,14 @@ export function importCsv(bytes: Uint8Array, name: string): ImportResult {
       continue;
     }
     if (filled < 2 || values.slice(0, filled).includes("")) {
-      skip("BAD_ROW", "Cần ít nhất 2 phương án, điền liên tục từ A.");
+      skip("BAD_ROW", "Cần ít nhất 2 phương án, điền liên tục từ A");
       continue;
     }
     const options = values.slice(0, filled);
 
     const answer = cell("answer").toUpperCase();
     if (answer === "") {
-      skip("MISSING_ANSWER", "Thiếu đáp án.");
+      skip("MISSING_ANSWER", "Thiếu đáp án");
       continue;
     }
     if (/^[A-F](\s*[,;]?\s*[A-F])+$/.test(answer)) {

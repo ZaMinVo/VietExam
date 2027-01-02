@@ -87,8 +87,8 @@ export function ImportView(props: ImportViewProps) {
             props.lastImport.rejected
               ? `Đã từ chối tệp ${props.lastImport.fileName}. Kiểm tra mục Cảnh báo để xem chi tiết.`
               : props.lastImport.mode === "merge"
-                ? `Đã gộp ${props.lastImport.addedCount ?? props.lastImport.questionCount} câu mới từ ${props.lastImport.fileName} (${props.lastImport.warningCount} cảnh báo/thông tin). Câu trùng (nếu có) sẽ hiện ở tab Trùng lặp.`
-                : `Đã nhập ${props.lastImport.questionCount} câu từ ${props.lastImport.fileName} (${props.lastImport.warningCount} cảnh báo/thông tin).`,
+                ? `Đã gộp ${props.lastImport.addedCount ?? props.lastImport.questionCount} câu mới từ ${props.lastImport.fileName} (${props.lastImport.warningCount} cảnh báo/thông tin) Câu trùng (nếu có) sẽ hiện ở tab Trùng lặp.`
+                : `Đã nhập ${props.lastImport.questionCount} câu từ ${props.lastImport.fileName} (${props.lastImport.warningCount} cảnh báo/thông tin)`,
           ),
           h(
             "div",
@@ -331,21 +331,21 @@ export function ImportView(props: ImportViewProps) {
                 null,
                 h("td", { className: "mono" }, "question, A, B, answer"),
                 h("td", null, "Có"),
-                h("td", null, "Nội dung câu hỏi, ít nhất 2 phương án liên tục từ A và một đáp án đúng (A–F)."),
+                h("td", null, "Nội dung câu hỏi, ít nhất 2 phương án liên tục từ A và một đáp án đúng (A–F)"),
               ),
               h(
                 "tr",
                 null,
                 h("td", { className: "mono" }, "C, D, E, F"),
                 h("td", null, "Không"),
-                h("td", null, "Các phương án bổ sung."),
+                h("td", null, "Các phương án bổ sung"),
               ),
               h(
                 "tr",
                 null,
                 h("td", { className: "mono" }, "topic, tags, keep_order, explanation, type"),
                 h("td", null, "Không"),
-                h("td", null, "Chủ đề, nhãn, giữ thứ tự đáp án, lời giải, loại câu (chỉ một đáp án đúng)."),
+                h("td", null, "Chủ đề, nhãn, giữ thứ tự đáp án, lời giải, loại câu (chỉ một đáp án đúng)"),
               ),
             ),
           ),

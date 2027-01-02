@@ -125,7 +125,7 @@ export function BankView(props: BankViewProps) {
         h(
           "p",
           { className: "page-desc" },
-          "Lưu ngay trên máy thầy cô, mở lại hoặc mất mạng vẫn còn đủ câu hỏi.",
+          "Lưu ngay trên máy thầy cô, mở lại hoặc mất mạng vẫn còn đủ câu hỏi",
         ),
       ),
       !props.loading && props.questions.length > 0
@@ -234,7 +234,7 @@ export function BankView(props: BankViewProps) {
                     h(
                       "span",
                       { className: "ve-dup-banner-text" },
-                      `Phát hiện ${props.pendingDuplicateCount} cặp câu gần trùng chưa duyệt.`,
+                      `Phát hiện ${props.pendingDuplicateCount} cặp câu gần trùng chưa duyệt`,
                     ),
                     h(
                       "button",
@@ -348,7 +348,7 @@ export function BankView(props: BankViewProps) {
                       { className: "empty-state-desc" },
                       query.trim()
                         ? `Không có câu khớp với “${query.trim()}”. Thầy cô thử kiểm tra lại dấu tiếng Việt hoặc chọn Tất cả.`
-                        : "Không có câu hỏi theo bộ lọc đã chọn.",
+                        : "Không có câu hỏi theo bộ lọc đã chọn",
                     ),
                   )
                 : h(

@@ -452,7 +452,7 @@ export function LiveView(props: LiveViewProps) {
           `Phát hiện ${decryptFailures} bài bị lỗi — đã giữ lại trên máy chủ để kiểm tra.`,
         );
       }
-      setNotice(`Đã nhận và lưu ${nextList.length} bài trên máy (máy chủ đã xóa ${deletedCount} bản tạm).`);
+      setNotice(`Đã nhận và lưu ${nextList.length} bài trên máy (máy chủ đã xóa ${deletedCount} bản tạm)`);
       await refreshClassCounts();
     } catch (err) {
       setError(toUserMessage(err, "nhan-bai"));
@@ -709,7 +709,7 @@ export function LiveView(props: LiveViewProps) {
         h(
           "p",
           { className: "page-desc" },
-          "Bài làm được khóa kín khi gửi qua mạng.",
+          "Bài làm được khóa kín khi gửi qua mạng",
         ),
       ),
       session
@@ -960,7 +960,7 @@ export function LiveView(props: LiveViewProps) {
               h(
                 "div",
                 { className: "live-actions-col" },
-                h("p", { className: "page-desc" }, `Mã phiên: ${session.sessionId} · Số câu: ${session.questionCount}.`),
+                h("p", { className: "page-desc" }, `Mã phiên: ${session.sessionId} · Số câu: ${session.questionCount}`),
                 h(
                   "div",
                   { className: "btn-row" },

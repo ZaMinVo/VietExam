@@ -51,5 +51,15 @@ export const vietExamTheme: ThemeConfig = {
     Card: {
       borderRadiusLG: 12,
     },
+    Button: {
+      paddingInline: 17,
+      paddingInlineSM: 9,
+    },
+    Input: {
+      paddingInline: 13,
+    },
+    InputNumber: {
+      paddingInline: 13,
+    },
   },
 };

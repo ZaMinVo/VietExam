@@ -80,7 +80,7 @@ export function importPaperAnswers(
           code: "UNKNOWN_FORMAT",
           severity: "info",
           locator: "row 1",
-          message: `Bỏ qua cột không nhận ra: “${title.slice(0, 80)}”.`,
+          message: `Bỏ qua cột không nhận ra: “${title.slice(0, 80)}”`,
         });
       }
     } else if (at.has(column)) return reject("UNKNOWN_FORMAT", `Cột “${column}” xuất hiện hai lần.`);

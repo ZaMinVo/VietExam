@@ -122,7 +122,7 @@ export function BackupModal(props: BackupModalProps) {
     ),
     h(
       Space,
-      { direction: "vertical", size: 10 },
+      { direction: "vertical", size: 12 },
       h(
         Checkbox,
         {

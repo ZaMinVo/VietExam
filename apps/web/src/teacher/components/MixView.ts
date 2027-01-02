@@ -216,7 +216,7 @@ export function MixView(props: MixViewProps) {
     setSaving(true);
     try {
       await props.onSaveExam(saved);
-      setNotice(`Đã tạo và lưu ${mixed.variants.length} mã đề với mã trộn "${effectiveConfig.seed}".`);
+      setNotice(`Đã tạo và lưu ${mixed.variants.length} mã đề với mã trộn "${effectiveConfig.seed}"`);
     } catch (err) {
       setMixError(toUserMessage(err, "luu-de"));
       setMixErrorSeq((n) => n + 1);
@@ -338,7 +338,7 @@ export function MixView(props: MixViewProps) {
         h(
           "p",
           { className: "page-desc" },
-          "Chọn số mã đề, câu hỏi cần dùng và trộn thành nhiều đề khác nhau.",
+          "Chọn số mã đề, câu hỏi cần dùng và trộn thành nhiều đề khác nhau",
         ),
       ),
     ),
@@ -485,7 +485,7 @@ export function MixView(props: MixViewProps) {
           h(
             "p",
             { style: { fontSize: "12.5px", color: "var(--text-muted)", margin: "4px 0 0" } },
-            "Cùng bộ câu hỏi và mã trộn sẽ luôn cho ra cùng thứ tự đề.",
+            "Cùng bộ câu hỏi và mã trộn sẽ luôn cho ra cùng thứ tự đề",
           ),
         ),
       ),

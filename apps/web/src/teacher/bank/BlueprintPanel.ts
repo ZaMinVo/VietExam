@@ -149,7 +149,7 @@ export function BlueprintPanel(props: BlueprintPanelProps) {
                           { key: lvl.label },
                           h(
                             Space,
-                            { size: 6 },
+                            { size: 8 },
                             h(InputNumber, {
                               size: "small",
                               min: 0,
@@ -209,7 +209,7 @@ export function BlueprintPanel(props: BlueprintPanelProps) {
                             null,
                             h(
                               Space,
-                              { size: 6 },
+                              { size: 8 },
                               h(Button, { size: "small", onClick: () => props.onLoadExam(exam) }, "Mở lại"),
                               h(Button, { size: "small", danger: true, onClick: () => void props.onDeleteExam(exam.id) }, "Xóa"),
                             ),

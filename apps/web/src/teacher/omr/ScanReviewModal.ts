@@ -186,7 +186,7 @@ export function ScanReviewModal(props: ScanReviewModalProps) {
       ? null
       : h(
           Space,
-          { direction: "vertical", size: 14, style: { width: "100%" } },
+          { direction: "vertical", size: 16, style: { width: "100%" } },
           props.gradingExamTitle
             ? h(
                 "div",

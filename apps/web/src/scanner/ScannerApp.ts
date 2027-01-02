@@ -374,7 +374,7 @@ export function ScannerApp() {
         setActionError("Phiên nhận ảnh đã đóng.");
         return;
       }
-      setNotice(`Đã mã hóa và xếp hàng "${payload.fileName}" (${Math.ceil(byteLength / 1024)} KB).`);
+      setNotice(`Đã mã hóa và xếp hàng "${payload.fileName}" (${Math.ceil(byteLength / 1024)} KB)`);
       void flushQueue();
     },
     [link, flushQueue],
@@ -457,7 +457,7 @@ export function ScannerApp() {
         "p",
         { className: "scanner-subtitle" },
         sessionMeta?.title
-          ? `${sessionMeta.title} · Mã hóa đầu cuối trên điện thoại.`
+          ? `${sessionMeta.title} · Mã hóa đầu cuối trên điện thoại`
           : "Ảnh được nén và mã hóa trên điện thoại trước khi gửi lên máy tính giáo viên.",
       ),
       h(
@@ -595,7 +595,7 @@ export function ScannerApp() {
               h(
                 "p",
                 { className: "scanner-hint" },
-                "Đặt phiếu phẳng, đủ sáng và thấy rõ 4 ô vuông đen ở 4 góc.",
+                "Đặt phiếu phẳng, đủ sáng và thấy rõ 4 ô vuông đen ở 4 góc",
               ),
             ),
 
@@ -620,7 +620,7 @@ export function ScannerApp() {
                   : null,
               ),
               queue.length === 0
-                ? h("p", { className: "scanner-hint" }, "Chưa có phiếu nào được chụp trong phiên này.")
+                ? h("p", { className: "scanner-hint" }, "Chưa có phiếu nào được chụp trong phiên này")
                 : h(
                     "ul",
                     { className: "scanner-queue-list", "data-testid": "scanner-queue-list" },

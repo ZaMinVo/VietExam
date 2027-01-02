@@ -93,7 +93,7 @@ export function BankSwitcherBar(props: BankSwitcherBarProps) {
     ),
     h(
       Space,
-      { wrap: true, size: 6, align: "center", className: "ve-bank-bar-actions" },
+      { wrap: true, size: 8, align: "center", className: "ve-bank-bar-actions" },
       h(Button, { size: "small", onClick: openCreate }, "+ Tạo kho"),
       h(Button, { size: "small", disabled: isDefault, onClick: openRename }, "Đổi tên"),
       isDefault

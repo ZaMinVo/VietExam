@@ -111,7 +111,7 @@ test("kho chưa có chương: không có dải màu, cột trái nói rõ, vẫn
   await expect(strip(page)).toHaveCount(0);
   await expect(page.locator(".ve-q-chapter-dot")).toHaveCount(0);
   await expect(side(page).locator("[data-sidebar-chapter]")).toHaveCount(0);
-  await expect(side(page)).toContainText("Kho này chưa có câu nào được gán chương.");
+  await expect(side(page)).toContainText("Kho này chưa có câu nào được gán chương");
   await expect(side(page).locator('[data-sidebar-level="__none__"] .ve-side-item-count')).toHaveText("10");
 });
 

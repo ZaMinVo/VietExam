@@ -1378,7 +1378,7 @@ export function TeacherApp() {
                 "div",
                 { className: "ve-side-group" },
                 h("div", { className: "ve-side-heading" }, "Chương"),
-                h("p", { className: "ve-side-empty" }, "Kho này chưa có câu nào được gán chương."),
+                h("p", { className: "ve-side-empty" }, "Kho này chưa có câu nào được gán chương"),
               ),
           h(
             "div",
@@ -1417,7 +1417,21 @@ export function TeacherApp() {
 
   return h(
     ConfigProvider,
-    { locale: viVN, theme: vietExamTheme },
+    {
+      locale: viVN,
+      theme: vietExamTheme,
+      select: { suffixIcon: renderIcon("chevron-down", { size: 16 }) },
+      collapse: {
+        expandIcon: ({ isActive }) =>
+          renderIcon("chevron-right", {
+            size: 16,
+            className: isActive ? "ve-collapse-arrow is-active" : "ve-collapse-arrow",
+          }),
+      },
+      modal: { closeIcon: renderIcon("close", { size: 16 }) },
+      drawer: { closeIcon: renderIcon("close", { size: 16 }) },
+      alert: { closeIcon: renderIcon("close", { size: 16 }) },
+    },
     h(
       Layout,
       { className: "ve-layout" },

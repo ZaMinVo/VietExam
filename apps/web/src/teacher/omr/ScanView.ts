@@ -13,6 +13,7 @@ import {
   readSheetInWorker,
 } from "./omrClient";
 import { answerNeedsReview, ScanReviewModal } from "./ScanReviewModal";
+import { renderIcon } from "../icons";
 import { SheetPrintModal } from "./SheetPrintModal";
 import { PhoneScanPanel } from "./PhoneScanPanel";
 import type { PhoneScanController } from "./usePhoneScanSession";
@@ -1208,6 +1209,7 @@ export function ScanView(props: ScanViewProps) {
       ? h(Alert, {
           type: "info",
           showIcon: true,
+          icon: renderIcon("info", { size: 16 }),
           style: { marginBottom: 16 },
           title: "Bạn vẫn có thể in phiếu A4 và quét thử ảnh ngay bây giờ. Để chuyển kết quả sang Báo cáo, hãy tải đề thi lên ở bước 1.",
         })
@@ -1215,6 +1217,7 @@ export function ScanView(props: ScanViewProps) {
         ? h(Alert, {
             type: "warning",
             showIcon: true,
+            icon: renderIcon("warning", { size: 16 }),
             style: { marginBottom: 16 },
             title: "Chưa có đề đã trộn nào được lưu trong kho này. Hãy trộn và lưu đề ở bước 2 trước khi chấm phiếu để tránh chấm sai đáp án.",
           })
@@ -1224,6 +1227,16 @@ export function ScanView(props: ScanViewProps) {
       ? h(Alert, {
           type: notice.type,
           showIcon: true,
+          icon: renderIcon(
+            notice.type === "success"
+              ? "check-circle"
+              : notice.type === "error"
+                ? "close-circle"
+                : notice.type === "warning"
+                  ? "warning"
+                  : "info",
+            { size: 16 },
+          ),
           closable: true,
           onClose: () => setNotice(null),
           style: { marginBottom: 16 },
@@ -1239,7 +1252,7 @@ export function ScanView(props: ScanViewProps) {
         { title: "Tải ảnh phiếu có sẵn", size: "small" },
         h(
           Space,
-          { direction: "vertical", size: 10, style: { width: "100%" } },
+          { direction: "vertical", size: 12, style: { width: "100%" } },
           h(
             "p",
             { className: "ve-omr-hint" },
@@ -1294,8 +1307,8 @@ export function ScanView(props: ScanViewProps) {
         { title: "Dùng camera / webcam trực tiếp", size: "small" },
         h(
           Space,
-          { direction: "vertical", size: 10, style: { width: "100%" } },
-          cameraError ? h(Alert, { type: "warning", showIcon: true, title: cameraError }) : null,
+          { direction: "vertical", size: 12, style: { width: "100%" } },
+          cameraError ? h(Alert, { type: "warning", showIcon: true, icon: renderIcon("warning", { size: 16 }), title: cameraError }) : null,
           cameraActive
             ? h(
                 "div",
@@ -1317,7 +1330,7 @@ export function ScanView(props: ScanViewProps) {
             : h(
                 "p",
                 { className: "ve-omr-hint" },
-                "Đặt phiếu phẳng dưới ánh sáng đều, thấy đủ 4 ô vuông đen ở 4 góc.",
+                "Đặt phiếu phẳng dưới ánh sáng đều, thấy đủ 4 ô vuông đen ở 4 góc",
               ),
           h(
             Space,
@@ -1600,7 +1613,7 @@ export function ScanView(props: ScanViewProps) {
           { className: "ve-omr-hint" },
           stats.needsReview > 0
             ? `${stats.needsReview} phiếu chưa xác nhận sẽ chưa được đưa vào báo cáo.`
-            : "Chỉ các phiếu đã xác nhận mới được chuyển sang báo cáo.",
+            : "Chỉ các phiếu đã xác nhận mới được chuyển sang báo cáo",
         ),
         h(
           Button,

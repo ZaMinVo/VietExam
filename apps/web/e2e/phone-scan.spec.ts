@@ -261,7 +261,7 @@ test.describe("Chụp phiếu bằng điện thoại (/c/<session>#k=<khóa>)", 
       // Giáo viên kéo cả bản mã rác + phiếu 2
       await page.getByTestId("phone-scan-pull-btn").click();
       await expect(page.getByText("phieu-000102.png")).toBeVisible({ timeout: 15_000 });
-      await expect(page.getByTestId("phone-scan-rejected-alert")).toContainText("Đã loại 1 bản mã không giải mã được.");
+      await expect(page.getByTestId("phone-scan-rejected-alert")).toContainText("Đã loại 1 bản mã không giải mã được");
 
       // Kéo lại lần nữa không tạo phiếu trùng
       await page.getByTestId("phone-scan-pull-btn").click();

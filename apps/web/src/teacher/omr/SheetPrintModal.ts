@@ -2,6 +2,7 @@ import { createElement as h, useMemo, useState } from "react";
 import { Alert, Button, InputNumber, Modal, Space } from "antd";
 import { MAX_SHEET_QUESTIONS } from "@vietexam/core/omr/layout";
 import { buildPrintableSheetHtml, renderSheetSvg } from "./sheetSvg";
+import { renderIcon } from "../icons";
 
 export interface SheetPrintModalProps {
   open: boolean;
@@ -158,9 +159,10 @@ export function SheetPrintModal(props: SheetPrintModalProps) {
       h(Alert, {
         type: "info",
         showIcon: true,
+        icon: renderIcon("info", { size: 16 }),
         title: "Khi in, chọn khổ A4 và tỉ lệ 100% (tắt 'Vừa khít trang / Fit to page'). Giữ đủ 4 ô vuông đen ở góc và 9 ô mốc nhỏ.",
       }),
-      printError ? h(Alert, { type: "warning", showIcon: true, title: printError }) : null,
+      printError ? h(Alert, { type: "warning", showIcon: true, icon: renderIcon("warning", { size: 16 }), title: printError }) : null,
       h("div", {
         className: "ve-omr-sheet-preview",
         "data-testid": "omr-sheet-preview",

@@ -12,7 +12,13 @@ export type IconName =
   | "download"
   | "print"
   | "menu"
-  | "medal";
+  | "medal"
+  | "chevron-down"
+  | "chevron-right"
+  | "close"
+  | "info"
+  | "check-circle"
+  | "close-circle";
 
 export interface IconProps {
   size?: number;
@@ -130,6 +136,40 @@ export function renderIcon(name: IconName, props: IconProps = {}): ReactElement 
         h("circle", { cx: "12", cy: "9", r: "6" }),
         h("path", { d: "M9 14.5 7.5 22l4.5-2.5L16.5 22 15 14.5" }),
         h("polyline", { points: "9.5 9 11.2 10.7 14.5 7.5" }),
+      );
+    case "chevron-down":
+      return h("svg", baseProps, h("polyline", { points: "6 9 12 15 18 9" }));
+    case "chevron-right":
+      return h("svg", baseProps, h("polyline", { points: "9 18 15 12 9 6" }));
+    case "close":
+      return h(
+        "svg",
+        baseProps,
+        h("line", { x1: "18", y1: "6", x2: "6", y2: "18" }),
+        h("line", { x1: "6", y1: "6", x2: "18", y2: "18" }),
+      );
+    case "info":
+      return h(
+        "svg",
+        baseProps,
+        h("circle", { cx: "12", cy: "12", r: "9" }),
+        h("line", { x1: "12", y1: "16", x2: "12", y2: "12" }),
+        h("line", { x1: "12", y1: "8", x2: "12.01", y2: "8" }),
+      );
+    case "check-circle":
+      return h(
+        "svg",
+        baseProps,
+        h("circle", { cx: "12", cy: "12", r: "9" }),
+        h("polyline", { points: "8.5 12 11 14.5 15.5 9.5" }),
+      );
+    case "close-circle":
+      return h(
+        "svg",
+        baseProps,
+        h("circle", { cx: "12", cy: "12", r: "9" }),
+        h("line", { x1: "15", y1: "9", x2: "9", y2: "15" }),
+        h("line", { x1: "9", y1: "9", x2: "15", y2: "15" }),
       );
   }
 }

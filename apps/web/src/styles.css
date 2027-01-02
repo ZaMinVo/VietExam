@@ -66,6 +66,48 @@ th {
   font-weight: 600;
 }
 
+/* Giữ mọi control antd và phần tử mặc định trên lưới 4px */
+.ve-page-subtitle {
+  margin: 16px 0;
+}
+
+.ant-btn {
+  padding-inline: 16px !important;
+}
+
+.ant-btn-sm {
+  padding-inline: 8px !important;
+}
+
+.ant-input,
+textarea.ant-input,
+.ant-input-number,
+.ant-select-outlined {
+  padding-inline: 12px !important;
+}
+
+.ant-select-content-has-value {
+  margin-inline-end: 8px !important;
+}
+
+.ant-tag.ant-tag-filled {
+  padding-inline: 8px !important;
+}
+
+input[type="checkbox"],
+input[type="radio"] {
+  margin: 4px !important;
+}
+
+.ve-collapse-arrow {
+  display: inline-block;
+  transition: transform 0.2s var(--ease);
+}
+
+.ve-collapse-arrow.is-active {
+  transform: rotate(90deg);
+}
+
 html,
 body {
   margin: 0;
