@@ -26,7 +26,7 @@ function leave() {
   intro.classList.add("leaving");
   flight = markEl.animate(
     [{ transform: "none" }, { transform: `translate(${logo.left - from.left}px, ${logo.top - from.top}px) scale(${logo.height / from.width})` }],
-    { duration: 500, easing: "cubic-bezier(.2,0,0,1)", fill: "forwards" },
+    { duration: 500, easing: "cubic-bezier(.22,1,.36,1)", fill: "forwards" },
   );
   flight.onfinish = closeIntro;
 }
@@ -76,7 +76,7 @@ $$(".codes button").forEach((btn) => btn.addEventListener("click", () => {
   });
   if (!calm) items.forEach((li) => li.animate(
     [{ transform: `translateY(${before.get(li) - li.getBoundingClientRect().top}px)` }, { transform: "none" }],
-    { duration: 420, easing: "cubic-bezier(.2,0,0,1)" },
+    { duration: 420, easing: "cubic-bezier(.22,1,.36,1)" },
   ));
   $("#key-code").textContent = btn.dataset.code;
   $$(".codes button").forEach((b) => b.setAttribute("aria-pressed", String(b === btn)));

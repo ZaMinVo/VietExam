@@ -102,8 +102,8 @@ export function BlueprintPanel(props: BlueprintPanelProps) {
           children: h(
             "div",
             { "data-testid": "blueprint-panel" },
-            error ? h(Alert, { type: "error", showIcon: true, title: error, style: { marginBottom: 10 } }) : null,
-            success ? h(Alert, { type: "success", showIcon: true, title: success, style: { marginBottom: 10 } }) : null,
+            error ? h(Alert, { type: "error", showIcon: true, title: error, style: { marginBottom: 12 } }) : null,
+            success ? h(Alert, { type: "success", showIcon: true, title: success, style: { marginBottom: 12 } }) : null,
             shortfalls.length > 0
               ? h(Alert, {
                   type: "warning",
@@ -111,10 +111,10 @@ export function BlueprintPanel(props: BlueprintPanelProps) {
                   title: "Chưa đủ câu hỏi theo ma trận yêu cầu",
                   description: h(
                     "ul",
-                    { style: { margin: "4px 0 0", paddingLeft: 18 } },
+                    { style: { margin: "4px 0 0", paddingLeft: 20 } },
                     shortfalls.map((s, idx) => h("li", { key: idx }, describeShortfall(s))),
                   ),
-                  style: { marginBottom: 10 },
+                  style: { marginBottom: 12 },
                 })
               : null,
             h(

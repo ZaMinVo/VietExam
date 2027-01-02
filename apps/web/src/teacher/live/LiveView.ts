@@ -681,7 +681,7 @@ export function LiveView(props: LiveViewProps) {
           ),
           h(
             "div",
-            { style: { marginTop: "18px" } },
+            { style: { marginTop: "16px" } },
             h("strong", { style: { fontSize: "14px" } }, "Mã học sinh đã nhận:"),
             uniqueStudentCodes.length === 0
               ? h("p", { className: "page-desc", style: { marginTop: "8px" } }, "Chưa kéo bài nào về máy.")
@@ -745,7 +745,7 @@ export function LiveView(props: LiveViewProps) {
             h("strong", null, "Dữ liệu lớp trên máy"),
             h(
               "p",
-              { className: "page-desc", style: { margin: "2px 0 0" } },
+              { className: "page-desc", style: { margin: "4px 0 0" } },
               `Đang lưu ${summaryParts}. Tách biệt với nút "Xóa kho" (không đụng kho câu hỏi hay đề đã lưu).`,
             ),
           ),

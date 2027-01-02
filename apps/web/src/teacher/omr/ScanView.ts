@@ -1744,7 +1744,7 @@ export function ScanView(props: ScanViewProps) {
                 {
                   key: group.key,
                   style: {
-                    padding: "10px 12px",
+                    padding: "12px",
                     border: "1px solid var(--border, #dfdcd3)",
                     borderRadius: 6,
                     display: "flex",
@@ -1762,7 +1762,7 @@ export function ScanView(props: ScanViewProps) {
                   Radio.Group,
                   {
                     value: dupChoices[group.key] ?? group.options[0]?.optionId,
-                    style: { display: "flex", flexDirection: "column", gap: 6 },
+                    style: { display: "flex", flexDirection: "column", gap: 8 },
                     onChange: (e) =>
                       setDupChoices((prev) => ({
                         ...prev,

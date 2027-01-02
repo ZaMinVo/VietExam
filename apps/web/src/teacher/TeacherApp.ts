@@ -1520,7 +1520,7 @@ export function TeacherApp() {
                 "data-testid": "scan-close-banner",
                 role: phoneScan.pendingCloseCount > 0 ? "alert" : "status",
                 "aria-live": "polite",
-                style: { marginBottom: "14px" },
+                style: { marginBottom: "16px" },
               },
               phoneScan.pendingCloseCount > 0 && phoneScan.closingPending
                 ? h(Alert, {
@@ -1588,7 +1588,7 @@ export function TeacherApp() {
                 className: "banner banner-error",
                 role: "alert",
                 "data-testid": "global-error-banner",
-                style: { marginBottom: "14px" },
+                style: { marginBottom: "16px" },
               },
               h("span", null, globalError),
               h(
@@ -1611,7 +1611,7 @@ export function TeacherApp() {
                 role: "alert",
                 "data-testid": "class-data-notice",
                 style: {
-                  marginBottom: "14px",
+                  marginBottom: "16px",
                   position: "sticky",
                   top: "calc(66px + env(safe-area-inset-top, 0px))",
                   zIndex: 19,
@@ -1828,7 +1828,7 @@ export function TeacherApp() {
                   h("strong", null, "Dữ liệu lớp trên máy"),
                   h(
                     "p",
-                    { className: "page-desc", style: { margin: "2px 0 0" } },
+                    { className: "page-desc", style: { margin: "4px 0 0" } },
                     `Đang lưu ${omrClassCounts.scanCount} ảnh phiếu và ${omrClassCounts.rosterBankCount} danh sách lớp (mọi kho). Không đụng kho câu hỏi hay đề đã lưu.`,
                   ),
                 ),

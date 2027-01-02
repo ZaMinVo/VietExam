@@ -151,7 +151,7 @@ export function BackupModal(props: BackupModalProps) {
       ),
     ),
 
-    h(Divider, { style: { margin: "18px 0" } }),
+    h(Divider, { style: { margin: "16px 0" } }),
 
     h(Typography.Title, { level: 5, style: { marginTop: 0 } }, "2. Khôi phục từ tệp"),
     h("input", {
@@ -175,17 +175,17 @@ export function BackupModal(props: BackupModalProps) {
           {
             "data-testid": "backup-preview",
             style: {
-              marginTop: 14,
+              marginTop: 16,
               padding: 12,
               borderRadius: 8,
-              border: "1px solid var(--border, #dfdcd3)",
-              background: "#faf9f5",
+              border: "1px solid var(--border)",
+              background: "var(--surface-subtle)",
             },
           },
           h(Typography.Text, { strong: true }, `Xem trước: ${pendingBackup.fileName}`),
           h(
             "ul",
-            { style: { margin: "6px 0 10px", paddingLeft: 18, fontSize: 13.5 } },
+            { style: { margin: "8px 0 12px", paddingLeft: 20, fontSize: 13.5 } },
             h("li", null, `Số kho môn: ${pendingBackup.summary.banks}`),
             h("li", null, `Số câu hỏi: ${pendingBackup.summary.questions}`),
             h("li", null, `Số đề đã tạo: ${pendingBackup.summary.exams}`),
@@ -202,7 +202,7 @@ export function BackupModal(props: BackupModalProps) {
             {
               value: restoreMode,
               onChange: (e) => setRestoreMode(e.target.value as "merge" | "replace"),
-              style: { display: "flex", flexDirection: "column", gap: 6, marginBottom: 12 },
+              style: { display: "flex", flexDirection: "column", gap: 8, marginBottom: 12 },
             },
             h(Radio, { value: "merge" }, "Gộp vào dữ liệu hiện có (mặc định, giữ nguyên dữ liệu cũ)"),
             h(Radio, { value: "replace" }, "Thay thế toàn bộ kho, câu hỏi, ảnh và đề"),

@@ -24,7 +24,7 @@ export interface IconProps {
  */
 export function renderIcon(name: IconName, props: IconProps = {}): ReactElement {
   const size = props.size ?? 20;
-  const strokeWidth = name === "check" ? 2.6 : name === "chart" ? 1.9 : 2;
+  const strokeWidth = 1.8;
   const baseProps = {
     width: size,
     height: size,

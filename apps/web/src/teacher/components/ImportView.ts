@@ -52,7 +52,7 @@ export function ImportView(props: ImportViewProps) {
         h(
           "p",
           { className: "page-desc" },
-          "Đọc và lưu đề ngay trên máy của thầy cô.",
+          "Đọc và lưu đề ngay trên máy của thầy cô",
         ),
       ),
     ),
@@ -303,7 +303,7 @@ export function ImportView(props: ImportViewProps) {
         { className: "details-body" },
         h(
           "p",
-          { className: "page-desc", style: { marginBottom: "10px" } },
+          { className: "page-desc", style: { marginBottom: "12px" } },
           "Dòng đầu là tiêu đề. Hỗ trợ dấu phẩy, chấm phẩy hoặc tab (UTF-8).",
         ),
         h(

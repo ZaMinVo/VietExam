@@ -754,7 +754,7 @@ export function StudentApp() {
                   ),
                 ),
                 h("p", { className: "ve-student-kicker" }, "Em đã nộp bài xong"),
-                h("h1", { className: "ve-student-title" }, "Làm bài tốt lắm!"),
+                h("h1", { className: "ve-student-title" }, "Đã nộp bài"),
                 h(
                   "p",
                   { className: "ve-student-subtitle" },
@@ -781,7 +781,7 @@ export function StudentApp() {
                     )
                   : null,
               attempt.last_error && !attempt.pending_seq
-                ? h("div", { className: "banner banner-error", role: "alert", style: { marginTop: "14px" } }, attempt.last_error)
+                ? h("div", { className: "banner banner-error", role: "alert", style: { marginTop: "16px" } }, attempt.last_error)
                 : null,
 
               h(
@@ -836,7 +836,7 @@ export function StudentApp() {
                 : null,
 
               revealNotice
-                ? h("p", { className: "page-desc", role: "status", style: { marginTop: "10px" } }, revealNotice)
+                ? h("p", { className: "page-desc", role: "status", style: { marginTop: "12px" } }, revealNotice)
                 : null,
 
               reveal
@@ -873,7 +873,7 @@ export function StudentApp() {
                           ans?.explanation
                             ? h(
                                 "p",
-                                { className: "page-desc", style: { marginTop: "6px" } },
+                                { className: "page-desc", style: { marginTop: "8px" } },
                                 `Giải thích: ${renderBlocks(ans.explanation)}`,
                               )
                             : null,
@@ -914,7 +914,7 @@ export function StudentApp() {
                   { className: "card" },
                   h(
                     "div",
-                    { className: "filter-bar", style: { marginBottom: "10px" } },
+                    { className: "filter-bar", style: { marginBottom: "12px" } },
                     h(
                       "span",
                       { style: { fontSize: "13.5px", fontWeight: 600 } },
@@ -990,7 +990,7 @@ export function StudentApp() {
                   ),
                   h(
                     "div",
-                    { className: "btn-row", style: { marginTop: "18px", justifyContent: "space-between" } },
+                    { className: "btn-row", style: { marginTop: "16px", justifyContent: "space-between" } },
                     h(
                       "button",
                       {
@@ -1046,7 +1046,7 @@ export function StudentApp() {
                           className: "banner banner-error",
                           role: "alertdialog",
                           "data-testid": "clear-pending-warning",
-                          style: { marginTop: "10px", marginBottom: 0, flexDirection: "column", alignItems: "flex-start" },
+                          style: { marginTop: "12px", marginBottom: 0, flexDirection: "column", alignItems: "flex-start" },
                         },
                         h("span", null, "Cảnh báo: còn bản chờ gửi chưa lên máy chủ relay. Xóa ngay có thể làm mất câu trả lời chưa đồng bộ."),
                         h(

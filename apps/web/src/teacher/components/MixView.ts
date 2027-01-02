@@ -380,7 +380,7 @@ export function MixView(props: MixViewProps) {
               className: "variant-choice-group",
               role: "radiogroup",
               "aria-label": "Cần mấy mã đề?",
-              style: { display: "flex", flexWrap: "wrap", gap: "8px", marginBottom: variantMode === "other" ? "10px" : "0" },
+              style: { display: "flex", flexWrap: "wrap", gap: "8px", marginBottom: variantMode === "other" ? "12px" : "0" },
             },
             (["2", "4", "other"] as const).map((mode) => {
               const label = mode === "other" ? "Số khác" : mode;
@@ -427,7 +427,7 @@ export function MixView(props: MixViewProps) {
           variantMode === "other"
             ? h(
                 "div",
-                { style: { marginTop: "6px" } },
+                { style: { marginTop: "8px" } },
                 h("label", { htmlFor: "mix-variant-count", className: "sr-only" }, "Nhập số mã đề (từ 1 đến 20)"),
                 h("input", {
                   ref: customVariantInputRef,
@@ -576,7 +576,7 @@ export function MixView(props: MixViewProps) {
                 type: "checkbox",
                 checked: isSelected,
                 onChange: () => toggleQuestion(q.id),
-                style: { marginTop: "3px" },
+                style: { marginTop: "4px" },
               }),
               h(
                 "div",

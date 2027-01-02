@@ -698,7 +698,7 @@ export function ReportView(props: ReportViewProps) {
                   }),
                   h(
                     "p",
-                    { className: "filter-note", style: { marginTop: "6px" } },
+                    { className: "filter-note", style: { marginTop: "8px" } },
                     props.mixResult && props.mixResult.variants.length > 0
                       ? `Đang đối chiếu với ${props.mixResult.variants.length} mã đề đã trộn.`
                       : paperImport && usableSavedExams.some((e) => e.id === paperImport.snapshot.examId)
