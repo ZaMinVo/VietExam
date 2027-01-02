@@ -1916,8 +1916,8 @@ export function TeacherApp() {
         {
           className: "ve-footer",
           style: {
-            borderTop: "1px solid var(--border, #a9cbd9)",
-            padding: "14px 20px",
+            borderTop: "1px solid var(--border, #d4dfe5)",
+            padding: "16px 20px",
             textAlign: "center",
             fontSize: "13px",
             color: "var(--text-muted, #3f5a67)",

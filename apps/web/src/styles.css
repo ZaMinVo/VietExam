@@ -3,15 +3,15 @@
   --deep-hover: #1a5d7f;
   --ink: #12303f;
   --ink2: #3f5a67;
-  --sea: #d8ebf3;
-  --line: #a9cbd9;
-  --hair: #dbe9ef;
+  --sea: #f3f6f8;
+  --line: #d4dfe5;
+  --hair: #e6edf0;
   --sun: #f3d36b;
   --alert: #9a3a10;
   --alert-bg: #fdf0e8;
-  --d1: #edf6f9;
-  --d2: #c3e1ec;
-  --d3: #8cc3d7;
+  --d1: #f4f7f9;
+  --d2: #e2ecf1;
+  --d3: #b3ccd8;
   --d4: #2f7898;
   --d5: #0f4c6b;
 
@@ -19,7 +19,7 @@
   --surface: #ffffff;
   --surface-subtle: var(--d1);
   --border: var(--line);
-  --border-strong: #6d9bae;
+  --border-strong: #9fb2bc;
   --text: var(--ink);
   --text-muted: var(--ink2);
   --accent: var(--deep);
@@ -37,9 +37,10 @@
   --success: #1d6136;
   --success-bg: #edf7f0;
   --success-border: #a3d3b2;
-  --radius: 8px;
-  --radius-sm: 4px;
-  --shadow: 0 2px 10px rgba(18, 48, 63, 0.08);
+  --radius: 12px;
+  --radius-sm: 6px;
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --shadow: 0 1px 2px rgba(18, 48, 63, 0.05), 0 4px 12px rgba(18, 48, 63, 0.04);
   --font-sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
 }
@@ -59,6 +60,7 @@ body {
   font-family: var(--font-sans);
   font-size: 15px;
   line-height: 1.5;
+  font-variant-numeric: tabular-nums;
   -webkit-font-smoothing: antialiased;
 }
 
@@ -132,7 +134,7 @@ body {
 .brand-title {
   margin: 0;
   font-size: 18px;
-  font-weight: 700;
+  font-weight: 600;
   letter-spacing: -0.01em;
   line-height: 1.2;
 }
@@ -190,15 +192,15 @@ body {
   color: var(--text-muted);
   font: inherit;
   font-size: 14px;
-  font-weight: 600;
-  padding: 10px 14px;
+  font-weight: 500;
+  padding: 12px 16px;
   cursor: pointer;
   white-space: nowrap;
   display: inline-flex;
   align-items: center;
-  gap: 7px;
+  gap: 8px;
   border-radius: var(--radius-sm) var(--radius-sm) 0 0;
-  transition: color 0.15s ease, background 0.15s ease;
+  transition: color 0.15s var(--ease), background-color 0.15s var(--ease);
 }
 
 .nav-tab:hover {
@@ -229,8 +231,9 @@ textarea:focus-visible {
   padding: 0 6px;
   border-radius: 999px;
   font-size: 11px;
-  font-weight: 700;
-  background: var(--border);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  background: var(--d2);
   color: var(--text);
 }
 
@@ -266,7 +269,7 @@ textarea:focus-visible {
 .page-title {
   margin: 0;
   font-size: 22px;
-  font-weight: 700;
+  font-weight: 600;
   letter-spacing: -0.015em;
 }
 
@@ -292,7 +295,7 @@ textarea:focus-visible {
 .card-title {
   margin: 0 0 8px;
   font-size: 16px;
-  font-weight: 700;
+  font-weight: 600;
 }
 
 .banner {
@@ -316,25 +319,25 @@ textarea:focus-visible {
 .banner-info {
   background: var(--info-bg);
   border-color: var(--info-border);
-  color: #134499;
+  color: var(--info);
 }
 
 .banner-success {
   background: var(--success-bg);
   border-color: var(--success-border);
-  color: #055836;
+  color: var(--success);
 }
 
 .banner-warning {
   background: var(--warning-bg);
   border-color: var(--warning-border);
-  color: #8f3706;
+  color: var(--warning);
 }
 
 .banner-error {
   background: var(--danger-bg);
   border-color: var(--danger-border);
-  color: #912018;
+  color: var(--danger);
 }
 
 .btn-row {
@@ -564,8 +567,8 @@ textarea:focus-visible {
 
 .data-table th {
   font-size: 12px;
-  text-transform: uppercase;
-  letter-spacing: 0.03em;
+  font-weight: 500;
+  letter-spacing: 0;
   color: var(--text-muted);
   background: var(--surface-subtle);
 }
@@ -2104,8 +2107,9 @@ details[open] > .details-summary::before {
 
 .ve-surface-sheet {
   background: var(--surface);
-  border-radius: 14px;
-  box-shadow: 0 2px 12px rgba(31, 41, 51, 0.05);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  box-shadow: var(--shadow);
   overflow: hidden;
 }
 
@@ -2115,7 +2119,7 @@ details[open] > .details-summary::before {
 }
 
 .ve-q-row {
-  border-bottom: 1px solid #f0ebe3;
+  border-bottom: 1px solid var(--hair);
   border-left: 3px solid transparent;
 }
 
@@ -2124,12 +2128,12 @@ details[open] > .details-summary::before {
 }
 
 .ve-q-row.is-warn {
-  border-left-color: #d97706;
-  background: #fffcf7;
+  border-left-color: var(--warning);
+  background: var(--warning-bg);
 }
 
 .ve-q-row.is-expanded {
-  background: #fcfaf6;
+  background: var(--surface-subtle);
 }
 
 .ve-q-toggle {
@@ -2405,12 +2409,11 @@ details[open] > .details-summary::before {
 }
 
 .ve-side-heading {
-  font-size: 11.5px;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0;
   color: var(--text-muted);
-  padding: 0 6px 4px;
+  padding: 0 8px 4px;
 }
 
 .ve-side-empty {
@@ -2546,7 +2549,7 @@ details[open] > .details-summary::before {
 
 .ve-bottom-tab.is-active {
   color: var(--deep);
-  font-weight: 700;
+  font-weight: 600;
 }
 
 /* Student result screen (không dùng antd) */
@@ -2756,7 +2759,7 @@ details[open] > .details-summary::before {
   }
 
   .ve-footer {
-    padding-bottom: calc(82px + env(safe-area-inset-bottom, 0px)) !important;
+    padding: 16px 16px calc(84px + env(safe-area-inset-bottom, 0px)) !important;
   }
 
   .ve-header-left {
@@ -2772,7 +2775,7 @@ details[open] > .details-summary::before {
   }
 
   .ve-main-content {
-    padding: 14px calc(14px + env(safe-area-inset-right, 0px)) calc(86px + env(safe-area-inset-bottom, 0px)) calc(14px + env(safe-area-inset-left, 0px));
+    padding: 16px calc(16px + env(safe-area-inset-right, 0px)) 24px calc(16px + env(safe-area-inset-left, 0px));
   }
 
   .ve-steps-strip {
@@ -3250,8 +3253,8 @@ details[open] > .details-summary::before {
 }
 
 .ve-legal-footer {
-  border-top: 1px solid var(--border, #a9cbd9);
-  padding: 14px 20px calc(14px + env(safe-area-inset-bottom, 0px));
+  border-top: 1px solid var(--border, #d4dfe5);
+  padding: 16px 20px calc(16px + env(safe-area-inset-bottom, 0px));
   text-align: center;
   font-size: 13px;
   line-height: 1.6;
@@ -3280,7 +3283,7 @@ details[open] > .details-summary::before {
 .scanner-title {
   margin: 0;
   font-size: 1.35rem;
-  font-weight: 700;
+  font-weight: 600;
   line-height: 1.25;
 }
 
