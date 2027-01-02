@@ -70,9 +70,9 @@ export function getReportExportNotice(
     return DESKTOP_SAVE_NOTICE;
   }
   if (format === "html") {
-    return "Đã tải tệp HTML tự chứa.";
+    return "Đã tải tệp HTML tự chứa";
   }
-  return `Đã tải tệp CSV (${format === "csv-items" ? "theo câu" : "theo học sinh"}).`;
+  return `Đã tải tệp CSV (${format === "csv-items" ? "theo câu" : "theo học sinh"})`;
 }
 
 function downloadBytes(bytes: Uint8Array, fileName: string, mimeType: string): void {
@@ -388,7 +388,7 @@ export function ReportView(props: ReportViewProps) {
         }
       } catch (err) {
         if (!cancelled) {
-          setError(err instanceof Error ? `Không đọc được danh sách phiên: ${err.message}` : "Không đọc được danh sách phiên.");
+          setError(err instanceof Error ? `Không đọc được danh sách phiên: ${err.message}` : "Không đọc được danh sách phiên");
         }
       } finally {
         if (!cancelled) setLoadingSessions(false);
@@ -424,7 +424,7 @@ export function ReportView(props: ReportViewProps) {
         setReport(nextReport);
       } catch (err) {
         setReport(null);
-        setError(err instanceof Error ? `Không phân tích được phiên: ${err.message}` : "Không phân tích được phiên.");
+        setError(err instanceof Error ? `Không phân tích được phiên: ${err.message}` : "Không phân tích được phiên");
       } finally {
         setLoadingReport(false);
       }
@@ -478,7 +478,7 @@ export function ReportView(props: ReportViewProps) {
       setReport(analyzePaperSnapshot(parsed.events, snapshot));
     } catch (err) {
       setReport(null);
-      setError(err instanceof Error ? `Không đọc được CSV bài giấy: ${err.message}` : "Không đọc được CSV bài giấy.");
+      setError(err instanceof Error ? `Không đọc được CSV bài giấy: ${err.message}` : "Không đọc được CSV bài giấy");
     } finally {
       setLoadingReport(false);
       if (fileInputRef.current) fileInputRef.current.value = "";
@@ -679,7 +679,7 @@ export function ReportView(props: ReportViewProps) {
                   "div",
                   { className: "empty-state" },
                   h("p", { className: "empty-state-title" }, "Chưa có đề để chấm bài giấy"),
-                  h("p", { className: "empty-state-desc" }, "Vui lòng nhập kho câu hỏi (và trộn đề nếu có nhiều mã đề) trước."),
+                  h("p", { className: "empty-state-desc" }, "Vui lòng nhập kho câu hỏi (và trộn đề nếu có nhiều mã đề) trước"),
                   h("button", { type: "button", className: "btn btn-primary", onClick: props.onGoToImport }, "Đi tới Nhập tệp"),
                 )
               : h(
@@ -698,14 +698,14 @@ export function ReportView(props: ReportViewProps) {
                   }),
                   h(
                     "p",
-                    { className: "filter-note", style: { marginTop: "6px" } },
+                    { className: "filter-note", style: { marginTop: "8px" } },
                     props.mixResult && props.mixResult.variants.length > 0
-                      ? `Đang đối chiếu với ${props.mixResult.variants.length} mã đề đã trộn.`
+                      ? `Đang đối chiếu với ${props.mixResult.variants.length} mã đề đã trộn`
                       : paperImport && usableSavedExams.some((e) => e.id === paperImport.snapshot.examId)
-                        ? `Đang đối chiếu với đề đã lưu "${paperImport.snapshot.examTitle}" (${paperImport.snapshot.variants.length} mã đề).`
+                        ? `Đang đối chiếu với đề đã lưu "${paperImport.snapshot.examTitle}" (${paperImport.snapshot.variants.length} mã đề)`
                         : savedPaperExam
-                          ? `Đang đối chiếu với đề đã lưu mới nhất "${savedPaperExam.title}" (${savedPaperVariantCount} mã đề).`
-                          : `Chưa trộn đề: đang đối chiếu với 1 mã đề mặc định 101 gồm ${props.questions.length} câu.`,
+                          ? `Đang đối chiếu với đề đã lưu mới nhất "${savedPaperExam.title}" (${savedPaperVariantCount} mã đề)`
+                          : `Chưa trộn đề: đang đối chiếu với 1 mã đề mặc định 101 gồm ${props.questions.length} câu`,
                   ),
                 ),
           ),
@@ -764,10 +764,10 @@ export function ReportView(props: ReportViewProps) {
                 source === "live"
                   ? liveEvents.length === 0
                     ? "Phiên đã chọn chưa có bài nào được kéo về máy. Hãy vào tab Trực tiếp → Nhận bài."
-                    : "Không có dữ liệu hợp lệ để phân tích."
+                    : "Không có dữ liệu hợp lệ để phân tích"
                   : paperFileName
                     ? "Không có dòng bài làm nào đọc được. Xem cảnh báo ở trên; số cột câu trong tệp phải khớp số câu của đề đang đối chiếu."
-                    : "Hãy chọn tệp CSV bài giấy để tạo báo cáo phân tích.",
+                    : "Hãy chọn tệp CSV bài giấy để tạo báo cáo phân tích",
               ),
             ),
           )
@@ -815,7 +815,7 @@ export function ReportView(props: ReportViewProps) {
                 ? h(
                     "div",
                     { className: "banner banner-info", style: { marginTop: "12px", marginBottom: 0 }, "data-testid": "no-timing-note" },
-                    h("span", null, "Bài giấy: không có dữ liệu thời gian — không xét trả lời quá nhanh."),
+                    h("span", null, "Bài giấy: không có dữ liệu thời gian — không xét trả lời quá nhanh"),
                   )
                 : null,
             ),

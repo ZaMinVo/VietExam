@@ -265,7 +265,7 @@ describe("answer-sheet-omr", () => {
       expect(res.events[0]?.selected).toBe("B");
       expect(
         res.warnings.some((w) =>
-          w.message.includes("Số báo danh 000001 được chấm lại; dùng phiếu quét sau cùng."),
+          w.message.includes("Số báo danh 000001 được chấm lại; dùng phiếu quét sau cùng"),
         ),
       ).toBe(true);
     });

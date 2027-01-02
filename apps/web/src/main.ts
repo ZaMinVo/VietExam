@@ -52,7 +52,7 @@ function showUpdateBanner(waiting: ServiceWorker, onReload: () => void): void {
   banner.setAttribute("data-testid", "sw-update-banner");
 
   const text = document.createElement("span");
-  text.textContent = "Đã có bản cập nhật mới.";
+  text.textContent = "Đã có bản cập nhật mới";
 
   const button = document.createElement("button");
   button.type = "button";

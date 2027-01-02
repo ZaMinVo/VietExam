@@ -80,7 +80,7 @@ export async function createLiveSession(
     credentials: "omit",
   });
   if (!res.ok) {
-    throw new RelayHttpError(`Không tạo được phiên trên relay (HTTP ${res.status}).`, res.status);
+    throw new RelayHttpError(`Không tạo được phiên trên relay (HTTP ${res.status})`, res.status);
   }
   return (await res.json()) as CreateSessionResponse;
 }
@@ -198,7 +198,7 @@ export async function pullAttempts(
     },
   );
   if (!res.ok) {
-    throw new RelayHttpError(`Không kéo được bài làm (HTTP ${res.status}).`, res.status);
+    throw new RelayHttpError(`Không kéo được bài làm (HTTP ${res.status})`, res.status);
   }
   return (await res.json()) as ListAttemptsResponse;
 }
@@ -217,7 +217,7 @@ export async function ackAttempts(
     credentials: "omit",
   }, RELAY_UNREACHABLE, "ack");
   if (!res.ok) {
-    throw new RelayHttpError(`Không gửi được ack (HTTP ${res.status}).`, res.status);
+    throw new RelayHttpError(`Không gửi được ack (HTTP ${res.status})`, res.status);
   }
   return (await res.json()) as { deleted: number };
 }
@@ -236,7 +236,7 @@ export async function publishReveal(
     credentials: "omit",
   });
   if (!res.ok) {
-    throw new RelayHttpError(`Không công bố được đáp án (HTTP ${res.status}).`, res.status);
+    throw new RelayHttpError(`Không công bố được đáp án (HTTP ${res.status})`, res.status);
   }
 }
 
@@ -259,7 +259,7 @@ export async function closeLiveSession(
       ...(controller ? { signal: controller.signal } : {}),
     });
     if (!res.ok) {
-      throw new RelayHttpError(`Không đóng được phiên (HTTP ${res.status}).`, res.status);
+      throw new RelayHttpError(`Không đóng được phiên (HTTP ${res.status})`, res.status);
     }
   } finally {
     if (timer !== null) globalThis.clearTimeout(timer);
@@ -297,9 +297,9 @@ export async function closeScanSessionForLedger(
       } catch {
         // 404 không phải JSON {"error":"not_found"} (ví dụ trang HTML proxy) -> giữ dòng sổ để thử lại.
       }
-      throw new RelayHttpError("Không xác nhận được trạng thái phiên (HTTP 404).", 404);
+      throw new RelayHttpError("Không xác nhận được trạng thái phiên (HTTP 404)", 404);
     }
-    throw new RelayHttpError(`Không đóng được phiên (HTTP ${res.status}).`, res.status);
+    throw new RelayHttpError(`Không đóng được phiên (HTTP ${res.status})`, res.status);
   } finally {
     globalThis.clearTimeout(timer);
   }
@@ -317,6 +317,6 @@ export async function deleteLiveSession(
     credentials: "omit",
   });
   if (!res.ok && res.status !== 204 && res.status !== 404) {
-    throw new RelayHttpError(`Không xóa được phiên (HTTP ${res.status}).`, res.status);
+    throw new RelayHttpError(`Không xóa được phiên (HTTP ${res.status})`, res.status);
   }
 }

@@ -96,7 +96,7 @@ export async function fetchScanSession(
     );
   }
   if (!res.ok) {
-    throw new RelayHttpError(`Không tải được phiên nhận ảnh (HTTP ${res.status}).`, res.status);
+    throw new RelayHttpError(`Không tải được phiên nhận ảnh (HTTP ${res.status})`, res.status);
   }
   return (await res.json()) as RelayScanSessionResponse;
 }
@@ -154,8 +154,8 @@ export async function putScanSnapshot(
       retryable: true,
       stopSession: null,
       message: isAbort
-        ? "Gửi ảnh quá thời gian chờ — sẽ tự gửi lại."
-        : "Đang ngoại tuyến — ảnh đã lưu trên máy và sẽ tự gửi khi có mạng.",
+        ? "Gửi ảnh quá thời gian chờ — sẽ tự gửi lại"
+        : "Đang ngoại tuyến — ảnh đã lưu trên máy và sẽ tự gửi khi có mạng",
     };
   }
 
@@ -183,7 +183,7 @@ export async function putScanSnapshot(
       status: 409,
       retryable: false,
       stopSession: "closed",
-      message: "Phiên nhận ảnh đã đóng.",
+      message: "Phiên nhận ảnh đã đóng",
     };
   }
   if (res.status === 413) {

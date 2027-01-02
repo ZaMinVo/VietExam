@@ -915,7 +915,7 @@ export function TeacherApp() {
             pairs: [],
             scanning: false,
             scanned: false,
-            error: err instanceof Error ? err.message : "Không thể quét câu gần trùng.",
+            error: err instanceof Error ? err.message : "Không thể quét câu gần trùng",
           });
         }
       }, 0);
@@ -1284,10 +1284,10 @@ export function TeacherApp() {
               "span",
               { className: "ve-step-icon", "aria-hidden": "true" },
               item.status === "finish" && activeSection !== item.id
-                ? renderIcon("check", { size: isMobile ? 16 : isStepsInHeader ? 15 : 21 })
+                ? renderIcon("check", { size: 16 })
                 : item.status === "error"
-                  ? renderIcon("warning", { size: isMobile ? 16 : isStepsInHeader ? 15 : 21 })
-                  : renderIcon(item.icon, { size: isMobile ? 17 : isStepsInHeader ? 16 : 22 }),
+                  ? renderIcon("warning", { size: 16 })
+                  : renderIcon(item.icon, { size: 16 }),
             ),
             h(
               "span",
@@ -1378,7 +1378,7 @@ export function TeacherApp() {
                 "div",
                 { className: "ve-side-group" },
                 h("div", { className: "ve-side-heading" }, "Chương"),
-                h("p", { className: "ve-side-empty" }, "Kho này chưa có câu nào được gán chương."),
+                h("p", { className: "ve-side-empty" }, "Kho này chưa có câu nào được gán chương"),
               ),
           h(
             "div",
@@ -1417,7 +1417,21 @@ export function TeacherApp() {
 
   return h(
     ConfigProvider,
-    { locale: viVN, theme: vietExamTheme },
+    {
+      locale: viVN,
+      theme: vietExamTheme,
+      select: { suffixIcon: renderIcon("chevron-down", { size: 16 }) },
+      collapse: {
+        expandIcon: ({ isActive }) =>
+          renderIcon("chevron-right", {
+            size: 16,
+            className: isActive ? "ve-collapse-arrow is-active" : "ve-collapse-arrow",
+          }),
+      },
+      modal: { closeIcon: renderIcon("close", { size: 16 }) },
+      drawer: { closeIcon: renderIcon("close", { size: 16 }) },
+      alert: { closeIcon: renderIcon("close", { size: 16 }) },
+    },
     h(
       Layout,
       { className: "ve-layout" },
@@ -1468,7 +1482,7 @@ export function TeacherApp() {
                     "aria-expanded": drawerOpen,
                     onClick: () => setDrawerOpen(true),
                   },
-                  renderIcon("menu", { size: 21 }),
+                  renderIcon("menu", { size: 16 }),
                 )
               : null,
           ),
@@ -1520,18 +1534,20 @@ export function TeacherApp() {
                 "data-testid": "scan-close-banner",
                 role: phoneScan.pendingCloseCount > 0 ? "alert" : "status",
                 "aria-live": "polite",
-                style: { marginBottom: "14px" },
+                style: { marginBottom: "16px" },
               },
               phoneScan.pendingCloseCount > 0 && phoneScan.closingPending
                 ? h(Alert, {
                     type: "warning",
                     showIcon: true,
+                    icon: renderIcon("warning", { size: 16 }),
                     title: "Đã xóa dữ liệu lớp trên máy. Đang đóng phiên nhận ảnh trên máy chủ…",
                   })
                 : phoneScan.pendingCloseCount > 0
                   ? h(Alert, {
                       type: "error",
                       showIcon: true,
+                      icon: renderIcon("close-circle", { size: 16 }),
                       title: (() => {
                         const base = `Đã xóa dữ liệu lớp trên máy, nhưng chưa đóng được ${phoneScan.pendingCloseCount} phiên nhận ảnh. Điện thoại đã quét mã QR vẫn có thể gửi ảnh lên máy chủ. Ứng dụng sẽ tự thử lại, hoặc bấm "Thử đóng lại".`;
                         if (!phoneScan.pendingCloseEndsAt) return base;
@@ -1557,7 +1573,8 @@ export function TeacherApp() {
                   : h(Alert, {
                       type: "success",
                       showIcon: true,
-                      title: "Đã đóng mọi phiên nhận ảnh trên máy chủ.",
+                      icon: renderIcon("check-circle", { size: 16 }),
+                      title: "Đã đóng mọi phiên nhận ảnh trên máy chủ",
                     }),
             )
           : null,
@@ -1568,6 +1585,7 @@ export function TeacherApp() {
               h(Alert, {
                 type: "warning",
                 showIcon: true,
+                icon: renderIcon("warning", { size: 16 }),
                 title: `Có ${oldSessionCount} phiên thi lưu trên máy lâu hơn ${TEACHER_RETENTION_DAYS} ngày. Nên xuất báo cáo (nếu cần) rồi xóa dữ liệu lớp.`,
                 action:
                   activeTab !== "live"
@@ -1588,7 +1606,7 @@ export function TeacherApp() {
                 className: "banner banner-error",
                 role: "alert",
                 "data-testid": "global-error-banner",
-                style: { marginBottom: "14px" },
+                style: { marginBottom: "16px" },
               },
               h("span", null, globalError),
               h(
@@ -1611,7 +1629,7 @@ export function TeacherApp() {
                 role: "alert",
                 "data-testid": "class-data-notice",
                 style: {
-                  marginBottom: "14px",
+                  marginBottom: "16px",
                   position: "sticky",
                   top: "calc(66px + env(safe-area-inset-top, 0px))",
                   zIndex: 19,
@@ -1828,7 +1846,7 @@ export function TeacherApp() {
                   h("strong", null, "Dữ liệu lớp trên máy"),
                   h(
                     "p",
-                    { className: "page-desc", style: { margin: "2px 0 0" } },
+                    { className: "page-desc", style: { margin: "4px 0 0" } },
                     `Đang lưu ${omrClassCounts.scanCount} ảnh phiếu và ${omrClassCounts.rosterBankCount} danh sách lớp (mọi kho). Không đụng kho câu hỏi hay đề đã lưu.`,
                   ),
                 ),
@@ -1864,7 +1882,7 @@ export function TeacherApp() {
                       ? h(
                           "p",
                           { style: { margin: "4px 0" } },
-                          `Hiện còn ${liveSessionCount} phiên thi trực tiếp — để xóa cả phiên trên relay, vui lòng mở mục Trực tiếp.`,
+                          `Hiện còn ${liveSessionCount} phiên thi trực tiếp — để xóa cả phiên trên relay, vui lòng mở mục Trực tiếp`,
                         )
                       : null,
                     h(
@@ -1881,7 +1899,7 @@ export function TeacherApp() {
                               if (res.pendingScanCloseCount === 0) {
                                 setOmrClassNotice({
                                   tone: "success",
-                                  text: "Đã xóa ảnh phiếu, danh sách lớp ở mọi kho và bảng bài giấy.",
+                                  text: "Đã xóa ảnh phiếu, danh sách lớp ở mọi kho và bảng bài giấy",
                                 });
                               } else {
                                 setOmrClassNotice(null);
@@ -1916,8 +1934,8 @@ export function TeacherApp() {
         {
           className: "ve-footer",
           style: {
-            borderTop: "1px solid var(--border, #a9cbd9)",
-            padding: "14px 20px",
+            borderTop: "1px solid var(--border, #d4dfe5)",
+            padding: "16px 20px",
             textAlign: "center",
             fontSize: "13px",
             color: "var(--text-muted, #3f5a67)",
@@ -1955,7 +1973,7 @@ export function TeacherApp() {
                   "aria-current": activeSection === item.id ? "page" : undefined,
                   onClick: () => handleSectionChange(item.id),
                 },
-                renderIcon(item.icon, { size: 20 }),
+                renderIcon(item.icon, { size: 16 }),
                 h("span", null, item.shortTitle),
               ),
             ),

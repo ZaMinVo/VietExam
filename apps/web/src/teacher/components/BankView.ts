@@ -125,7 +125,7 @@ export function BankView(props: BankViewProps) {
         h(
           "p",
           { className: "page-desc" },
-          "Lưu ngay trên máy thầy cô, mở lại hoặc mất mạng vẫn còn đủ câu hỏi.",
+          "Lưu ngay trên máy thầy cô, mở lại hoặc mất mạng vẫn còn đủ câu hỏi",
         ),
       ),
       !props.loading && props.questions.length > 0
@@ -234,7 +234,7 @@ export function BankView(props: BankViewProps) {
                     h(
                       "span",
                       { className: "ve-dup-banner-text" },
-                      `Phát hiện ${props.pendingDuplicateCount} cặp câu gần trùng chưa duyệt.`,
+                      `Phát hiện ${props.pendingDuplicateCount} cặp câu gần trùng chưa duyệt`,
                     ),
                     h(
                       "button",
@@ -268,7 +268,7 @@ export function BankView(props: BankViewProps) {
                   h(
                     "div",
                     { className: "ve-search-inline" },
-                    renderIcon("search", { size: 15, className: "ve-search-icon" }),
+                    renderIcon("search", { size: 16, className: "ve-search-icon" }),
                     h("input", {
                       id: "bank-search",
                       type: "search",
@@ -348,7 +348,7 @@ export function BankView(props: BankViewProps) {
                       { className: "empty-state-desc" },
                       query.trim()
                         ? `Không có câu khớp với “${query.trim()}”. Thầy cô thử kiểm tra lại dấu tiếng Việt hoặc chọn Tất cả.`
-                        : "Không có câu hỏi theo bộ lọc đã chọn.",
+                        : "Không có câu hỏi theo bộ lọc đã chọn",
                     ),
                   )
                 : h(
@@ -477,12 +477,13 @@ export function BankView(props: BankViewProps) {
                                       className: "ve-link-btn",
                                       onClick: () => void props.onToggleKeepOrder(q.id),
                                     },
-                                    renderIcon("edit", { size: 13 }),
+                                    renderIcon("edit", { size: 16 }),
                                     q.keep_option_order ? "Cho đảo" : "Khóa thứ tự",
                                   ),
                                   h(
                                     Popconfirm,
                                     {
+                                      icon: renderIcon("warning", { size: 16 }),
                                       title: "Xóa câu hỏi này?",
                                       description: "Câu hỏi sẽ bị xóa khỏi kho. Bấm Hủy nếu thầy cô chưa muốn xóa.",
                                       okText: "Xóa câu",

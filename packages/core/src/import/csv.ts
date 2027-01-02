@@ -85,7 +85,7 @@ export function importCsv(bytes: Uint8Array, name: string): ImportResult {
     warnings: [{ code, severity: "error", locator: name, message }],
   });
 
-  if (bytes.byteLength > MAX_CSV_BYTES) return reject("FILE_TOO_LARGE", "File CSV lớn hơn 10 MB.");
+  if (bytes.byteLength > MAX_CSV_BYTES) return reject("FILE_TOO_LARGE", "File CSV lớn hơn 10 MB");
 
   let text: string;
   try {
@@ -94,7 +94,7 @@ export function importCsv(bytes: Uint8Array, name: string): ImportResult {
   } catch {
     return reject("UNKNOWN_FORMAT", "File không phải UTF-8. Hãy lưu lại dạng “CSV UTF-8”.");
   }
-  if (text.includes("\0")) return reject("UNKNOWN_FORMAT", "File không phải văn bản CSV.");
+  if (text.includes("\0")) return reject("UNKNOWN_FORMAT", "File không phải văn bản CSV");
 
   const firstLine = text.split(/\r?\n/, 1)[0]!;
   const count = (d: string) => firstLine.split(d).length;
@@ -113,15 +113,15 @@ export function importCsv(bytes: Uint8Array, name: string): ImportResult {
           code: "UNKNOWN_FORMAT",
           severity: "info",
           locator: "row 1",
-          message: `Bỏ qua cột không nhận ra: “${title.slice(0, 80)}”.`,
+          message: `Bỏ qua cột không nhận ra: “${title.slice(0, 80)}”`,
         });
       }
     } else if (at.has(column)) {
-      return reject("UNKNOWN_FORMAT", `Cột “${column}” xuất hiện hai lần.`);
+      return reject("UNKNOWN_FORMAT", `Cột “${column}” xuất hiện hai lần`);
     } else at.set(column, index);
   }
   if (!["question", "A", "B", "answer"].every((c) => at.has(c))) {
-    return reject("UNKNOWN_FORMAT", "Dòng đầu phải có các cột: question, A, B, answer.");
+    return reject("UNKNOWN_FORMAT", "Dòng đầu phải có các cột: question, A, B, answer");
   }
 
   const broken = new Set(errors.map((e) => e.row));
@@ -138,16 +138,16 @@ export function importCsv(bytes: Uint8Array, name: string): ImportResult {
     const cell = (column: string) => cells[at.get(column) ?? -1] ?? "";
 
     if (broken.has(index)) {
-      skip("BAD_ROW", "Dấu ngoặc kép trong dòng không hợp lệ.");
+      skip("BAD_ROW", "Dấu ngoặc kép trong dòng không hợp lệ");
       continue;
     }
     if (cells.slice(header.length).some((c) => c !== "")) {
-      skip("BAD_ROW", "Dòng có nhiều ô hơn số cột.");
+      skip("BAD_ROW", "Dòng có nhiều ô hơn số cột");
       continue;
     }
     const type = fold(cell("type"));
     if (type !== "" && type !== "single") {
-      skip("UNSUPPORTED_TYPE", "Chỉ hỗ trợ câu một đáp án đúng.");
+      skip("UNSUPPORTED_TYPE", "Chỉ hỗ trợ câu một đáp án đúng");
       continue;
     }
 
@@ -155,31 +155,31 @@ export function importCsv(bytes: Uint8Array, name: string): ImportResult {
     const values = OPTION_IDS.map(cell);
     const filled = values.findLastIndex((v) => v !== "") + 1;
     if (stem === "") {
-      skip("BAD_ROW", "Thiếu nội dung câu hỏi.");
+      skip("BAD_ROW", "Thiếu nội dung câu hỏi");
       continue;
     }
     if (filled < 2 || values.slice(0, filled).includes("")) {
-      skip("BAD_ROW", "Cần ít nhất 2 phương án, điền liên tục từ A.");
+      skip("BAD_ROW", "Cần ít nhất 2 phương án, điền liên tục từ A");
       continue;
     }
     const options = values.slice(0, filled);
 
     const answer = cell("answer").toUpperCase();
     if (answer === "") {
-      skip("MISSING_ANSWER", "Thiếu đáp án.");
+      skip("MISSING_ANSWER", "Thiếu đáp án");
       continue;
     }
     if (/^[A-F](\s*[,;]?\s*[A-F])+$/.test(answer)) {
-      skip("UNSUPPORTED_TYPE", "Chỉ hỗ trợ một đáp án đúng.");
+      skip("UNSUPPORTED_TYPE", "Chỉ hỗ trợ một đáp án đúng");
       continue;
     }
     if (!OPTION_IDS.slice(0, filled).includes(answer)) {
-      skip("BAD_ROW", "Đáp án không khớp phương án nào.");
+      skip("BAD_ROW", "Đáp án không khớp phương án nào");
       continue;
     }
     const keep = fold(cell("keep_order"));
     if (!YES.includes(keep) && !NO.includes(keep)) {
-      skip("BAD_ROW", "Cột keep_order chỉ nhận x, 1, true hoặc để trống.");
+      skip("BAD_ROW", "Cột keep_order chỉ nhận x, 1, true hoặc để trống");
       continue;
     }
 
@@ -197,7 +197,7 @@ export function importCsv(bytes: Uint8Array, name: string): ImportResult {
         code: "UNKNOWN_FORMAT",
         severity: "info",
         locator,
-        message: `Không nhận ra mức độ “${cell("level").slice(0, 40)}”; câu vẫn được nhập, chưa gán mức độ.`,
+        message: `Không nhận ra mức độ “${cell("level").slice(0, 40)}”; câu vẫn được nhập, chưa gán mức độ`,
       });
     }
     const content = {

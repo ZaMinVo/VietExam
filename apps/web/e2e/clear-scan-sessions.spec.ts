@@ -233,7 +233,7 @@ test("case 3: /close returns 500 -> warning shown, no success notice; retry clos
     // Retry succeeds.
     failClose = false;
     await page.getByTestId("retry-close-scan-btn").click();
-    await expect(banner).toContainText("Đã đóng mọi phiên nhận ảnh trên máy chủ.", { timeout: 10_000 });
+    await expect(banner).toContainText("Đã đóng mọi phiên nhận ảnh trên máy chủ", { timeout: 10_000 });
     expect(await putNewPhoto(relayBase, s1.sessionId)).toBe(409);
     expect((await readLedgerAndActive(page)).ledgerKeys).toEqual([]);
   } finally {
@@ -277,7 +277,7 @@ test("case 4: offline when clearing, reload, back online -> warning persists the
     await page.evaluate(() => window.dispatchEvent(new Event("online")));
 
     await expect.poll(async () => putNewPhoto(relayBase, s1.sessionId), { timeout: 10_000 }).toBe(409);
-    await expect(banner).toContainText("Đã đóng mọi phiên nhận ảnh trên máy chủ.", { timeout: 10_000 });
+    await expect(banner).toContainText("Đã đóng mọi phiên nhận ảnh trên máy chủ", { timeout: 10_000 });
   } finally {
     await relay.close();
   }

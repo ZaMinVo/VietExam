@@ -571,7 +571,7 @@ export function usePhoneScanSession(opts: UsePhoneScanSessionOptions): PhoneScan
 
       if (addedNow > 0) {
         setReceivedCount(nextReceived);
-        setNotice(`Đã nhận và đọc ${addedNow} phiếu từ điện thoại.`);
+        setNotice(`Đã nhận và đọc ${addedNow} phiếu từ điện thoại`);
       }
       if (rejectedNow > 0) {
         setRejectedCount(nextRejected);
@@ -588,9 +588,9 @@ export function usePhoneScanSession(opts: UsePhoneScanSessionOptions): PhoneScan
             : `Đã lưu phiếu trên máy nhưng chưa xác nhận được với máy chủ. ${toUserMessage(ackError, "nhan-anh")}`,
         );
       } else if (saveFailedNow > 0) {
-        setError("Chưa lưu được ảnh phiếu vào máy tính nên chưa xác nhận xóa bản mã trên máy chủ.");
+        setError("Chưa lưu được ảnh phiếu vào máy tính nên chưa xác nhận xóa bản mã trên máy chủ");
       } else if (readFailedNow > 0) {
-        setError(`Có ${readFailedNow} ảnh từ điện thoại bị lỗi khi đọc trên máy — đã lưu vào danh sách phiếu lỗi.`);
+        setError(`Có ${readFailedNow} ảnh từ điện thoại bị lỗi khi đọc trên máy — đã lưu vào danh sách phiếu lỗi`);
       } else {
         setError(null);
       }
@@ -699,7 +699,7 @@ export function usePhoneScanSession(opts: UsePhoneScanSessionOptions): PhoneScan
     async (bankId: string, examTitle?: string) => {
       const trimmedRelay = relayUrl.trim().replace(/\/+$/, "");
       if (!trimmedRelay) {
-        setError("Nhập địa chỉ máy chủ relay (ví dụ https://exam.example.com) trước khi tạo mã QR.");
+        setError("Nhập địa chỉ máy chủ relay (ví dụ https://exam.example.com) trước khi tạo mã QR");
         return;
       }
       setError(null);
@@ -778,7 +778,7 @@ export function usePhoneScanSession(opts: UsePhoneScanSessionOptions): PhoneScan
           if (joinUrlError) {
             setError(toUserMessage(joinUrlError, "mo-phien"));
           } else {
-            setNotice("Dữ liệu lớp vừa được xóa nên phiên nhận ảnh mới đã được yêu cầu đóng.");
+            setNotice("Dữ liệu lớp vừa được xóa nên phiên nhận ảnh mới đã được yêu cầu đóng");
           }
           return;
         }
@@ -840,8 +840,8 @@ export function usePhoneScanSession(opts: UsePhoneScanSessionOptions): PhoneScan
     setClosing(false);
     setNotice(
       alreadyGone
-        ? "Phiên không còn trên máy chủ (404); đã xóa khóa khỏi máy tính."
-        : "Đã đóng phiên nhận ảnh và xóa khóa khỏi máy tính.",
+        ? "Phiên không còn trên máy chủ (404); đã xóa khóa khỏi máy tính"
+        : "Đã đóng phiên nhận ảnh và xóa khóa khỏi máy tính",
     );
   }, [stopLocalSessionState]);
 
@@ -862,7 +862,7 @@ export function usePhoneScanSession(opts: UsePhoneScanSessionOptions): PhoneScan
     await removeScanSessionFromLedger(active.sessionId, true).catch(() => {});
     stopLocalSessionState();
     setClosing(false);
-    setNotice("Đã xóa phiên nhận ảnh trên máy chủ và máy tính.");
+    setNotice("Đã xóa phiên nhận ảnh trên máy chủ và máy tính");
   }, [stopLocalSessionState]);
 
   const pendingCloseEndsAt = pendingCloseEntries.reduce<string | null>((latest, entry) => {

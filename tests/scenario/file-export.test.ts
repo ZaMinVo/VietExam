@@ -148,7 +148,7 @@ describe("file-export", () => {
       const report = buildReport(20, false);
       const text = new TextDecoder().decode(exportReport(report, "csv", { table: "attempts" }));
       expect(text).toContain(
-        "Ghi chú: không có dữ liệu thời gian (bài giấy), không xét trả lời quá nhanh.",
+        "Ghi chú: không có dữ liệu thời gian (bài giấy), không xét trả lời quá nhanh",
       );
     });
 

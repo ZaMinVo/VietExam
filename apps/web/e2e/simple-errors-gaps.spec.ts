@@ -47,7 +47,7 @@ test("Số khác: bấm Trộn đề thử khi nhập sai thì không trộn, l�
   await page.locator("#mix-variant-count").fill("21");
   await page.getByRole("button", { name: "Trộn đề thử" }).click();
   await expect(page.getByTestId("mix-result")).toHaveCount(0);
-  await expect(page.getByRole("alert")).toContainText("Nhập số mã đề từ 1 đến 20.");
+  await expect(page.getByRole("alert")).toContainText("Nhập số mã đề từ 1 đến 20");
   await expect(page.getByRole("alert")).toBeInViewport({ ratio: 1 });
 });
 

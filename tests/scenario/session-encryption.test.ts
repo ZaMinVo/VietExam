@@ -35,7 +35,7 @@ describe("session-encryption", () => {
       ];
       for (const bad of invalidKeys) {
         await expect(() => importKey(bad)).rejects.toThrow(RangeError);
-        await expect(() => importKey(bad)).rejects.toThrow("Khóa phiên không hợp lệ.");
+        await expect(() => importKey(bad)).rejects.toThrow("Khóa phiên không hợp lệ");
       }
     });
 
@@ -44,7 +44,7 @@ describe("session-encryption", () => {
       vi.stubGlobal("crypto", {});
       try {
         await expect(importKey(PUBLIC_TEST_KEY)).rejects.toThrow(
-          "Trình duyệt chỉ cho mã hóa trên HTTPS hoặc localhost.",
+          "Trình duyệt chỉ cho mã hóa trên HTTPS hoặc localhost",
         );
       } finally {
         vi.stubGlobal("crypto", origCrypto);
@@ -131,7 +131,7 @@ describe("session-encryption", () => {
       const ct = await encryptBody(k1, { v: 1 }, ctx);
       await expect(decryptBody(k2, ct, ctx)).rejects.toThrow(DecryptError);
       await expect(decryptBody(k2, ct, ctx)).rejects.toThrow(
-        "Không giải mã được dữ liệu: sai khóa hoặc dữ liệu đã bị thay đổi.",
+        "Không giải mã được dữ liệu: sai khóa hoặc dữ liệu đã bị thay đổi",
       );
     });
 

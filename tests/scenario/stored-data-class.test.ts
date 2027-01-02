@@ -9,7 +9,7 @@ import { backupBlob, emptyBackup } from "./stored-data-fixtures.ts";
 
 declare const ve: Api;
 
-const BROKEN = "Tệp sao lưu bị hỏng hoặc không phải của VietExam.";
+const BROKEN = "Tệp sao lưu bị hỏng hoặc không phải của VietExam";
 const THUMB = "data:image/jpeg;base64,/9j/4AAQSkZJRg==";
 
 const scan = (id: string, over: Record<string, unknown> = {}) => ({

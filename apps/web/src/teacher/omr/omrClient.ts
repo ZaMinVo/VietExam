@@ -39,12 +39,12 @@ export function readSheetInWorker(image: ImageLike): Promise<ScanWorkerOutput> {
 
     worker.addEventListener("error", (event: ErrorEvent) => {
       cleanup();
-      reject(new Error(event.message || "Không thể khởi chạy tiến trình đọc phiếu."));
+      reject(new Error(event.message || "Không thể khởi chạy tiến trình đọc phiếu"));
     });
 
     worker.addEventListener("messageerror", () => {
       cleanup();
-      reject(new Error("Không thể nhận kết quả từ tiến trình đọc phiếu."));
+      reject(new Error("Không thể nhận kết quả từ tiến trình đọc phiếu"));
     });
 
     const copy = new Uint8ClampedArray(image.data.byteLength);
@@ -118,7 +118,7 @@ export async function decodeFileToSheetImage(
     const img = await new Promise<HTMLImageElement>((resolve, reject) => {
       const el = new Image();
       el.onload = () => resolve(el);
-      el.onerror = () => reject(new Error("Không mở được tệp ảnh này."));
+      el.onerror = () => reject(new Error("Không mở được tệp ảnh này"));
       el.src = url;
     });
     const naturalW = img.naturalWidth || img.width;
@@ -128,7 +128,7 @@ export async function decodeFileToSheetImage(
       (naturalW > opts.maxNaturalDimension || naturalH > opts.maxNaturalDimension)
     ) {
       throw new Error(
-        `Ảnh quá lớn (${naturalW}×${naturalH} px, vượt giới hạn ${opts.maxNaturalDimension} px mỗi chiều).`,
+        `Ảnh quá lớn (${naturalW}×${naturalH} px, vượt giới hạn ${opts.maxNaturalDimension} px mỗi chiều)`,
       );
     }
     const { w, h } = fitSize(naturalW, naturalH);
@@ -136,7 +136,7 @@ export async function decodeFileToSheetImage(
     canvas.width = w;
     canvas.height = h;
     const ctx = canvas.getContext("2d", { willReadFrequently: true });
-    if (!ctx) throw new Error("Trình duyệt không hỗ trợ canvas 2D để đọc ảnh.");
+    if (!ctx) throw new Error("Trình duyệt không hỗ trợ canvas 2D để đọc ảnh");
     ctx.fillStyle = "#ffffff";
     ctx.fillRect(0, 0, w, h);
     ctx.drawImage(img, 0, 0, w, h);

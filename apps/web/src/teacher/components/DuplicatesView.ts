@@ -101,7 +101,7 @@ export function DuplicatesView(props: DuplicatesViewProps) {
               }),
             ),
           )
-        : h("p", { className: "page-desc" }, "Câu hỏi này đã được xóa khỏi kho."),
+        : h("p", { className: "page-desc" }, "Câu hỏi này đã được xóa khỏi kho"),
     );
 
   return h(
@@ -117,7 +117,7 @@ export function DuplicatesView(props: DuplicatesViewProps) {
         h(
           "p",
           { className: "page-desc" },
-          "Tự động tìm các câu giống hoặc gần giống nhau, kể cả khi khác dấu câu hay thứ tự đáp án.",
+          "Tự động tìm các câu giống hoặc gần giống nhau, kể cả khi khác dấu câu hay thứ tự đáp án",
         ),
       ),
     ),
@@ -130,7 +130,7 @@ export function DuplicatesView(props: DuplicatesViewProps) {
             "div",
             { className: "empty-state" },
             h("p", { className: "empty-state-title" }, "Chưa có câu hỏi để quét trùng"),
-            h("p", { className: "empty-state-desc" }, "Hãy nhập dữ liệu mẫu hoặc tệp CSV ở màn Nhập tệp."),
+            h("p", { className: "empty-state-desc" }, "Hãy nhập dữ liệu mẫu hoặc tệp CSV ở màn Nhập tệp"),
             h("button", { type: "button", className: "btn btn-primary", onClick: props.onGoToImport }, "Đi tới Nhập tệp"),
           )
         : h(
@@ -147,7 +147,7 @@ export function DuplicatesView(props: DuplicatesViewProps) {
                   {
                     htmlFor: "hamming-threshold",
                     style: { fontSize: "13px", fontWeight: 600 },
-                    title: "Số càng nhỏ thì chỉ bắt các câu càng sát nhau (mặc định 3).",
+                    title: "Số càng nhỏ thì chỉ bắt các câu càng sát nhau (mặc định 3)",
                   },
                   "Độ giống (0–16):",
                 ),
@@ -182,8 +182,8 @@ export function DuplicatesView(props: DuplicatesViewProps) {
                 scanning
                   ? `Đang quét ${props.questions.length} câu hỏi…`
                   : hasScanned
-                    ? `Tìm thấy ${visiblePairs.length} cặp nghi trùng.`
-                    : "Chưa quét.",
+                    ? `Tìm thấy ${visiblePairs.length} cặp nghi trùng`
+                    : "Chưa quét",
               ),
             ),
             scanError ? h("div", { className: "banner banner-error", role: "alert" }, h("span", null, scanError)) : null,
@@ -197,7 +197,7 @@ export function DuplicatesView(props: DuplicatesViewProps) {
                     h(
                       "p",
                       { className: "empty-state-desc" },
-                      `Không phát hiện cặp câu gần giống trong ${props.questions.length} câu hiện có.`,
+                      `Không phát hiện cặp câu gần giống trong ${props.questions.length} câu hiện có`,
                     ),
                   )
                 : h(

@@ -81,7 +81,7 @@ test.describe("MixView: lưu đề an toàn trước khi báo thành công", () 
       const origPut = IDBObjectStore.prototype.put;
       IDBObjectStore.prototype.put = function (this: IDBObjectStore, value: unknown, key?: IDBValidKey) {
         if (this.name === "exams") {
-          throw new Error("Không tìm thấy kho câu hỏi.");
+          throw new Error("Không tìm thấy kho câu hỏi");
         }
         return origPut.call(this, value, key);
       };
@@ -96,7 +96,7 @@ test.describe("MixView: lưu đề an toàn trước khi báo thành công", () 
     await page.getByRole("button", { name: "Trộn đề thử" }).click();
 
     const alert = page.getByRole("alert");
-    await expect(alert).toContainText("Không tìm thấy kho câu hỏi.");
+    await expect(alert).toContainText("Không tìm thấy kho câu hỏi");
     await expect(alert).not.toContainText("..");
   });
 });

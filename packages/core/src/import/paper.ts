@@ -53,14 +53,14 @@ export function importPaperAnswers(
     warnings: [{ code, severity: "error", locator: "file", message }],
   });
 
-  if (bytes.byteLength > MAX_CSV_BYTES) return reject("FILE_TOO_LARGE", "File CSV lớn hơn 10 MB.");
+  if (bytes.byteLength > MAX_CSV_BYTES) return reject("FILE_TOO_LARGE", "File CSV lớn hơn 10 MB");
   let text: string;
   try {
     text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
   } catch {
     return reject("UNKNOWN_FORMAT", "File không phải UTF-8. Hãy lưu lại dạng “CSV UTF-8”.");
   }
-  if (text.includes("\0")) return reject("UNKNOWN_FORMAT", "File không phải văn bản CSV.");
+  if (text.includes("\0")) return reject("UNKNOWN_FORMAT", "File không phải văn bản CSV");
 
   const firstLine = text.split(/\r?\n/, 1)[0]!;
   const count = (d: string) => firstLine.split(d).length;
@@ -80,16 +80,16 @@ export function importPaperAnswers(
           code: "UNKNOWN_FORMAT",
           severity: "info",
           locator: "row 1",
-          message: `Bỏ qua cột không nhận ra: “${title.slice(0, 80)}”.`,
+          message: `Bỏ qua cột không nhận ra: “${title.slice(0, 80)}”`,
         });
       }
-    } else if (at.has(column)) return reject("UNKNOWN_FORMAT", `Cột “${column}” xuất hiện hai lần.`);
+    } else if (at.has(column)) return reject("UNKNOWN_FORMAT", `Cột “${column}” xuất hiện hai lần`);
     else at.set(column, index);
   }
   const longest = Math.max(0, ...[...byCode.values()].map((v) => v.items.length));
   const needed = ["student", "variant", ...Array.from({ length: longest }, (_, i) => String(i + 1))];
   if (!needed.every((c) => at.has(c))) {
-    return reject("UNKNOWN_FORMAT", `Dòng đầu phải có các cột: student_code, variant_code, 1 đến ${longest}.`);
+    return reject("UNKNOWN_FORMAT", `Dòng đầu phải có các cột: student_code, variant_code, 1 đến ${longest}`);
   }
   const answerColumns = [...at].filter(([c]) => c !== "student" && c !== "variant");
 
@@ -107,21 +107,21 @@ export function importPaperAnswers(
     const cell = (column: string) => cells[at.get(column) ?? -1] ?? "";
 
     if (broken.has(index)) {
-      warn("Dấu ngoặc kép trong dòng không hợp lệ; bỏ qua dòng.");
+      warn("Dấu ngoặc kép trong dòng không hợp lệ; bỏ qua dòng");
       continue;
     }
     if (cells.slice(header.length).some((c) => c !== "")) {
-      warn("Dòng có nhiều ô hơn số cột; bỏ qua dòng.");
+      warn("Dòng có nhiều ô hơn số cột; bỏ qua dòng");
       continue;
     }
     const student_code = cell("student");
     if (student_code === "" || student_code.length > MAX_STUDENT_CODE) {
-      warn(`Mã học sinh trống hoặc dài quá ${MAX_STUDENT_CODE} ký tự; bỏ qua dòng.`);
+      warn(`Mã học sinh trống hoặc dài quá ${MAX_STUDENT_CODE} ký tự; bỏ qua dòng`);
       continue;
     }
     const sheet = byCode.get(cell("variant"));
     if (!sheet) {
-      warn("Mã đề không có trong đáp án; bỏ qua dòng.");
+      warn("Mã đề không có trong đáp án; bỏ qua dòng");
       continue;
     }
     const { variant, items } = sheet;
@@ -130,7 +130,7 @@ export function importPaperAnswers(
       continue;
     }
     if (seen.has(student_code)) {
-      warn("Mã học sinh đã có ở dòng trước; bỏ qua dòng này.");
+      warn("Mã học sinh đã có ở dòng trước; bỏ qua dòng này");
       continue;
     }
     seen.add(student_code);
@@ -141,7 +141,7 @@ export function importPaperAnswers(
       let selected: string | null = null;
       if (label !== "" && label !== "-") {
         selected = (label.length === 1 ? item.option_order[LABELS.indexOf(label)] : undefined) ?? null;
-        if (selected === null) warn(`Câu ${item.position}: đáp án không hợp lệ; tính là bỏ trống.`);
+        if (selected === null) warn(`Câu ${item.position}: đáp án không hợp lệ; tính là bỏ trống`);
       }
       events.push({
         attempt_id,
@@ -162,7 +162,7 @@ export function importPaperAnswers(
       code: "UNKNOWN_FORMAT",
       severity: "info",
       locator: "file",
-      message: "Bài giấy: không có dữ liệu thời gian.",
+      message: "Bài giấy: không có dữ liệu thời gian",
     });
   }
   return { events, warnings };

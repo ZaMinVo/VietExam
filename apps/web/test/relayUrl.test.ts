@@ -72,7 +72,7 @@ describe("createLiveSession khi không tới được relay", () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(null, { status: 429 })));
     await expect(
       createLiveSession("https://relay.example.test", { exam_ciphertext: "x", ends_at: "" }),
-    ).rejects.toThrow("Không tạo được phiên trên relay (HTTP 429).");
+    ).rejects.toThrow("Không tạo được phiên trên relay (HTTP 429)");
   });
 });
 

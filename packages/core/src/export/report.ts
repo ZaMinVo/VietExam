@@ -82,7 +82,7 @@ function attemptRows({ attempts }: AnalysisReport): Cell[][] {
     ]),
   ];
   if (attempts.length > 0 && attempts.every((a) => a.rapid_share.reason_if_null === "NO_TIMING")) {
-    const note = "Ghi chú: không có dữ liệu thời gian (bài giấy), không xét trả lời quá nhanh.";
+    const note = "Ghi chú: không có dữ liệu thời gian (bài giấy), không xét trả lời quá nhanh";
     rows.push([note, ...header.slice(1).map(() => "")]);
   }
   return rows;

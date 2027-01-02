@@ -34,7 +34,7 @@ export function resolveClearAllClassResult(
   if (failed.length === 0) {
     return {
       clearActiveSession: true,
-      notice: "Đã xóa toàn bộ dữ liệu lớp (kho đề được giữ nguyên).",
+      notice: "Đã xóa toàn bộ dữ liệu lớp (kho đề được giữ nguyên)",
       error: null,
     };
   }

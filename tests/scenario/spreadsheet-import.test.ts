@@ -243,7 +243,7 @@ describe("spreadsheet-import", () => {
           (w) =>
             w.code === "UNKNOWN_FORMAT" &&
             w.severity === "info" &&
-            w.message === "Bài giấy: không có dữ liệu thời gian.",
+            w.message === "Bài giấy: không có dữ liệu thời gian",
         ),
       ).toBe(true);
     });

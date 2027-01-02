@@ -1,6 +1,7 @@
 import { createElement as h, useMemo } from "react";
 import { Alert, Button, Card, Input, Space, Tag } from "antd";
 import { qrToSvgMarkup } from "../live/qr";
+import { renderIcon } from "../icons";
 import type { PhoneScanController } from "./usePhoneScanSession";
 
 export interface PhoneScanPanelProps {
@@ -61,9 +62,9 @@ export function PhoneScanPanel(props: PhoneScanPanelProps) {
       },
       h(
         Space,
-        { direction: "vertical", size: 10, style: { width: "100%" } },
-        error ? h(Alert, { type: "error", message: error, showIcon: true }) : null,
-        notice ? h(Alert, { type: "info", message: notice, showIcon: true }) : null,
+        { direction: "vertical", size: 12, style: { width: "100%" } },
+        error ? h(Alert, { type: "error", message: error, showIcon: true, icon: renderIcon("close-circle", { size: 16 }) }) : null,
+        notice ? h(Alert, { type: "info", message: notice, showIcon: true, icon: renderIcon("info", { size: 16 }) }) : null,
         rejectedCount > 0
           ? h(
               "div",
@@ -71,7 +72,8 @@ export function PhoneScanPanel(props: PhoneScanPanelProps) {
               h(Alert, {
                 type: "warning",
                 showIcon: true,
-                message: `Đã loại ${rejectedCount} bản mã không giải mã được.`,
+                icon: renderIcon("warning", { size: 16 }),
+                message: `Đã loại ${rejectedCount} bản mã không giải mã được`,
               }),
             )
           : null,
@@ -108,10 +110,10 @@ export function PhoneScanPanel(props: PhoneScanPanelProps) {
             )
           : h(
               Space,
-              { direction: "vertical", size: 10, style: { width: "100%" } },
+              { direction: "vertical", size: 12, style: { width: "100%" } },
               h(
                 Space,
-                { wrap: true, size: 6 },
+                { wrap: true, size: 8 },
                 h(
                   Tag,
                   { color: session.status === "open" ? "green" : "default" },
@@ -132,13 +134,14 @@ export function PhoneScanPanel(props: PhoneScanPanelProps) {
                       style: { width: 176, height: 176 },
                     }),
                   )
-                : h("p", { className: "ve-omr-hint" }, "Liên kết quá dài để tạo mã QR."),
+                : h("p", { className: "ve-omr-hint" }, "Liên kết quá dài để tạo mã QR"),
               h(
                 "div",
                 { "data-testid": "phone-scan-qr-warning" },
                 h(Alert, {
                   type: "warning",
                   showIcon: true,
+                  icon: renderIcon("warning", { size: 16 }),
                   message: "Không chiếu mã này cho học sinh xem",
                 }),
               ),

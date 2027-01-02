@@ -35,7 +35,7 @@ function drawGrayscaleToCanvas(
   canvas.width = w;
   canvas.height = h;
   const ctx = canvas.getContext("2d", { willReadFrequently: true });
-  if (!ctx) throw new Error("Trình duyệt không hỗ trợ canvas 2D.");
+  if (!ctx) throw new Error("Trình duyệt không hỗ trợ canvas 2D");
   ctx.fillStyle = "#ffffff";
   ctx.fillRect(0, 0, w, h);
   ctx.drawImage(source, 0, 0, w, h);
@@ -54,7 +54,7 @@ function drawGrayscaleToCanvas(
 async function canvasToJpegBytes(canvas: HTMLCanvasElement, quality: number): Promise<Uint8Array> {
   const blob = await new Promise<Blob>((resolve, reject) => {
     canvas.toBlob(
-      (b) => (b ? resolve(b) : reject(new Error("Không nén được ảnh JPEG."))),
+      (b) => (b ? resolve(b) : reject(new Error("Không nén được ảnh JPEG"))),
       "image/jpeg",
       quality,
     );
@@ -75,7 +75,7 @@ export async function compressSourceToScanPayload(
   maxJpegBytes = MAX_ENCODED_JPEG_BYTES,
 ): Promise<ScanPhonePayload> {
   if (srcW <= 0 || srcH <= 0) {
-    throw new Error("Ảnh không có kích thước hợp lệ.");
+    throw new Error("Ảnh không có kích thước hợp lệ");
   }
 
   const profiles: Array<{ maxDim: number; qualities: number[] }> = [
@@ -121,7 +121,7 @@ export async function compressSourceToScanPayload(
       height: lastH,
     };
   }
-  throw new Error("Không nén được ảnh phiếu.");
+  throw new Error("Không nén được ảnh phiếu");
 }
 
 export async function compressFileToScanPayload(file: File): Promise<ScanPhonePayload> {
@@ -130,7 +130,7 @@ export async function compressFileToScanPayload(file: File): Promise<ScanPhonePa
     const img = await new Promise<HTMLImageElement>((resolve, reject) => {
       const el = new Image();
       el.onload = () => resolve(el);
-      el.onerror = () => reject(new Error("Không mở được tệp ảnh này."));
+      el.onerror = () => reject(new Error("Không mở được tệp ảnh này"));
       el.src = url;
     });
     return await compressSourceToScanPayload(

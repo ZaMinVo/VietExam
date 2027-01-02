@@ -83,10 +83,10 @@ describe("toUserMessage: bảng câu lỗi (mục 4)", () => {
 
 describe("toUserMessage: lỗi do ứng dụng tự viết được giữ nguyên", () => {
   it.each<[unknown]>([
-    [new Error("Không tìm thấy kho câu hỏi.")],
-    [new Error("Môn, lớp và năm học phải có từ 1 đến 40 ký tự.")],
-    [new Error("File .docx lớn hơn 20 MB.")],
-    [new Error("Ảnh quá lớn (9000×100 px, vượt giới hạn 4096 px mỗi chiều).")],
+    [new Error("Không tìm thấy kho câu hỏi")],
+    [new Error("Môn, lớp và năm học phải có từ 1 đến 40 ký tự")],
+    [new Error("File .docx lớn hơn 20 MB")],
+    [new Error("Ảnh quá lớn (9000×100 px, vượt giới hạn 4096 px mỗi chiều)")],
     [new BackupError("Tệp sao lưu bị hỏng hoặc không phải của VietExam.")],
     [new DecryptError()],
   ])("%s", (err) => {

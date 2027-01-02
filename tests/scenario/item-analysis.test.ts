@@ -234,7 +234,7 @@ describe("item-analysis", () => {
         report.warnings.some(
           (w) =>
             w.code === "ZERO_VARIANCE" &&
-            w.message === "Mọi học sinh cùng đúng hoặc cùng sai; không tính được độ phân biệt.",
+            w.message === "Mọi học sinh cùng đúng hoặc cùng sai; không tính được độ phân biệt",
         ),
       ).toBe(true);
     });

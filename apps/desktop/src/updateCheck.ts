@@ -17,8 +17,8 @@ export const UPDATE_TEXT = {
   later: "Để sau",
   close: "Đóng",
   available: (next: string) => `Đã có VietExam ${next}`,
-  availableDetail: (current: string) => `Bạn đang dùng phiên bản ${current}.`,
-  latest: (current: string) => `Bạn đang dùng bản mới nhất (${current}).`,
+  availableDetail: (current: string) => `Bạn đang dùng phiên bản ${current}`,
+  latest: (current: string) => `Bạn đang dùng bản mới nhất (${current})`,
   failed: "Chưa kiểm được bản mới. Hãy thử lại sau.",
 };
 

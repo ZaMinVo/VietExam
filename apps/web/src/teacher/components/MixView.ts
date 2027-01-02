@@ -44,10 +44,10 @@ export function getMixExportNotice(options: MixExportNoticeOptions, protocol?: s
   if (options.kind === "csv") {
     return isDesktop
       ? DESKTOP_SAVE_NOTICE
-      : `Đã tải xuống tệp CSV mã đề ${options.variantCode} (đã chặn formula injection).`;
+      : `Đã tải xuống tệp CSV mã đề ${options.variantCode} (đã chặn formula injection)`;
   }
   if (options.kind === "answer-key") {
-    return isDesktop ? DESKTOP_SAVE_NOTICE : `Đã tải xuống bảng đáp án (${options.examId}).`;
+    return isDesktop ? DESKTOP_SAVE_NOTICE : `Đã tải xuống bảng đáp án (${options.examId})`;
   }
   if (options.missingMedia) {
     return isDesktop
@@ -56,7 +56,7 @@ export function getMixExportNotice(options: MixExportNoticeOptions, protocol?: s
   }
   return isDesktop
     ? DESKTOP_SAVE_NOTICE
-    : `Đã tải xuống tệp .docx mã đề ${options.variantCode} (không kèm đáp án).`;
+    : `Đã tải xuống tệp .docx mã đề ${options.variantCode} (không kèm đáp án)`;
 }
 
 function downloadBytes(bytes: Uint8Array, fileName: string, mimeType: string) {
@@ -185,7 +185,7 @@ export function MixView(props: MixViewProps) {
       const trimmed = customVariantText.trim();
       const parsed = /^\d+$/.test(trimmed) ? Number(trimmed) : NaN;
       if (!Number.isInteger(parsed) || parsed < 1 || parsed > 20) {
-        setVariantError("Nhập số mã đề từ 1 đến 20.");
+        setVariantError("Nhập số mã đề từ 1 đến 20");
         setVariantErrorSeq((n) => n + 1);
         customVariantInputRef.current?.focus({ preventScroll: true });
         return;
@@ -216,7 +216,7 @@ export function MixView(props: MixViewProps) {
     setSaving(true);
     try {
       await props.onSaveExam(saved);
-      setNotice(`Đã tạo và lưu ${mixed.variants.length} mã đề với mã trộn "${effectiveConfig.seed}".`);
+      setNotice(`Đã tạo và lưu ${mixed.variants.length} mã đề với mã trộn "${effectiveConfig.seed}"`);
     } catch (err) {
       setMixError(toUserMessage(err, "luu-de"));
       setMixErrorSeq((n) => n + 1);
@@ -304,7 +304,7 @@ export function MixView(props: MixViewProps) {
           "div",
           null,
           h("h1", { id: "mix-heading", className: "page-title" }, "Cấu hình trộn đề"),
-          h("p", { className: "page-desc" }, "Cần có câu hỏi trong kho trên máy trước khi cấu hình trộn mã đề."),
+          h("p", { className: "page-desc" }, "Cần có câu hỏi trong kho trên máy trước khi cấu hình trộn mã đề"),
         ),
       ),
       h(
@@ -314,13 +314,13 @@ export function MixView(props: MixViewProps) {
           "div",
           { className: "empty-state" },
           h("p", { className: "empty-state-title" }, "Chưa có câu hỏi để trộn"),
-          h("p", { className: "empty-state-desc" }, "Hãy nhập dữ liệu mẫu hoặc tệp CSV ở màn Nhập tệp."),
+          h("p", { className: "empty-state-desc" }, "Hãy nhập dữ liệu mẫu hoặc tệp CSV ở màn Nhập tệp"),
           h("button", { type: "button", className: "btn btn-primary", onClick: props.onGoToImport }, "Đi tới Nhập tệp"),
         ),
       ),
       notice ? h("div", { className: "banner banner-info", role: "status" }, h("span", null, notice)) : null,
       props.exams.length > 0
-        ? blueprintPanel(() => setNotice("Kho đang trống, hãy nhập lại câu hỏi trước khi mở đề."))
+        ? blueprintPanel(() => setNotice("Kho đang trống, hãy nhập lại câu hỏi trước khi mở đề"))
         : null,
     );
   }
@@ -338,7 +338,7 @@ export function MixView(props: MixViewProps) {
         h(
           "p",
           { className: "page-desc" },
-          "Chọn số mã đề, câu hỏi cần dùng và trộn thành nhiều đề khác nhau.",
+          "Chọn số mã đề, câu hỏi cần dùng và trộn thành nhiều đề khác nhau",
         ),
       ),
     ),
@@ -361,7 +361,7 @@ export function MixView(props: MixViewProps) {
         variants: exam.variants,
         answerKey: exam.answer_key ?? { exam_id: exam.id, variants: {} },
       });
-      setNotice(`Đã mở lại đề "${exam.title}".`);
+      setNotice(`Đã mở lại đề "${exam.title}"`);
     }),
 
     h(
@@ -380,7 +380,7 @@ export function MixView(props: MixViewProps) {
               className: "variant-choice-group",
               role: "radiogroup",
               "aria-label": "Cần mấy mã đề?",
-              style: { display: "flex", flexWrap: "wrap", gap: "8px", marginBottom: variantMode === "other" ? "10px" : "0" },
+              style: { display: "flex", flexWrap: "wrap", gap: "8px", marginBottom: variantMode === "other" ? "12px" : "0" },
             },
             (["2", "4", "other"] as const).map((mode) => {
               const label = mode === "other" ? "Số khác" : mode;
@@ -393,7 +393,7 @@ export function MixView(props: MixViewProps) {
                   style: {
                     minWidth: "76px",
                     justifyContent: "center",
-                    fontWeight: selected ? 700 : 500,
+                    fontWeight: selected ? 600 : 500,
                     borderColor: selected ? "var(--accent)" : undefined,
                     background: selected ? "var(--accent-soft)" : undefined,
                     color: selected ? "var(--accent-strong, var(--accent))" : undefined,
@@ -427,7 +427,7 @@ export function MixView(props: MixViewProps) {
           variantMode === "other"
             ? h(
                 "div",
-                { style: { marginTop: "6px" } },
+                { style: { marginTop: "8px" } },
                 h("label", { htmlFor: "mix-variant-count", className: "sr-only" }, "Nhập số mã đề (từ 1 đến 20)"),
                 h("input", {
                   ref: customVariantInputRef,
@@ -485,7 +485,7 @@ export function MixView(props: MixViewProps) {
           h(
             "p",
             { style: { fontSize: "12.5px", color: "var(--text-muted)", margin: "4px 0 0" } },
-            "Cùng bộ câu hỏi và mã trộn sẽ luôn cho ra cùng thứ tự đề.",
+            "Cùng bộ câu hỏi và mã trộn sẽ luôn cho ra cùng thứ tự đề",
           ),
         ),
       ),
@@ -576,7 +576,7 @@ export function MixView(props: MixViewProps) {
                 type: "checkbox",
                 checked: isSelected,
                 onChange: () => toggleQuestion(q.id),
-                style: { marginTop: "3px" },
+                style: { marginTop: "4px" },
               }),
               h(
                 "div",
