@@ -611,7 +611,7 @@ export function ScanView(props: ScanViewProps) {
                   sheet: null,
                   confirmed: null,
                   errorCode: "BAD_IMAGE",
-                  errorMessage: err instanceof Error ? err.message : "Không đọc được tệp ảnh này.",
+                  errorMessage: err instanceof Error ? err.message : "Không đọc được tệp ảnh này",
                 },
                 ...prev,
               ],
@@ -1075,7 +1075,7 @@ export function ScanView(props: ScanViewProps) {
     if (confirmedEntries.length === 0) {
       setNotice({
         type: "warning",
-        text: "Chưa có phiếu nào đã xác nhận để chấm.",
+        text: "Chưa có phiếu nào đã xác nhận để chấm",
       });
       return;
     }
@@ -1091,12 +1091,12 @@ export function ScanView(props: ScanViewProps) {
         if (ambiguousVariantSet.has(code)) {
           setNotice({
             type: "error",
-            text: `Mã đề ${code} có ở nhiều đề đã lưu — hãy chọn đúng đề ở mục "Chấm theo đề" trước khi chuyển sang Báo cáo.`,
+            text: `Mã đề ${code} có ở nhiều đề đã lưu — hãy chọn đúng đề ở mục "Chấm theo đề" trước khi chuyển sang Báo cáo`,
           });
         } else {
           setNotice({
             type: "error",
-            text: `Không tìm thấy đáp án cho mã đề ${code} — hãy mở đúng đề đã trộn.`,
+            text: `Không tìm thấy đáp án cho mã đề ${code} — hãy mở đúng đề đã trộn`,
           });
         }
         return;
@@ -1107,7 +1107,7 @@ export function ScanView(props: ScanViewProps) {
       if (!exam || !variant || !key) {
         setNotice({
           type: "error",
-          text: `Không tìm thấy đáp án cho mã đề ${code} — hãy mở đúng đề đã trộn.`,
+          text: `Không tìm thấy đáp án cho mã đề ${code} — hãy mở đúng đề đã trộn`,
         });
         return;
       }
@@ -1123,7 +1123,7 @@ export function ScanView(props: ScanViewProps) {
     }
 
     if (!batchExam) {
-      setNotice({ type: "error", text: "Chưa xác định được đề đã lưu để chấm." });
+      setNotice({ type: "error", text: "Chưa xác định được đề đã lưu để chấm" });
       return;
     }
 
@@ -1146,7 +1146,7 @@ export function ScanView(props: ScanViewProps) {
     if (nonEmptySheets.length === 0) {
       setNotice({
         type: "error",
-        text: allWarnings[0]?.message || "Không tạo được bài làm hợp lệ từ các phiếu đã xác nhận.",
+        text: allWarnings[0]?.message || "Không tạo được bài làm hợp lệ từ các phiếu đã xác nhận",
       });
       return;
     }
@@ -1398,6 +1398,7 @@ export function ScanView(props: ScanViewProps) {
           ? h(Alert, {
               type: "warning",
               showIcon: true,
+              icon: renderIcon("warning", { size: 16 }),
               title: `Mã đề ${ambiguousVariantCodes.join(", ")} có ở nhiều đề đã lưu. Hãy chọn đúng đề ở trên trước khi chấm.`,
             })
           : null,
@@ -1408,6 +1409,7 @@ export function ScanView(props: ScanViewProps) {
               h(Alert, {
                 type: "warning",
                 showIcon: true,
+                icon: renderIcon("warning", { size: 16 }),
                 title: `Có đề mới cùng mã ${newerOverlappingExam.overlapCodes.join(", ")}: ${newerOverlappingExam.newer.title} — đang chấm theo ${newerOverlappingExam.selected.title}.`,
                 action: items.some((i) => i.awaitingExamConfirm && canAutoSettleForExam(i))
                   ? h(
@@ -1551,19 +1553,19 @@ export function ScanView(props: ScanViewProps) {
                       ? h(
                           "p",
                           { className: "ve-omr-error-msg" },
-                          "Đề gắn với phiếu này đã bị xóa — hãy chọn đề khác ở mục \"Chấm theo đề\" và xác nhận lại.",
+                          "Đề gắn với phiếu này đã bị xóa — hãy chọn đề khác ở mục \"Chấm theo đề\" và xác nhận lại",
                         )
                       : meta.variantAmbiguous
                       ? h(
                           "p",
                           { className: "ve-omr-error-msg" },
-                          `Mã đề ${meta.variant} có ở nhiều đề đã lưu — hãy chọn đúng đề ở mục "Chấm theo đề".`,
+                          `Mã đề ${meta.variant} có ở nhiều đề đã lưu — hãy chọn đúng đề ở mục "Chấm theo đề"`,
                         )
                       : !meta.variantKnown
                         ? h(
                             "p",
                             { className: "ve-omr-error-msg" },
-                            `Không tìm thấy đáp án cho mã đề ${meta.variant || "?"} — hãy mở đúng đề đã trộn.`,
+                            `Không tìm thấy đáp án cho mã đề ${meta.variant || "?"} — hãy mở đúng đề đã trộn`,
                           )
                         : h(
                           "p",
@@ -1612,7 +1614,7 @@ export function ScanView(props: ScanViewProps) {
           "span",
           { className: "ve-omr-hint" },
           stats.needsReview > 0
-            ? `${stats.needsReview} phiếu chưa xác nhận sẽ chưa được đưa vào báo cáo.`
+            ? `${stats.needsReview} phiếu chưa xác nhận sẽ chưa được đưa vào báo cáo`
             : "Chỉ các phiếu đã xác nhận mới được chuyển sang báo cáo",
         ),
         h(

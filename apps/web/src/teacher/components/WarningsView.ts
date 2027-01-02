@@ -59,7 +59,7 @@ export function WarningsView(props: WarningsViewProps) {
             h(
               "p",
               { className: "empty-state-desc" },
-              "Nhập tệp CSV hoặc dữ liệu mẫu để kiểm tra các dòng lỗi, thiếu đáp án hoặc đối tượng cần lưu ý.",
+              "Nhập tệp CSV hoặc dữ liệu mẫu để kiểm tra các dòng lỗi, thiếu đáp án hoặc đối tượng cần lưu ý",
             ),
             h(
               "button",
@@ -97,7 +97,7 @@ export function WarningsView(props: WarningsViewProps) {
               ? h(
                   "p",
                   { className: "page-desc", style: { padding: "12px 0" } },
-                  "Không có cảnh báo nào ở mức độ đã chọn.",
+                  "Không có cảnh báo nào ở mức độ đã chọn",
                 )
               : h(
                   "div",

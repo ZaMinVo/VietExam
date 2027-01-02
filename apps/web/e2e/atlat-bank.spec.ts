@@ -199,7 +199,7 @@ test("quyết định câu trùng đã lưu còn nguyên sau khi xóa câu khác
   await nav(page, /^Kho đề/);
   await expect(bankCount(page, "9 câu")).toBeVisible();
   await nav(page, /^Câu bị trùng/);
-  await expect(page.getByText("Tìm thấy 1 cặp nghi trùng.")).toBeVisible();
+  await expect(page.getByText("Tìm thấy 1 cặp nghi trùng")).toBeVisible();
   await expect(pair.getByRole("button", { name: "Giữ cả hai" })).toBeDisabled();
   await nav(page, /^Kho câu hỏi/);
   await expect(banner).toHaveCount(0);

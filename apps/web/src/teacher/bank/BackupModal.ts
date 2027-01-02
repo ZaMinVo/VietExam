@@ -1,5 +1,6 @@
 import { createElement as h, useRef, useState } from "react";
 import { Alert, Button, Checkbox, Divider, Modal, Popconfirm, Radio, Space, Typography } from "antd";
+import { renderIcon } from "../icons";
 import {
   BACKUP_FILE_EXTENSION,
   BackupError,
@@ -26,8 +27,8 @@ export function getBackupExportNotice(includeResults: boolean, protocol?: string
     return DESKTOP_SAVE_NOTICE;
   }
   return includeResults
-    ? "Đã tải tệp sao lưu (có kèm kết quả học sinh; không chứa khóa phiên thi)."
-    : "Đã tải tệp sao lưu kho, câu hỏi, ảnh và đề thi (không kèm kết quả học sinh hay khóa phiên thi).";
+    ? "Đã tải tệp sao lưu (có kèm kết quả học sinh; không chứa khóa phiên thi)"
+    : "Đã tải tệp sao lưu kho, câu hỏi, ảnh và đề thi (không kèm kết quả học sinh hay khóa phiên thi)";
 }
 
 export function BackupModal(props: BackupModalProps) {
@@ -56,7 +57,7 @@ export function BackupModal(props: BackupModalProps) {
       URL.revokeObjectURL(url);
       setNotice(getBackupExportNotice(includeResults));
     } catch (err) {
-      setError(err instanceof BackupError || err instanceof Error ? err.message : "Không thể tạo bản sao lưu.");
+      setError(err instanceof BackupError || err instanceof Error ? err.message : "Không thể tạo bản sao lưu");
     } finally {
       setBusy(false);
     }
@@ -76,7 +77,7 @@ export function BackupModal(props: BackupModalProps) {
       setPendingBackup({ backup: parsed.backup, summary: parsed.summary, fileName: file.name });
       setRestoreMode("merge");
     } catch (err) {
-      setError(err instanceof BackupError || err instanceof Error ? err.message : "Tệp sao lưu không hợp lệ.");
+      setError(err instanceof BackupError || err instanceof Error ? err.message : "Tệp sao lưu không hợp lệ");
     } finally {
       setBusy(false);
     }
@@ -91,12 +92,12 @@ export function BackupModal(props: BackupModalProps) {
       await props.onRestore(() => restoreBackup(pendingBackup.backup, restoreMode));
       setNotice(
         restoreMode === "merge"
-          ? "Đã gộp dữ liệu từ bản sao lưu vào máy."
-          : "Đã thay thế kho, câu hỏi, ảnh và đề thi từ bản sao lưu (phiên thi đang có được giữ nguyên).",
+          ? "Đã gộp dữ liệu từ bản sao lưu vào máy"
+          : "Đã thay thế kho, câu hỏi, ảnh và đề thi từ bản sao lưu (phiên thi đang có được giữ nguyên)",
       );
       setPendingBackup(null);
     } catch (err) {
-      setError(err instanceof BackupError || err instanceof Error ? err.message : "Không thể khôi phục bản sao lưu.");
+      setError(err instanceof BackupError || err instanceof Error ? err.message : "Không thể khôi phục bản sao lưu");
     } finally {
       setBusy(false);
     }
@@ -111,8 +112,8 @@ export function BackupModal(props: BackupModalProps) {
       onCancel: props.onClose,
       width: 560,
     },
-    error ? h(Alert, { type: "error", showIcon: true, title: error, style: { marginBottom: 12 } }) : null,
-    notice ? h(Alert, { type: "success", showIcon: true, title: notice, style: { marginBottom: 12 } }) : null,
+    error ? h(Alert, { type: "error", showIcon: true, icon: renderIcon("close-circle", { size: 16 }), title: error, style: { marginBottom: 12 } }) : null,
+    notice ? h(Alert, { type: "success", showIcon: true, icon: renderIcon("check-circle", { size: 16 }), title: notice, style: { marginBottom: 12 } }) : null,
 
     h(Typography.Title, { level: 5, style: { marginTop: 4 } }, "1. Sao lưu ra tệp (.vietexam)"),
     h(
@@ -138,6 +139,7 @@ export function BackupModal(props: BackupModalProps) {
             h(Alert, {
               type: "warning",
               showIcon: true,
+              icon: renderIcon("warning", { size: 16 }),
               title: "Tệp sẽ có dữ liệu học sinh và không được mã hóa",
               description:
                 "Gồm bài làm, phiếu giấy đã quét (kèm ảnh thu nhỏ) và danh sách lớp. Ai có tệp đều đọc được: hãy giữ kín, không gửi qua nhóm chung.",

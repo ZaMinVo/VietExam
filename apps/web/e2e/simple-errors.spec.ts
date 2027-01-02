@@ -90,7 +90,7 @@ test.describe("đợt 1: lỗi tiếng Việt đúng chỗ, ít thông báo, ch�
       await input.fill(bad);
       await input.press("Enter");
       await expect(input).toHaveValue(bad);
-      await expect(page.getByRole("alert")).toContainText("Nhập số mã đề từ 1 đến 20.");
+      await expect(page.getByRole("alert")).toContainText("Nhập số mã đề từ 1 đến 20");
       await expect(page.getByTestId("mix-result")).toHaveCount(0);
     }
 

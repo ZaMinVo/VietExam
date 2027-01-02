@@ -122,7 +122,7 @@ test.describe("Nhãn mục Thi online cập nhật ngay khi tạo/xóa phiên", 
         await cleanPage.locator("#backup-file-upload").setInputFiles(backupPath!);
         await expect(cleanPage.getByTestId("backup-preview")).toContainText("Phiên thi kèm theo: 1");
         await cleanPage.getByRole("dialog").getByRole("button", { name: "Khôi phục (Gộp)" }).click();
-        await expect(cleanPage.getByRole("dialog")).toContainText("Đã gộp dữ liệu từ bản sao lưu vào máy.");
+        await expect(cleanPage.getByRole("dialog")).toContainText("Đã gộp dữ liệu từ bản sao lưu vào máy");
 
         // Không tải lại trang: nhãn trên thanh 4 mục phải đổi ngay.
         await expect(cleanOnlineBtn).toHaveAttribute("aria-label", "Thi online: Đã mở 1 ca thi");

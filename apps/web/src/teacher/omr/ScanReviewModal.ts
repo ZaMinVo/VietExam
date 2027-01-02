@@ -3,6 +3,7 @@ import { Alert, Button, Input, Modal, Space, Tag } from "antd";
 import { ANSWER_LABELS } from "@vietexam/core/omr/layout";
 import type { AnswerLabel, ConfirmedSheet, DoubtReason, ScannedSheet } from "@vietexam/core/omr/types";
 import { normalizeStudentCode } from "./omrClient";
+import { renderIcon } from "../icons";
 
 export interface ScanReviewModalProps {
   open: boolean;
@@ -194,6 +195,7 @@ export function ScanReviewModal(props: ScanReviewModalProps) {
                 h(Alert, {
                   type: "info",
                   showIcon: true,
+                  icon: renderIcon("info", { size: 16 }),
                   title: `Đang chấm theo đề: ${props.gradingExamTitle} · Mã đề: ${trimmedVariant || "—"}`,
                 }),
               )
@@ -205,6 +207,7 @@ export function ScanReviewModal(props: ScanReviewModalProps) {
                 h(Alert, {
                   type: "warning",
                   showIcon: true,
+                  icon: renderIcon("warning", { size: 16 }),
                   title: examWarningText,
                 }),
               )
@@ -213,6 +216,7 @@ export function ScanReviewModal(props: ScanReviewModalProps) {
             ? h(Alert, {
                 type: "warning",
                 showIcon: true,
+                icon: renderIcon("warning", { size: 16 }),
                 title: "SBD hoặc mã đề đọc chưa chắc — phiếu đang bị chặn. Vui lòng kiểm tra và xác nhận trước khi chấm.",
               })
             : null,
@@ -248,13 +252,13 @@ export function ScanReviewModal(props: ScanReviewModalProps) {
                   ? h(
                       "span",
                       { className: "ve-omr-hint is-warn" },
-                      `SBD "${studentCode.trim()}" (chuẩn hóa: "${normalizedSbd}") không khớp danh sách đã nhập.`,
+                      `SBD "${studentCode.trim()}" (chuẩn hóa: "${normalizedSbd}") không khớp danh sách đã nhập`,
                     )
                   : rosterMatched === true
-                    ? h("span", { className: "ve-omr-hint is-ok" }, "Khớp danh sách SBD.")
+                    ? h("span", { className: "ve-omr-hint is-ok" }, "Khớp danh sách SBD")
                     : null,
                 !sbdValid && studentCode.trim().length > 0
-                  ? h("span", { className: "ve-omr-hint is-warn" }, "SBD chỉ gồm chữ số.")
+                  ? h("span", { className: "ve-omr-hint is-warn" }, "SBD chỉ gồm chữ số")
                   : null,
               ),
               h(
@@ -286,13 +290,13 @@ export function ScanReviewModal(props: ScanReviewModalProps) {
                     ? h(
                         "span",
                         { className: "ve-omr-hint is-warn" },
-                        `Mã đề ${variantCode.trim()} có ở nhiều đề đã lưu — hãy chọn đúng đề ở mục "Chấm theo đề" trước khi xác nhận.`,
+                        `Mã đề ${variantCode.trim()} có ở nhiều đề đã lưu — hãy chọn đúng đề ở mục "Chấm theo đề" trước khi xác nhận`,
                       )
                     : !variantKnown && variantValid
                       ? h(
                           "span",
                           { className: "ve-omr-hint is-warn" },
-                          `Không tìm thấy đáp án cho mã đề ${variantCode.trim()} — hãy mở đúng đề đã trộn (${props.validVariantCodes.join(", ")}).`,
+                          `Không tìm thấy đáp án cho mã đề ${variantCode.trim()} — hãy mở đúng đề đã trộn (${props.validVariantCodes.join(", ")})`,
                         )
                       : null,
               ),

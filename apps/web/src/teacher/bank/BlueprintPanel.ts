@@ -4,6 +4,7 @@ import type { BlueprintCell, Level, Question, QuestionId } from "@vietexam/core/
 import { drawByBlueprint, type Shortfall } from "../coreAdapter";
 import type { StoredExam } from "../storage";
 import { toUserMessage } from "../userError";
+import { renderIcon } from "../icons";
 import { formatLevelLabel } from "./levels";
 
 const LEVELS: readonly { key: Level | undefined; label: string }[] = [
@@ -21,7 +22,7 @@ function describeShortfall(s: Shortfall): string {
   const chapterLabel = s.chapter ? `Chương "${s.chapter}"` : "Chưa gán chương";
   const levelLabel = formatLevelLabel(s.level);
   const missing = s.requested - s.available;
-  return `${chapterLabel} · ${levelLabel}: cần ${s.requested} câu, hiện chỉ có ${s.available} câu (thiếu ${missing} câu).`;
+  return `${chapterLabel} · ${levelLabel}: cần ${s.requested} câu, hiện chỉ có ${s.available} câu (thiếu ${missing} câu)`;
 }
 
 export interface BlueprintPanelProps {
@@ -75,7 +76,7 @@ export function BlueprintPanel(props: BlueprintPanelProps) {
       }
     }
     if (cells.length === 0) {
-      setError("Thầy cô hãy nhập số câu lớn hơn 0 cho ít nhất một ô trong ma trận.");
+      setError("Thầy cô hãy nhập số câu lớn hơn 0 cho ít nhất một ô trong ma trận");
       return;
     }
     try {
@@ -85,7 +86,7 @@ export function BlueprintPanel(props: BlueprintPanelProps) {
         return;
       }
       props.onApplyDraw(result.question_ids, cells);
-      setSuccess(`Đã rút ngẫu nhiên ${result.question_ids.length} câu theo ma trận và chọn sẵn để trộn đề.`);
+      setSuccess(`Đã rút ngẫu nhiên ${result.question_ids.length} câu theo ma trận và chọn sẵn để trộn đề`);
     } catch (err) {
       setError(toUserMessage(err, "rut-ma-tran"));
     }
@@ -102,12 +103,13 @@ export function BlueprintPanel(props: BlueprintPanelProps) {
           children: h(
             "div",
             { "data-testid": "blueprint-panel" },
-            error ? h(Alert, { type: "error", showIcon: true, title: error, style: { marginBottom: 12 } }) : null,
-            success ? h(Alert, { type: "success", showIcon: true, title: success, style: { marginBottom: 12 } }) : null,
+            error ? h(Alert, { type: "error", showIcon: true, icon: renderIcon("close-circle", { size: 16 }), title: error, style: { marginBottom: 12 } }) : null,
+            success ? h(Alert, { type: "success", showIcon: true, icon: renderIcon("check-circle", { size: 16 }), title: success, style: { marginBottom: 12 } }) : null,
             shortfalls.length > 0
               ? h(Alert, {
                   type: "warning",
                   showIcon: true,
+                  icon: renderIcon("warning", { size: 16 }),
                   title: "Chưa đủ câu hỏi theo ma trận yêu cầu",
                   description: h(
                     "ul",
@@ -152,6 +154,7 @@ export function BlueprintPanel(props: BlueprintPanelProps) {
                             { size: 8 },
                             h(InputNumber, {
                               size: "small",
+                              controls: false,
                               min: 0,
                               max: 99,
                               value: counts[key] ?? 0,

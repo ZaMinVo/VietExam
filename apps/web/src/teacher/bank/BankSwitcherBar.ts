@@ -50,7 +50,7 @@ export function BankSwitcherBar(props: BankSwitcherBarProps) {
       school_year: schoolYear.trim(),
     };
     if (!details.subject || !details.grade || !details.school_year) {
-      setFormError("Vui lòng nhập đầy đủ Môn, Lớp và Năm học.");
+      setFormError("Vui lòng nhập đầy đủ Môn, Lớp và Năm học");
       return;
     }
     setSaving(true);

@@ -145,6 +145,7 @@ export function SheetPrintModal(props: SheetPrintModalProps) {
         h("label", { htmlFor: "ve-omr-question-count", className: "ve-omr-label" }, "Số câu trên phiếu (1–50):"),
         h(InputNumber, {
           id: "ve-omr-question-count",
+          controls: false,
           min: 1,
           max: MAX_SHEET_QUESTIONS,
           value: questionCount,

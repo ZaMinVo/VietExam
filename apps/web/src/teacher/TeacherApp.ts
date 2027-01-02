@@ -1540,12 +1540,14 @@ export function TeacherApp() {
                 ? h(Alert, {
                     type: "warning",
                     showIcon: true,
+                    icon: renderIcon("warning", { size: 16 }),
                     title: "Đã xóa dữ liệu lớp trên máy. Đang đóng phiên nhận ảnh trên máy chủ…",
                   })
                 : phoneScan.pendingCloseCount > 0
                   ? h(Alert, {
                       type: "error",
                       showIcon: true,
+                      icon: renderIcon("close-circle", { size: 16 }),
                       title: (() => {
                         const base = `Đã xóa dữ liệu lớp trên máy, nhưng chưa đóng được ${phoneScan.pendingCloseCount} phiên nhận ảnh. Điện thoại đã quét mã QR vẫn có thể gửi ảnh lên máy chủ. Ứng dụng sẽ tự thử lại, hoặc bấm "Thử đóng lại".`;
                         if (!phoneScan.pendingCloseEndsAt) return base;
@@ -1571,7 +1573,8 @@ export function TeacherApp() {
                   : h(Alert, {
                       type: "success",
                       showIcon: true,
-                      title: "Đã đóng mọi phiên nhận ảnh trên máy chủ.",
+                      icon: renderIcon("check-circle", { size: 16 }),
+                      title: "Đã đóng mọi phiên nhận ảnh trên máy chủ",
                     }),
             )
           : null,
@@ -1582,6 +1585,7 @@ export function TeacherApp() {
               h(Alert, {
                 type: "warning",
                 showIcon: true,
+                icon: renderIcon("warning", { size: 16 }),
                 title: `Có ${oldSessionCount} phiên thi lưu trên máy lâu hơn ${TEACHER_RETENTION_DAYS} ngày. Nên xuất báo cáo (nếu cần) rồi xóa dữ liệu lớp.`,
                 action:
                   activeTab !== "live"
